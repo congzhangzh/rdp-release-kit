@@ -1,0 +1,39 @@
+# Probe (branch probe-usb-runner only; publishes nothing, no secrets, uploads logs): can a hosted
+# Ubuntu runner carry the USB redirection test of the kit's Linux client (freerdp-comp-usb-g1,
+# phase 1)? test/probe-usb-runner/runner.sh: the runner's facts, /dev/kvm (Windows in QEMU, the
+# server the client redirects to), the kernel modules of a virtual USB device (dummy_hcd and the
+# configfs gadget, USB/IP's vhci-hcd), and a virtual USB stick made, seen by lsusb and removed.
+# Builds nothing, about two minutes.
+name: probe-usb-runner
+
+on:
+  push:
+    branches: [probe-usb-runner]
+
+permissions:
+  contents: read
+
+jobs:
+  runner:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The runner, KVM and a virtual USB device
+        run: sudo test/probe-usb-runner/runner.sh out
+
+      - name: Result
+        if: always()
+        run: cat out/result.txt >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-usb-runner-${{ matrix.runner }}
+          path: out
+          retention-days: 7
