@@ -5,6 +5,9 @@
 # freerdp pin as on main; then test/mac-reactivation.sh: 40 connects at 1280x720 against the
 # runner's 1024x768 desktop, each resized, none may see "unexpected MCS channel id" (kit round
 # 46157207304 lost a session to it). The job fails on any FAIL line.
+# v2: 120 connects per arm under load (LOAD=1: apps opening, a sound playing, a screen recording,
+# niced busy loops), because v1's 40 quiet connects missed the race in the baseline arm too (runs
+# 46165370778, 46165542265) while B2 lost its session on a busy runner.
 name: probe-reactivation
 
 on:
@@ -101,7 +104,7 @@ jobs:
   reactivation:
     needs: [mac-client, mac-host]
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -122,8 +125,8 @@ jobs:
           # the script's own exit, not tee's
           set -o pipefail
           rc=0
-          test/mac-reactivation.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)" \
-              "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out | tee out-reactivation.txt || rc=$?
+          LOAD=1 test/mac-reactivation.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)" \
+              "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out 120 | tee out-reactivation.txt || rc=$?
           mkdir -p out && mv out-reactivation.txt out/
           grep -E '^(PASS|FAIL|RECORD) ' out/out-reactivation.txt >> "$GITHUB_STEP_SUMMARY" || true
           # any FAIL, no PASS at all, or the script's own failure fails the job
@@ -137,7 +140,7 @@ jobs:
           path: out
           retention-days: 7
 
-  # A/B: the same 40 connects against the host WITHOUT the fix (release-20261128.5 8b329d935), so
+  # A/B: the same 120 loaded connects against the host WITHOUT the fix (release-20261128.5 8b329d935), so
   # the probe shows it would catch the race. RECORD only: this arm never fails the run.
   mac-host-baseline:
     runs-on: macos-15
@@ -180,7 +183,7 @@ jobs:
   reactivation-baseline:
     needs: [mac-client, mac-host-baseline]
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -198,8 +201,8 @@ jobs:
           ls -d host/*/ client/*/
       - name: Reactivation without the fix (RECORD only)
         run: |
-          test/mac-reactivation.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)" \
-              "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out > out-baseline.txt 2>&1 || true
+          LOAD=1 test/mac-reactivation.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)" \
+              "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out 120 > out-baseline.txt 2>&1 || true
           # its checks are the baseline's record: PASS/FAIL become RECORD lines, the arm never fails
           sed -E 's/^(PASS|FAIL)  /RECORD  baseline \1: /' out-baseline.txt | tee out-baseline-record.txt
           mkdir -p out && mv out-baseline.txt out-baseline-record.txt out/

@@ -10,10 +10,16 @@
 # log) and holds; no client log says "unexpected MCS channel id"; GFX frames arrive.
 # A client that never connects (the runner's display without a size at a slow app start, the
 # backlog row from round 46161035628) is RECORDED and not counted as a connect.
-#   test/mac-reactivation.sh <host dir (holds FreeRDP-Shadow.app)> <client dir (holds bin/sdl-freerdp)> <out dir> [N]
+# LOAD=1 (v2): v1's 40 quiet connects missed the race in both arms (runs 46165370778,
+# 46165542265), while B2 lost its session on a busy runner (a screen recording, apps opening, the
+# client 160 ms late reading the Deactivate All). So, for the whole run: apps open and quit (the
+# screen changes, the encoder works), a sound plays without a break (the shadow's audio capture
+# runs), the screen is recorded in 60 s pieces, and one niced busy loop per core shakes the
+# scheduler. What of it really ran is RECORDED at the end.
+#   [LOAD=1] test/mac-reactivation.sh <host dir (holds FreeRDP-Shadow.app)> <client dir (holds bin/sdl-freerdp)> <out dir> [N]
 # Prints PASS/FAIL/RECORD lines; exits 0 only when every check passed. Bash 3.2 is enough here.
 set -u
-HOSTDIR=$1; CLIENTDIR=$2; OUT=$3; N=${4:-40}
+HOSTDIR=$1; CLIENTDIR=$2; OUT=$3; N=${4:-40}; LOAD=${LOAD:-0}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 SERVER="$HOSTDIR/FreeRDP-Shadow.app/Contents/MacOS/freerdp-shadow-cli"
@@ -41,6 +47,36 @@ listening $PORT && ok=1 || ok=0
 check "server ($PLIST_ARGS) listens on $PORT" $ok
 [ $ok = 1 ] || { echo "$fails failed"; exit 1; }
 
+LOADPIDS=""
+LOADDIR=$(mktemp -d)   # the recordings: big, kept off the uploaded out dir
+start_load() {
+    : > "$OUT/load-motion.txt"; : > "$OUT/load-sound.txt"; : > "$OUT/load-record.txt"
+    ( while :; do open -a Calculator; sleep 2; open -a "System Settings"; sleep 2
+          osascript -e 'quit app "Calculator"'; sleep 1; osascript -e 'quit app "System Settings"'
+          echo cycle >> "$OUT/load-motion.txt"; sleep 1; done ) > /dev/null 2>&1 &
+    LOADPIDS="$LOADPIDS $!"
+    ( while :; do if afplay /System/Library/Sounds/Submarine.aiff; then echo ok; else echo "rc $?"; sleep 1; fi
+          done >> "$OUT/load-sound.txt" ) 2>> "$OUT/load-sound.txt" &
+    LOADPIDS="$LOADPIDS $!"
+    ( i=0; while :; do i=$((i + 1))
+          if screencapture -x -V 60 "$LOADDIR/rec-$i.mov"; then echo "piece $i"; else echo "rc $? piece $i"; sleep 5; fi
+          done >> "$OUT/load-record.txt" ) 2>> "$OUT/load-record.txt" &
+    LOADPIDS="$LOADPIDS $!"
+    ncpu=$(sysctl -n hw.ncpu 2> /dev/null || echo 2)
+    for _ in $(seq 1 "$ncpu"); do nice -n 10 sh -c 'while :; do :; done' & LOADPIDS="$LOADPIDS $!"; done
+    record "load on: motion, sound, screen recording, $ncpu niced busy loops"
+}
+stop_load() {
+    [ -n "$LOADPIDS" ] || return 0
+    # shellcheck disable=SC2086 # a list of pids
+    kill $LOADPIDS 2> /dev/null; LOADPIDS=""
+    killall afplay screencapture 2> /dev/null
+    osascript -e 'quit app "Calculator"' -e 'quit app "System Settings"' > /dev/null 2>&1
+    record "load ran: $(grep -c cycle "$OUT/load-motion.txt") motion cycles, $(grep -c '^ok' "$OUT/load-sound.txt") sounds played ($(grep -vc '^ok' "$OUT/load-sound.txt") other lines, first: $(grep -v '^ok' "$OUT/load-sound.txt" | head -1)), $(grep -c '^piece' "$OUT/load-record.txt") recording pieces ($(ls "$LOADDIR" | wc -l | tr -d ' ') files; first other line: $(grep -v '^piece' "$OUT/load-record.txt" | head -1))"
+}
+trap 'stop_load; kill $SRV 2> /dev/null' EXIT
+[ "$LOAD" = 1 ] && start_load
+
 connected=0; held=0; unexpected=0; framed=0; noconnect=0
 for i in $(seq 1 "$N"); do
     name=$(printf "connect-%02d" "$i")
@@ -64,10 +100,11 @@ for i in $(seq 1 "$N"); do
     [ "${f:-0}" -gt 0 ] && framed=$((framed + 1))
     record "$name: held $h, unexpected $u, frames ${f:-0}"
 done
+stop_load
 kill $SRV 2> /dev/null; sleep 2
 resized=$(grep -c "resize requested" "$SLOG" 2> /dev/null || true)
 
-record "connects $connected of $N, never connected $noconnect, resized $resized"
+record "connects $connected of $N, never connected $noconnect, resized $resized, load $LOAD"
 [ "$connected" -ge $((N * 3 / 4)) ] && ok=1 || ok=0
 check "at least 3/4 of the $N clients connected" $ok "$connected"
 [ "${resized:-0}" -ge "$connected" ] && ok=1 || ok=0
