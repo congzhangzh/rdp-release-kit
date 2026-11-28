@@ -7,7 +7,8 @@
 #   <PO usage descriptions>  rdp-product-plan/drafts/mac-usage-descriptions.v1.md: the client's
 #                        NSCameraUsageDescription and NSMicrophoneUsageDescription, en/zh/ja/fr
 #                        ("## <key>" sections of "- <lang>: <text>" lines)
-#   <PO README draft>    rdp-product-plan/drafts/readme-mac-camera.v1.md: the macOS client
+#   <PO README draft>    rdp-product-plan/drafts/readme-mac-camera.v2.md (v2: "RDP Kit Client", it was
+#                        freerdp-tk; B4b): the macOS client
 #                        README's camera paragraph, en/zh/ja/fr
 #
 # The README style rule (the RM, 2026-11-27): a README line takes its target README's style.

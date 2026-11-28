@@ -13,10 +13,11 @@
 #   <PO macOS draft>   rdp-product-plan/drafts/readme-mac-server-camera-unsigned.v1.md: the macOS
 #                      server's cell while the release is signed ad hoc (no server camera: a
 #                      CoreMediaIO system extension needs the Developer ID), en/zh/ja/fr
-#   <PO R2 texts>      rdp-product-plan/drafts/r2-camera-texts.v1.md: "## 1." the macOS client's
+#   <PO R2 texts>      rdp-product-plan/drafts/r2-camera-texts.v3.md: "## 1." the macOS client's
 #                      release line (en), which ends pins.notes' "product macos" row after "; ";
 #                      "## 2." the Linux server's cell, en/zh/ja/fr; v2 adds "## 3." the clients'
-#                      camera paragraph, en/zh/ja/fr (how to turn the camera on)
+#                      camera paragraph, en/zh/ja/fr (how to turn the camera on); v3 names the client
+#                      "RDP Kit Client" (it was freerdp-tk; B4b)
 #
 # The cells go in the Windows, Linux and macOS columns of a "Camera" row of the "Shadow server"
 # table (README.md, README.zh.md, README.ja.md, README.fr.md): the row is added before the table's
