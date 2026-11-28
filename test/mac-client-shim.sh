@@ -8,7 +8,7 @@
 # - --version, /help and /buildconfig: the same exit code and the same stdout through the shim as
 #   from the app's binary itself (run by the very path the shim execs, so argv[0] is the same)
 # - a bad option: the client's own non-zero exit code comes through
-# - exec, not a child: the pid the caller started is the client's (what freerdp-tk kills)
+# - exec, not a child: the pid the caller started is the client's (what rdp-kit-client kills)
 # - through a symlink to the shim (a PATH folder): the same as above
 # - the process that macOS holds responsible (TCC asks for its permission): printed, INFO only;
 #   from a shell it is the shell's (Terminal's, for a user), as the README says
@@ -38,7 +38,7 @@ check "--version exits 0" "$([ "$LAST_RC" = 0 ] && echo 1 || echo 0)"
 same help "$SHIM" /help
 check "/help exits 0" "$([ "$LAST_RC" = 0 ] && echo 1 || echo 0)"
 same buildconfig "$SHIM" /buildconfig
-# FreeRDP 20261128.2's /buildconfig lists the channels (CHANNEL_*), as freerdp-tk reads them
+# FreeRDP 20261128.2's /buildconfig lists the channels (CHANNEL_*), as rdp-kit-client reads them
 tr ' ' '\n' < "$OUT/buildconfig.shim.out" | grep -q -x "CHANNEL_RDPECAM_CLIENT=ON" && ok=1 || ok=0
 check "the client's build has the camera channel (/buildconfig: CHANNEL_RDPECAM_CLIENT=ON)" "$ok"
 same badoption "$SHIM" /no-such-option-at-all
@@ -58,7 +58,7 @@ echo "INFO  responsible process (TCC): $(grep -i -m2 'responsible' "$OUT/procinf
 kill -TERM "$pid" 2> /dev/null
 for _ in 1 2 3 4 5; do kill -0 "$pid" 2> /dev/null || break; sleep 1; done
 kill -0 "$pid" 2> /dev/null && ok=0 || ok=1
-check "a SIGTERM to that pid ends the client (what freerdp-tk sends)" "$ok"
+check "a SIGTERM to that pid ends the client (what rdp-kit-client sends)" "$ok"
 kill -KILL "$pid" 2> /dev/null; wait "$pid" 2> /dev/null
 
 # through a symlink, as a PATH folder may hold it

@@ -9,7 +9,7 @@
 # among them: every client builds our frozen preview of its master; xrdp
 # and xorgxrdp too: the packages build our xrdp release and xorgxrdp's
 # development commit);
-# freerdp-web and freerdp-tk are, because the kit takes them by their releases.
+# freerdp-web and rdp-kit-client are, because the kit takes them by their releases.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -35,7 +35,7 @@ WATCH=(
 	"llvm_mingw  https://github.com/mstorsjo/llvm-mingw.git       ^[0-9]{8}$                           ''"
 	# ours: release tags have no prefix since 2026-10-25, v<version> before
 	"freerdp_web https://github.com/congzhangzh/freerdp-web.git   ^v?[0-9]+\.[0-9]+(\.[0-9]+)?$        v"
-	"freerdp_tk  https://github.com/congzhangzh/freerdp-tk.git    ^v?[0-9]+\.[0-9]+(\.[0-9]+)?$        v"
+	"rdp_kit_client https://github.com/congzhangzh/rdp-kit-client.git ^v?[0-9]+\.[0-9]+(\.[0-9]+)?$     v"
 	"pipewire_xrdp https://github.com/neutrinolabs/pipewire-module-xrdp.git ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ v"
 )
 

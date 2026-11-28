@@ -336,7 +336,7 @@ mkdir -p "$PKG/bin" "$PKG/licenses"
 # languages (Resources/<lang>.lproj/InfoPlist.strings, UTF-8), which only a bundle carries.
 # bin/sdl-freerdp stays the command: a shell script that execs the app's binary (same pid,
 # output, exit code), so every command line that ran it before still works. Started from
-# Terminal or freerdp-tk, macOS asks for Terminal's camera permission; from Finder or with
+# Terminal or rdp-kit-client, macOS asks for Terminal's camera permission; from Finder or with
 # open FreeRDP.app, for FreeRDP's own (the README says so)
 APP=$PKG/FreeRDP.app
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -355,7 +355,7 @@ strip -S "$APP/Contents/MacOS/sdl-freerdp"
 codesign --force --sign - --identifier "$CLIENT_ID" --entitlements "$KIT/build/macos/client.entitlements" "$APP"
 codesign --verify --strict --deep "$APP"
 licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl opus dav1d avm zlib jansson
-# the connection window: freerdp-tk and its Python (build/launcher.sh)
+# the connection window: rdp-kit-client (and the thin freerdp-tk, its old name) and its Python (build/launcher.sh)
 # shellcheck source=build/launcher.sh
 . "$KIT/build/launcher.sh"
 add_launcher "$PKG" macos "$ARCH"

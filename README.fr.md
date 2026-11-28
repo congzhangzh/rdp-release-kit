@@ -12,16 +12,18 @@ ni au projet xrdp, et il ne modifie aucun code source amont.
 
 **[La dernière version](https://github.com/congzhangzh/rdp-release-kit/releases/latest)** :
 la build la plus récente à avoir réussi tous les tests, nommée d'après sa date (`20261025.1`).
-Décompressez le client pour votre plateforme et lancez `freerdp-tk` (Windows :
-double-cliquez sur `freerdp-tk.cmd` ; macOS : `freerdp-tk.command`, après avoir levé
-la quarantaine du téléchargement, voir plus bas), une fenêtre pour enregistrer et ouvrir des
-connexions ; il embarque son propre Python et Tk, rien à installer. Vous pouvez aussi lancer
+Décompressez le client pour votre plateforme et lancez `rdp-kit-client` (Windows :
+double-cliquez sur `rdp-kit-client.cmd` ; macOS : `rdp-kit-client.command`, après avoir levé
+la quarantaine du téléchargement, voir plus bas) : RDP Kit Client, une fenêtre pour enregistrer et ouvrir des
+connexions ; il embarque son propre Python et Tk, rien à installer. Son ancien nom,
+`freerdp-tk` (`freerdp-tk.cmd`, `freerdp-tk.command`), fonctionne toujours : il le signale, puis
+lance `rdp-kit-client`. Vous pouvez aussi lancer
 directement le client : `bin/sdl-freerdp /v:server /u:user` (Windows : `sdl-freerdp.exe`).
 Les notes de version contiennent un tableau par plateforme, les sommes de contrôle et la façon de
 vérifier l'origine d'un fichier.
 
 <!-- camera-client -->
-Caméra (clients) : pour partager la caméra de cet ordinateur, cochez Caméra dans freerdp-tk, ou ajoutez /dvc:rdpecam à la ligne de commande. Il faut un client de la version 20261128.2 ou plus récente : un client plus ancien refuse de se connecter avec cette option.
+Caméra (clients) : pour partager la caméra de cet ordinateur, cochez Caméra dans RDP Kit Client, ou ajoutez /dvc:rdpecam à la ligne de commande. Il faut un client de la version 20261128.2 ou plus récente : un client plus ancien refuse de se connecter avec cette option.
 <!-- /camera-client -->
 
 Pour partager l'écran d'un ordinateur (Windows, Linux ou Mac), prenez son
@@ -31,7 +33,7 @@ archive `freerdp-host-*` : voir [Serveur shadow](#serveur-shadow--partager-léc
 
 Le premier produit du kit, et le plus testé. Le serveur shadow de FreeRDP partage
 l'écran qu'un ordinateur affiche déjà, le bureau de la personne qui l'utilise, avec n'importe quel client RDP :
-les clients FreeRDP du kit et freerdp-tk, FreeRDP Web dans un navigateur, ou la Connexion Bureau
+les clients FreeRDP du kit et RDP Kit Client, FreeRDP Web dans un navigateur, ou la Connexion Bureau
 à distance de Windows. Il fonctionne comme VNC ou l'Assistance à distance, mais par RDP, avec l'image
 en AV1 4:2:0, encodée sur la carte graphique lorsqu'elle dispose d'un encodeur AV1. Il ne démarre
 pas de sessions propres ; pour cela, voir [xrdp](README.md#xrdp-packages).
@@ -133,7 +135,7 @@ ssh -N -L 13388:127.0.0.1:3388 user@host &
 sdl-freerdp /v:127.0.0.1:13388 /u:user
 ```
 
-Ou utilisez freerdp-tk avec 127.0.0.1:13388. Pour FreeRDP Web, démarrez une passerelle WebSocket sur
+Ou utilisez RDP Kit Client avec 127.0.0.1:13388. Pour FreeRDP Web, démarrez une passerelle WebSocket sur
 l'hôte (`websockify 127.0.0.1:3390 127.0.0.1:3388`) et redirigez plutôt le port 3390.
 `freerdp-shadow-cli /codec-list` affiche les encodeurs dont dispose l'ordinateur, et
 `/codec-first:software` ou `/codec-first:hardware:<id>` en choisit un. Le journal indique l'encodeur
@@ -144,7 +146,7 @@ utilisé, par exemple : `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT
 - **Il conserve la taille propre de l'écran.** Les moniteurs, leur résolution et leur échelle restent
   tels que l'ordinateur les a, et la fenêtre du client montre cet écran, réduit s'il est plus petit.
   Les options `/dynamic-resolution`, la disposition `/multimon` et l'échelle HiDPI d'un client ne changent rien ici.
-- **Une fenêtre par écran seulement dans le client SDL.** Windows partage tous ses écrans par défaut (`/monitors:<N>` n'en partage qu'un ; 0 est l'écran principal). Un Mac partage un seul écran. Linux en partage un par défaut : sous X11, `/monitors:all` les partage tous, et une session GNOME (Mutter) en partage un. Quand le serveur partage plusieurs écrans, le client SDL avec `/multimon` affiche chacun dans sa propre fenêtre, sur un écran du client (avec des bandes noires si les tailles diffèrent) ; sans `/multimon`, et dans FreeRDP Web et freerdp-tk, ils sont côte à côte dans une seule fenêtre.
+- **Une fenêtre par écran seulement dans le client SDL.** Windows partage tous ses écrans par défaut (`/monitors:<N>` n'en partage qu'un ; 0 est l'écran principal). Un Mac partage un seul écran. Linux en partage un par défaut : sous X11, `/monitors:all` les partage tous, et une session GNOME (Mutter) en partage un. Quand le serveur partage plusieurs écrans, le client SDL avec `/multimon` affiche chacun dans sa propre fenêtre, sur un écran du client (avec des bandes noires si les tailles diffèrent) ; sans `/multimon`, et dans FreeRDP Web et RDP Kit Client, ils sont côte à côte dans une seule fenêtre.
 - **Un Mac redémarré avec FileVault activé** affiche l'écran de déverrouillage du disque avant le démarrage de macOS :
   aucun serveur RDP ne peut l'afficher (`sudo fdesetup authrestart` pour les redémarrages prévus). L'app LaunchAgent
   ne démarre qu'une fois que vous êtes connecté ; le daemon affiche la fenêtre de connexion.
@@ -157,9 +159,9 @@ une édition Pro.
 
 | Artefact | Canal | S'exécute sur |
 |---|---|---|
-| `sdl-freerdp` (le client SDL3 de FreeRDP), avec AV1 (dav1d) et Opus, plus [freerdp-tk](https://github.com/congzhangzh/freerdp-tk) et son Python | préversion : notre préversion de FreeRDP, la même que celle du client web (voir les versions épinglées plus bas) | Linux x86_64 / aarch64 avec glibc ≥ 2.34 et `libpulse.so.0` de PulseAudio : RHEL/Rocky/Alma 9, Debian 12, Ubuntu 22.04, Fedora 35 et plus récentes |
-| `sdl-freerdp.exe`, le même client pour Windows, avec freerdp-tk et son Python | préversion, la même | Windows 10 et 11, x86_64 et ARM64 |
-| `sdl-freerdp`, le même client pour macOS, avec freerdp-tk et son Python | préversion, la même | macOS 12 et plus récent, Apple Silicon (arm64) ; plus les Mac Intel (la dernière : version 20261122.6) |
+| `sdl-freerdp` (le client SDL3 de FreeRDP), avec AV1 (dav1d) et Opus, plus [RDP Kit Client](https://github.com/congzhangzh/rdp-kit-client) (`rdp-kit-client`, anciennement freerdp-tk) et son Python | préversion : notre préversion de FreeRDP, la même que celle du client web (voir les versions épinglées plus bas) | Linux x86_64 / aarch64 avec glibc ≥ 2.34 et `libpulse.so.0` de PulseAudio : RHEL/Rocky/Alma 9, Debian 12, Ubuntu 22.04, Fedora 35 et plus récentes |
+| `sdl-freerdp.exe`, le même client pour Windows, avec RDP Kit Client et son Python | préversion, la même | Windows 10 et 11, x86_64 et ARM64 |
+| `sdl-freerdp`, le même client pour macOS, avec RDP Kit Client et son Python | préversion, la même | macOS 12 et plus récent, Apple Silicon (arm64) ; plus les Mac Intel (la dernière : version 20261122.6) |
 | Client web FreeRDP (WebAssembly) avec la page [freerdp-web](https://github.com/congzhangzh/freerdp-web) | préversion : FreeRDP master + pull requests ouvertes (voir les versions épinglées plus bas) | un navigateur récent (testé : Chrome) ; servi depuis GitHub Pages |
 | Le serveur shadow de FreeRDP (`freerdp-shadow-cli`), avec `freerdp-shadow-service` sous Windows, le gestionnaire de sessions ou une unité utilisateur systemd sous Linux, un LaunchDaemon et son agent, ou une app LaunchAgent, sous macOS : AV1 (GPU ou libaom), AV2, H.264 sous Windows et macOS, son | préversion, le même FreeRDP | Windows 10 et 11 x86_64 et ARM64 ; Linux x86_64 / aarch64 avec glibc ≥ 2.34 (GNOME, ou tout bureau X11) ; macOS sur Apple Silicon |
 | Paquets natifs xrdp + xorgxrdp (.deb / .rpm) | stable | x86_64 et ARM64 : Debian testing, 13, 12 ; Ubuntu 26.10, 26.04, 24.04 ; Fedora 45, 44, 43 |

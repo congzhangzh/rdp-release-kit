@@ -1,5 +1,5 @@
 """What the speakers of this Windows PC play, recorded to a WAV file, for the
-freerdp-tk demo's video (test/client-demo/windows.ps1): ffmpeg records the
+RDP Kit Client demo's video (test/client-demo/windows.ps1): ffmpeg records the
 screen (gdigrab) but cannot record a playback device, WASAPI loopback can.
 
     python winrec.py <out.wav> <stop file>

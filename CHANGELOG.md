@@ -11,6 +11,13 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## Unreleased
+
+- **B4b, kit phase B of the rename: the kit's client is now RDP Kit Client (`rdp-kit-client`)** (freerdp-tk until 2026-11-28; github.com/congzhangzh/rdp-kit-client, the old address redirects). The pin is `rdp_kit_client` in sources.lock (was `freerdp_tk`; its tag and commit move to the first rdp-kit-client release before this ships), read by check-upstream.sh, build/check-release-pins.sh, pins.notes and the MANIFEST (`rdp_kit_client`, `rdp_kit_client needs (its uv.lock)`); the uv.lock project is read under either name.
+  - *The archives*: the Linux, Windows and macOS clients start it with `rdp-kit-client`, `rdp-kit-client.cmd` and `rdp-kit-client.command` (its package in `lib/rdp-kit-client/`, its licences in `licenses/rdp_kit_client/`). Thin `freerdp-tk`, `freerdp-tk.cmd` and `freerdp-tk.command` stay beside them: each prints "freerdp-tk is now rdp-kit-client. This command still works; next time, run rdp-kit-client." and starts `rdp-kit-client` with `RDP_KIT_CLIENT_STARTED_AS=freerdp-tk`, so the window logs the notice once per user, as the PyPI alias does; they go later, with that alias. README.txt says both. `test/smoke.sh` checks on every distribution that the thin `freerdp-tk` prints the line and starts `rdp-kit-client` with its arguments.
+  - *Demos*: the ids stay (`freerdp-tk-release`, `freerdp-tk-uvx`, `freerdp-tk-windows.mp4`); only the shown titles and captions say RDP Kit Client, in all four languages (build/demo-i18n.json, keys changed with the titles; the uvx entry's title and caption now match the AV1 video it has shown since it carries the kit's client). The release demo starts `./rdp-kit-client`, the uvx one `uvx rdp-kit-client`, the Windows one `rdp-kit-client.cmd`.
+  - The release's own notes, the four READMEs, docs/RELEASE.md and the macOS client's camera line name rdp-kit-client; a green Latest tells `repos/congzhangzh/rdp-kit-client` (the secret keeps its name, DOWNSTREAM_FREERDP_TK_DISPATCH_TOKEN).
+
 ## 2026-11-28
 
 - **B4c: a Disconnect during a slow start ends the client; FreeRDP release-20261128.7** (release manager; freerdp-comp-camera-g2): FreeRDP release-20261128.7 (integration-all-next68 = release-20261128.6 + 3 commits, `4eeb8dbb7`) for the clients and the three hosts.

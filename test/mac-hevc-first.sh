@@ -6,7 +6,7 @@
 #  - nohevc: the same without HEVC (the Mac host before B3b, and every host without an HEVC encoder).
 # Sessions, each CHECKED (holds 20 s, the caps set confirmed, at least 30 frames of its codec):
 #  plist  default (no codec option)          -> 11.x HEVC_ENABLE, HEVC420 frames
-#  plist  tk-hevc  /gfx:HEVC:i420,AV1,AVC420 -> 11.x, HEVC420 (freerdp-tk's HEVC entry)
+#  plist  tk-hevc  /gfx:HEVC:i420,AV1,AVC420 -> 11.x, HEVC420 (rdp-kit-client's HEVC entry)
 #  plist  hevc-only /gfx:HEVC:i420           -> 11.x, HEVC420 (HEVC alone, as /gfx:AV1 is AV1 alone)
 #  plist  tk-av1   /gfx:AV1:i444             -> FRDP_1, AV1 (no FRDP_2 offered)
 #  plist  av2-first /gfx:AV2,AV1             -> FRDP_2, AV1-id frames (AV2 only when asked first)

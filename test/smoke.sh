@@ -49,10 +49,23 @@ if ldd "$bin" | grep -q "not found"; then
 fi
 "$bin" /version | head -1
 "$bin" /buildconfig | tr ' ' '\n' | grep -c '^WITH_' | sed 's/$/ build options/'
-# the connection window's Python, with Tk, and freerdp-tk (build/launcher.sh)
+# the connection window's Python, with Tk, and rdp-kit-client (build/launcher.sh)
 pkg=$(dirname "$(dirname "$bin")")
-PYTHONPATH=$pkg/lib/freerdp-tk "$pkg/python/bin/python3" -s -c \
-    'import importlib.util as u, _tkinter, tkinter, importlib; importlib.import_module(("rdp_kit_client" if u.find_spec("rdp_kit_client") else "freerdp_tk") + ".app"); print("launcher: Tk", _tkinter.TK_VERSION)'
+PYTHONPATH=$pkg/lib/rdp-kit-client "$pkg/python/bin/python3" -s -c \
+    'import _tkinter, tkinter, rdp_kit_client.app; print("launcher: Tk", _tkinter.TK_VERSION)'
+# the old name: the thin freerdp-tk prints the rename line, then starts the
+# rdp-kit-client beside it with RDP_KIT_CLIENT_STARTED_AS=freerdp-tk and the
+# same arguments (here beside a stand-in: the window itself needs a display)
+[ -x "$pkg/rdp-kit-client" ] || { echo "no rdp-kit-client launcher in $pkg"; exit 1; }
+thin=$(mktemp -d)
+cp "$pkg/freerdp-tk" "$thin/"
+printf '#!/bin/sh\necho "started as $RDP_KIT_CLIENT_STARTED_AS: $*"\n' > "$thin/rdp-kit-client"
+chmod +x "$thin/rdp-kit-client"
+said=$("$thin/freerdp-tk" /v:a "b c" 2>&1) || { echo "the thin freerdp-tk failed: $said"; exit 1; }
+want="freerdp-tk is now rdp-kit-client. This command still works; next time, run rdp-kit-client.
+started as freerdp-tk: /v:a b c"
+[ "$said" = "$want" ] || { echo "the thin freerdp-tk said: $said"; exit 1; }
+echo "launcher: freerdp-tk (the old name) starts rdp-kit-client"
 EOF
 
 fail=0
@@ -60,7 +73,7 @@ for image in "${IMAGES[@]}"; do
     "$ENGINE" pull -q "$image" > /dev/null 2>&1 || true
     if out=$("$ENGINE" run --rm -v "$ARCHIVE":/archive:ro -v "$INSIDE":/smoke.sh:ro \
              "$image" bash /smoke.sh 2>&1); then
-        printf 'ok    %-26s %s\n' "$image" "$(tail -2 <<< "$out" | tr '\n' ' ')"
+        printf 'ok    %-26s %s\n' "$image" "$(tail -3 <<< "$out" | tr '\n' ' ')"
     else
         printf 'FAIL  %-26s %s\n' "$image" "$(tail -3 <<< "$out" | tr '\n' ' ')"
         fail=1

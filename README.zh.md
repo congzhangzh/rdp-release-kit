@@ -10,14 +10,15 @@
 
 **[最新发布版](https://github.com/congzhangzh/rdp-release-kit/releases/latest)**：
 通过了全部测试的最新构建，以日期命名（`20261025.1`）。
-解压适合你平台的客户端，然后启动 `freerdp-tk`（Windows：双击 `freerdp-tk.cmd`；
-macOS：`freerdp-tk.command`，需先清除下载文件的隔离属性，见下文），这是一个用来保存和打开连接的窗口；
-它自带 Python 和 Tk，无需安装任何东西。也可以直接运行客户端：
+解压适合你平台的客户端，然后启动 `rdp-kit-client`（Windows：双击 `rdp-kit-client.cmd`；
+macOS：`rdp-kit-client.command`，需先清除下载文件的隔离属性，见下文），即 RDP Kit Client，一个用来保存和打开连接的窗口；
+它自带 Python 和 Tk，无需安装任何东西。旧名 `freerdp-tk`（`freerdp-tk.cmd`、`freerdp-tk.command`）仍然可用：
+它会提示新名字，然后启动 `rdp-kit-client`。也可以直接运行客户端：
 `bin/sdl-freerdp /v:server /u:user`（Windows：`sdl-freerdp.exe`）。
 发布说明中有每个平台的表格、校验和，以及如何验证文件来源。
 
 <!-- camera-client -->
-摄像头（客户端）：要共享这台电脑的摄像头，在 freerdp-tk 中勾选“摄像头”，或在命令行加上 /dvc:rdpecam。需要 20261128.2 或更新版本的客户端：旧版客户端遇到这个选项会拒绝连接。
+摄像头（客户端）：要共享这台电脑的摄像头，在 RDP Kit Client 中勾选“摄像头”，或在命令行加上 /dvc:rdpecam。需要 20261128.2 或更新版本的客户端：旧版客户端遇到这个选项会拒绝连接。
 <!-- /camera-client -->
 
 如果要共享一台电脑自己的屏幕（Windows、Linux 或 Mac），请下载它的
@@ -27,7 +28,7 @@ macOS：`freerdp-tk.command`，需先清除下载文件的隔离属性，见下�
 
 这是本套件的第一个产品，也是测试最充分的一个。FreeRDP 的 shadow server 会共享电脑当前已经显示的屏幕，
 也就是正在使用它的人的桌面，任何 RDP 客户端都可以连接：
-本套件的 FreeRDP 客户端和 freerdp-tk、浏览器中的 FreeRDP Web，或 Windows 自带的远程桌面连接。
+本套件的 FreeRDP 客户端和 RDP Kit Client、浏览器中的 FreeRDP Web，或 Windows 自带的远程桌面连接。
 它的用法类似 VNC 或远程协助，但走的是 RDP，画面采用 AV1 4:2:0，
 如果显卡带有 AV1 编码器，就在显卡上编码。它不会自己启动会话；
 需要这个功能的话，请看 [xrdp](README.md#xrdp-packages)。
@@ -126,7 +127,7 @@ ssh -N -L 13388:127.0.0.1:3388 user@host &
 sdl-freerdp /v:127.0.0.1:13388 /u:user
 ```
 
-或者在 freerdp-tk 中使用 127.0.0.1:13388。对于 FreeRDP Web，在主机上启动 WebSocket 网关
+或者在 RDP Kit Client 中使用 127.0.0.1:13388。对于 FreeRDP Web，在主机上启动 WebSocket 网关
 （`websockify 127.0.0.1:3390 127.0.0.1:3388`），然后转发 3390。
 `freerdp-shadow-cli /codec-list` 会列出这台电脑拥有的编码器，
 `/codec-first:software` 或 `/codec-first:hardware:<id>` 可以选定其中一个。日志会写出正在使用的编码器，
@@ -137,7 +138,7 @@ sdl-freerdp /v:127.0.0.1:13388 /u:user
 - **保持屏幕自身的大小。** 显示器、它们的分辨率和缩放比例都保持电脑原样，
   客户端的窗口显示的就是那块屏幕，如果窗口较小则会缩小显示。
   客户端的 `/dynamic-resolution`、`/multimon` 布局和 HiDPI 缩放在这里都不起作用。
-- **每个显示器一个窗口，只有 SDL 客户端支持。** Windows 默认共享所有显示器（`/monitors:<N>` 只共享其中一个，0 是主显示器）。Mac 只共享一个显示器。Linux 默认共享一个：在 X11 上用 `/monitors:all` 可以全部共享，GNOME（Mutter）会话只共享一个。服务器共享多个显示器时，SDL 客户端加 `/multimon` 会把每个显示器放进客户端一个屏幕上的单独窗口（尺寸不同时加黑边）；不加 `/multimon`，以及在 FreeRDP Web 和 freerdp-tk 里，它们在一个窗口里并排显示。
+- **每个显示器一个窗口，只有 SDL 客户端支持。** Windows 默认共享所有显示器（`/monitors:<N>` 只共享其中一个，0 是主显示器）。Mac 只共享一个显示器。Linux 默认共享一个：在 X11 上用 `/monitors:all` 可以全部共享，GNOME（Mutter）会话只共享一个。服务器共享多个显示器时，SDL 客户端加 `/multimon` 会把每个显示器放进客户端一个屏幕上的单独窗口（尺寸不同时加黑边）；不加 `/multimon`，以及在 FreeRDP Web 和 RDP Kit Client 里，它们在一个窗口里并排显示。
 - **开启了 FileVault 的 Mac 重启后**，会在 macOS 启动之前显示磁盘解锁界面：任何 RDP 服务器都无法显示它
   （计划内的重启用 `sudo fdesetup authrestart`）。LaunchAgent 应用要在你登录之后才启动；守护进程会显示登录窗口。
 
@@ -148,9 +149,9 @@ sdl-freerdp /v:127.0.0.1:13388 /u:user
 
 | 产物 | 渠道 | 运行平台 |
 |---|---|---|
-| `sdl-freerdp`（FreeRDP 的 SDL3 客户端），带 AV1（dav1d）和 Opus，另有 [freerdp-tk](https://github.com/congzhangzh/freerdp-tk) 及其 Python | 预览版：我们的 FreeRDP 预览版，与网页客户端相同（见下面的版本固定） | Linux x86_64 / aarch64，glibc ≥ 2.34 且有 PulseAudio 的 `libpulse.so.0`：RHEL/Rocky/Alma 9、Debian 12、Ubuntu 22.04、Fedora 35 及更新版本 |
-| `sdl-freerdp.exe`，Windows 版的同一个客户端，带 freerdp-tk 及其 Python | 预览版，同上 | Windows 10 和 11，x86_64 和 ARM64 |
-| `sdl-freerdp`，macOS 版的同一个客户端，带 freerdp-tk 及其 Python | 预览版，同上 | macOS 12 及更新版本，Apple Silicon（arm64）；不再支持 Intel Mac（最后一个版本：20261122.6） |
+| `sdl-freerdp`（FreeRDP 的 SDL3 客户端），带 AV1（dav1d）和 Opus，另有 [RDP Kit Client](https://github.com/congzhangzh/rdp-kit-client)（`rdp-kit-client`，原名 freerdp-tk）及其 Python | 预览版：我们的 FreeRDP 预览版，与网页客户端相同（见下面的版本固定） | Linux x86_64 / aarch64，glibc ≥ 2.34 且有 PulseAudio 的 `libpulse.so.0`：RHEL/Rocky/Alma 9、Debian 12、Ubuntu 22.04、Fedora 35 及更新版本 |
+| `sdl-freerdp.exe`，Windows 版的同一个客户端，带 RDP Kit Client 及其 Python | 预览版，同上 | Windows 10 和 11，x86_64 和 ARM64 |
+| `sdl-freerdp`，macOS 版的同一个客户端，带 RDP Kit Client 及其 Python | 预览版，同上 | macOS 12 及更新版本，Apple Silicon（arm64）；不再支持 Intel Mac（最后一个版本：20261122.6） |
 | FreeRDP 网页客户端（WebAssembly），带 [freerdp-web](https://github.com/congzhangzh/freerdp-web) 页面 | 预览版：FreeRDP master + 尚未合并的 pull request（见下面的版本固定） | 较新的浏览器（已测试：Chrome）；由 GitHub Pages 提供 |
 | FreeRDP 的 shadow server（`freerdp-shadow-cli`），Windows 上带 `freerdp-shadow-service`，Linux 上是会话管理器或 systemd 用户单元，macOS 上是 LaunchDaemon 及其代理，或 LaunchAgent 应用：AV1（GPU 或 libaom）、AV2、Windows 和 macOS 上的 H.264、声音 | 预览版，同样的 FreeRDP | Windows 10 和 11 x86_64 和 ARM64；Linux x86_64 / aarch64，glibc ≥ 2.34（GNOME，或任何 X11 桌面）；Apple Silicon 上的 macOS |
 | xrdp + xorgxrdp 原生软件包（.deb / .rpm） | 稳定版 | x86_64 和 ARM64：Debian testing、13、12；Ubuntu 26.10、26.04、24.04；Fedora 45、44、43 |

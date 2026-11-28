@@ -60,11 +60,11 @@
 # user "tester", the throwaway server, the password. With DEMO_SCREENS=1 it
 # records All screens instead (test/wasm-demo-screens.mjs; SERVER=xrdp-gnome).
 #
-# CLIENT_DEMO=release|uvx records freerdp-tk instead of the page (with
+# CLIENT_DEMO=release|uvx records rdp-kit-client instead of the page (with
 # DEMO_VIDEO, SERVER=xrdp-gnome): a computer of its own in a container
 # (test/client-demo/) on the server's network, where the user starts
-# freerdp-tk, the release's from CLIENT_ARCHIVE=<sdl3-freerdp-*-linux-x86_64.tar.xz>
-# or uvx's from PyPI with Debian's client, fills in a connection, saves it,
+# rdp-kit-client, the release's from CLIENT_ARCHIVE=<sdl3-freerdp-*-linux-x86_64.tar.xz>
+# or uvx's from PyPI with the client in its package, fills in a connection, saves it,
 # works in GNOME, and opens it again from the list with the password from
 # the keyring. No gateway and no page then.
 # check() evaluates its second argument later, so it is single-quoted on purpose
@@ -301,7 +301,7 @@ fi
     sleep 3' || { echo "the test server could not be set up" >&2; exit 1; }
 fi
 
-# CLIENT_DEMO: freerdp-tk on a computer of its own, in a container that
+# CLIENT_DEMO: rdp-kit-client on a computer of its own, in a container that
 # joins the server's network (the server is its 127.0.0.1), instead of the page
 if [ -n "${CLIENT_DEMO:-}" ]; then
     [ "$SERVER" = xrdp-gnome ] && [ -n "${DEMO_VIDEO:-}" ] ||
@@ -312,7 +312,7 @@ if [ -n "${CLIENT_DEMO:-}" ]; then
         CLIENT_IN=(/in/"$(basename "$CLIENT_ARCHIVE")")
         CLIENT_MOUNT=(-v "$(cd "$(dirname "$CLIENT_ARCHIVE")" && pwd)/$(basename "$CLIENT_ARCHIVE")":"${CLIENT_IN[0]}":ro)
     fi
-    echo "== client: freerdp-tk ($CLIENT_DEMO) on Debian 13, Xvfb + Openbox, recorded"
+    echo "== client: rdp-kit-client ($CLIENT_DEMO) on Debian 13, Xvfb + Openbox, recorded"
     "$ENGINE" build -q -t kit-client-demo:debian-13 "$KIT/test/client-demo" > "$OUT/client-build.log" 2>&1 ||
         { tail -20 "$OUT/client-build.log" >&2; echo "the client image did not build" >&2; exit 1; }
     mkdir -p "$OUT/client"
@@ -327,16 +327,17 @@ if [ -n "${CLIENT_DEMO:-}" ]; then
     pass=0; fail=0
     check() { if eval "$2"; then echo "PASS  $1"; pass=$((pass + 1)); else echo "FAIL  $1"; fail=$((fail + 1)); fi; }
     check "the demo ran to its end" '[ "$recorded" = 0 ]'
-    check "freerdp-tk saved the password in the keyring" 'grep -q "keyring: usable" "$OUT/client/driver.log"'
-    # what drive.py logged: freerdp-tk's glyphs, the clients "(auto)" chose
+    check "rdp-kit-client saved the password in the keyring" 'grep -q "keyring: usable" "$OUT/client/driver.log"'
+    # what drive.py logged: rdp-kit-client's glyphs, the clients "(auto)" chose
     # from, the Python that ran the window (Python reprs, hence the quotes)
     # shellcheck disable=SC2034 # both read by checks below
     ascii="glyphs: .*'dots': '\.\.\.'"
     # shellcheck disable=SC2034
-    # the release's own client is in its bin/; the wheel's (uvx) in freerdp_tk/client/
-    own_first="clients: \['/home/demo/[^']*/(bin|freerdp_tk/client|rdp_kit_client/client)/[^']*', '/usr/bin/sdl-freerdp3'"
+    # the release's own client is in its bin/; the wheel's (uvx) in rdp_kit_client/client/
+    # (freerdp_tk/client/ in the wheels before the rename)
+    own_first="clients: \['/home/demo/[^']*/(bin|rdp_kit_client/client|freerdp_tk/client)/[^']*', '/usr/bin/sdl-freerdp3'"
     # Tk without Xft (uv's Python, the release's): ASCII instead of … and •
-    check "freerdp-tk shows ASCII glyphs, its Tk has no Xft" 'grep -q "$ascii" "$OUT/client/driver.log"'
+    check "rdp-kit-client shows ASCII glyphs, its Tk has no Xft" 'grep -q "$ascii" "$OUT/client/driver.log"'
     check "the second visit logged in from the saved connection, with no password asked" \
         'grep -q "phase 2" "$OUT/client/driver.log" && [ "$(grep -c "session window" "$OUT/client/driver.log")" = 2 ]'
     check "sesman started GNOME for tester (GNOME Shell)" \
@@ -353,7 +354,7 @@ if [ -n "${CLIENT_DEMO:-}" ]; then
     xc=$("$ENGINE" exec "$NAME" grep -a -o -m1 -E "starting AV[12] codec session" /var/log/xrdp.log 2> /dev/null | grep -o -E "AV[12]")
     check "xrdp encodes the session in AV1 or AV2 (here: ${xc:-none})" '[ -n "$xc" ]'
     if [ "$CLIENT_DEMO" != release ]; then
-        check "plain uvx: freerdp-tk started again with uv's own Python" \
+        check "plain uvx: rdp-kit-client started again with uv's own Python" \
             '[ "$(grep -c "python: .*/uv/python/" "$OUT/client/driver.log")" = 2 ]'
     fi
     check "the video is there" '[ -s "$DEMO_VIDEO" ]'

@@ -7,7 +7,7 @@
 #
 # The demo media folder is test/demo-assets.sh's (Big Buck Bunny, the WebGL
 # Aquarium): with it, the demo video also plays them, in Firefox here. With the
-# client's zip too, a second video: freerdp-tk from it, to Windows' own Remote
+# client's zip too, a second video: RDP Kit Client from it, to Windows' own Remote
 # Desktop on this PC (test/client-demo/windows.ps1).
 #
 # 1. The server started by hand, as the user: a SAM-file login (WinPR's NTLM,
@@ -72,7 +72,7 @@ function Memory($when) {
 }
 # Defender's view, next to the memory: since freerdp_web 20261103.1 (kit 20261103.10 and .11)
 # both web demos here took about 3 times as long (489 s against 159 s), MsMpEng held 610 MB
-# against 160 MB, and a "New notification" kept the front through the freerdp-tk demo;
+# against 160 MB, and a "New notification" kept the front through the RDP Kit Client demo;
 # the Mac and Linux demos kept their times. What Defender found, and where the CPU went
 function Defender($when) {
     $lines = @("== defender $when $(Get-Date -Format HH:mm:ss)")
@@ -530,7 +530,7 @@ if ($Media -and (Test-Path "$Media\bunny.webm") -and (Test-Path $firefox)) {
             OverrideFirstRunPage = ""; OverridePostUpdatePage = "" } } | ConvertTo-Json -Depth 4)
         "Firefox policies: $dist\policies.json"
     }
-    # a profile per user (the freerdp-tk demo's user runs it too, in a session of its own)
+    # a profile per user (the RDP Kit Client demo's user runs it too, in a session of its own)
     Set-Content -Encoding ascii -Path "$env:SystemRoot\webdemo.cmd" -Value @(
         "@if not exist `"%LOCALAPPDATA%\webdemo-firefox`" mkdir `"%LOCALAPPDATA%\webdemo-firefox`" && copy `"$wd\firefox\user.js`" `"%LOCALAPPDATA%\webdemo-firefox\`" > nul",
         "@start `"`" `"$firefox`" -no-remote -profile `"%LOCALAPPDATA%\webdemo-firefox`" -width 1500 -height 820 http://127.0.0.1:8000/?video-only")
@@ -626,7 +626,7 @@ if ($playback) {
 }
 
 # Windows' own Remote Desktop on this PC, for the next two videos (FreeRDP Web, then
-# freerdp-tk, each in a session of its own for the test user at 127.0.0.2): allowed for
+# RDP Kit Client, each in a session of its own for the test user at 127.0.0.2): allowed for
 # the user, its sound (the session's Remote Audio needs the audio service, started
 # above), and the user's profile made now, so no video shows Windows' first sign-in
 Set-ItemProperty "HKLM:\System\CurrentControlSet\Control\Terminal Server" fDenyTSConnections 0
@@ -694,24 +694,24 @@ if ($site) {
     (New-Object -ComObject Shell.Application).MinimizeAll()
 }
 
-# the third video: freerdp-tk from the client's zip, to Windows' own Remote Desktop here
+# the third video: RDP Kit Client from the client's zip, to Windows' own Remote Desktop here
 if ($ClientZip -and $site) {
-    Defender "before the freerdp-tk demo"
+    Defender "before the RDP Kit Client demo"
     # a failure there is its own check below, not the end of this test (run 41196854812)
     try { & "$KitTest\client-demo\windows.ps1" $ClientZip $user $pass $Out 2>&1 | Tee-Object "$Out\tk-demo.log" }
-    catch { "the freerdp-tk demo stopped: $($_.Exception.Message)" | Tee-Object -FilePath "$Out\tk-demo.log" -Append }
+    catch { "the RDP Kit Client demo stopped: $($_.Exception.Message)" | Tee-Object -FilePath "$Out\tk-demo.log" -Append }
     $sound = (Get-Content "$Out\tk-demo\winrec.log" -Raw -ErrorAction SilentlyContinue) -replace "\s+", " "
     # both visits done (connect, Notepad, webdemo, disconnect; the saved connection again)
     $tkDone = (Get-Content "$Out\tk-demo\run.log" -Raw -ErrorAction SilentlyContinue) -match "done: True"
     $tkLog = Get-Content "$Out\tk-demo\run.log" -Raw -ErrorAction SilentlyContinue
     if (-not $tkDone -and $tkLog -match "not in front" -and $tkLog -match "unpacked: -1 files") {
         # nothing typed reached PowerShell: the test could not focus its window (a toast kept
-        # the front), so freerdp-tk was never started; the harness, not the product
+        # the front), so rdp-kit-client was never started; the harness, not the product
         # a FAIL, not a SKIP: a SKIP hid for three rounds that this demo never ran (kit rounds
         # 44632298183, 44652675950, 44678408172), the PowerShell 7.6.10 Expand-Archive break among it
-        DemoCheck "demo: freerdp-tk to Windows' own Remote Desktop: PowerShell in front for the test" $false "a toast or another window kept the front"
+        DemoCheck "demo: RDP Kit Client to Windows' own Remote Desktop: PowerShell in front for the test" $false "a toast or another window kept the front"
     } else {
-        DemoCheck "demo: freerdp-tk to Windows' own Remote Desktop, both visits and a video" `
+        DemoCheck "demo: RDP Kit Client to Windows' own Remote Desktop, both visits and a video" `
             ($tkDone -and (Test-Path "$Out\freerdp-tk-windows.mp4") -and (Test-Path "$Out\freerdp-tk-windows.jpg")) `
             "$(if (Test-Path "$Out\freerdp-tk-windows.mp4") { '{0:N1} MB' -f ((Get-Item "$Out\freerdp-tk-windows.mp4").Length / 1MB) }); $sound"
     }
@@ -720,10 +720,10 @@ if ($ClientZip -and $site) {
     # (FreeRDP#13958 lets go of a leaving client's keys; wininput.py release logs them)
     $held = [regex]::Match((Get-Content "$Out\tk-demo\run.log" -Raw -ErrorAction SilentlyContinue), "held: ([^\r\n]*)").Groups[1].Value
     if (-not $held) {
-        # no "held:" line: the freerdp-tk demo stopped before it let go of the keys, so nothing
+        # no "held:" line: the RDP Kit Client demo stopped before it let go of the keys, so nothing
         # was measured (kit run 45196232844, ARM64: "the term 'ffmpeg' is not recognized"); that is
         # the demo's failure, a record on ARM64 like the demo itself, not a held key
-        DemoCheck "keys: none still held after the web clients left (FreeRDP#13958)" $false "not measured: the freerdp-tk demo stopped before releasing the keys (tk-demo.log)"
+        DemoCheck "keys: none still held after the web clients left (FreeRDP#13958)" $false "not measured: the RDP Kit Client demo stopped before releasing the keys (tk-demo.log)"
     } else {
         Check "keys: none still held after the web clients left (FreeRDP#13958)" ($held -eq "none") "held: $held"
     }

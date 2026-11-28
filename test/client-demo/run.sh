@@ -1,15 +1,17 @@
 #!/bin/bash
-# The freerdp-tk demo, inside its client container (Dockerfile here), which
-# shares the server's network: rdp-gnome is the server's own 127.0.0.1.
+# The RDP Kit Client demo (rdp-kit-client, freerdp-tk until 2026-11-28; the
+# demo ids keep the old name), inside its client container (Dockerfile here),
+# which shares the server's network: rdp-gnome is the server's own 127.0.0.1.
 #
-#   run.sh release <client archive>    unpack the kit's client, ./freerdp-tk
-#   run.sh uvx                         uvx freerdp-tk, with the client in its package
+#   run.sh release <client archive>    unpack the kit's client, ./rdp-kit-client
+#   run.sh uvx                         uvx rdp-kit-client, with the client in its package
 #
-# Debian's FreeRDP client stays installed for both: the release's freerdp-tk
-# must still take its own (PATH order, since freerdp-tk 0.3.1). As root it
+# Debian's FreeRDP client stays installed for both: the release's
+# rdp-kit-client must still take its own (PATH order, since freerdp-tk
+# 0.3.1). As root it
 # names the server; then, as the user demo, a display of 1920x1080 with Openbox, the keyring, sound
 # and a terminal, recorded to /out/raw.mp4. The terminal's commands are
-# typed here; freerdp-tk's window is worked by hook/drive.py from inside its
+# typed here; rdp-kit-client's window is worked by hook/drive.py from inside its
 # process. Out: /out/raw.mp4 and /out/driver.log.
 set -euo pipefail
 MODE=$1 ARCHIVE=${2:-}
@@ -22,7 +24,7 @@ if [ "$(id -u)" = 0 ]; then
     exec runuser -u demo -- dbus-run-session -- "$0" "$MODE" "${ARCHIVE:+/home/demo/$(basename "$ARCHIVE")}"
 fi
 
-# UTF-8: Tk draws freerdp-tk's "…" and the like (with LANG unset, C, it drew garbage)
+# UTF-8: Tk draws rdp-kit-client's "…" and the like (with LANG unset, C, it drew garbage)
 export LANG=C.UTF-8 DISPLAY=:1 XDG_RUNTIME_DIR=/tmp/xdg-demo CLIENT_DEMO_DIR=/tmp/demo CLIENT_DEMO_MODE=$MODE
 install -d -m 700 "$XDG_RUNTIME_DIR"
 mkdir -p "$CLIENT_DEMO_DIR"
@@ -37,7 +39,7 @@ eval "$(printf 'kit-demo-keyring' | gnome-keyring-daemon --unlock --components=s
 export GNOME_KEYRING_CONTROL
 pulseaudio --start --exit-idle-time=-1 > /tmp/pulse.log 2>&1 || true
 cd ~
-# the hook reaches the uvx freerdp-tk through PYTHONPATH; the release's
+# the hook reaches the uvx rdp-kit-client through PYTHONPATH; the release's
 # launcher sets its own, so the hook goes into its folder below
 export PYTHONPATH=$HERE/hook PS1='\u@laptop:\w\$ '
 xterm -T Terminal -geometry 96x16+60+700 -fa 'DejaVu Sans Mono' -fs 12 -bg '#1d1f21' -fg '#e0e0e0' \
@@ -77,19 +79,21 @@ if [ "$MODE" = release ]; then
     typed "ls"
     sleep 1.5
     typed "tar -xf $name.tar.xz"
-    for _ in $(seq 120); do [ -x "$name/freerdp-tk" ] && ! pgrep -x tar > /dev/null && break; sleep 0.25; done
-    cp "$HERE"/hook/*.py "$name/lib/freerdp-tk/"
+    for _ in $(seq 120); do [ -x "$name/rdp-kit-client" ] && ! pgrep -x tar > /dev/null && break; sleep 0.25; done
+    cp "$HERE"/hook/*.py "$name/lib/rdp-kit-client/"
     sleep 1
-    start="./$name/freerdp-tk"
+    start="./$name/rdp-kit-client"
 else
     # plain uvx takes the system's Python, which has no Tk here (Openbox
-    # needs a Python, not Tk): freerdp-tk (0.3.1) starts again with uv's own
-    start="uvx freerdp-tk"
+    # needs a Python, not Tk): the client (since freerdp-tk 0.3.1) starts
+    # again with uv's own
+    start="uvx rdp-kit-client"
 fi
 typed "$start"
 until_mark phase1-done 240
-# freerdp-tk quits; started again, it lists the saved connection
-for _ in $(seq 40); do pgrep -f 'freerdp[-_]tk' > /dev/null || break; sleep 0.25; done
+# rdp-kit-client quits; started again, it lists the saved connection (its
+# process: python -m rdp_kit_client, or uvx's rdp-kit-client)
+for _ in $(seq 40); do pgrep -f 'rdp[-_]kit[-_]client' > /dev/null || break; sleep 0.25; done
 sleep 1.5
 term; xdotool key Up; sleep 0.8; xdotool key Return
 until_mark "done" 120

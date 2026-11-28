@@ -1,15 +1,17 @@
-# The freerdp-tk demo on Windows: the kit's Windows client, unpacked from its
-# zip in a PowerShell window as a user would, freerdp-tk started from it, and a
+# The RDP Kit Client demo on Windows (rdp-kit-client, freerdp-tk until
+# 2026-11-28; the demo's id and file names keep the old name): the kit's
+# Windows client, unpacked from its zip in a PowerShell window as a user
+# would, rdp-kit-client.cmd started from it, and a
 # connection to Windows' own Remote Desktop on this same PC (127.0.0.2, a
 # session of its own for the user): Notepad and a line, then webdemo (Big Buck
 # Bunny next to the WebGL Aquarium in Firefox, its sound through the session),
-# disconnect, freerdp-tk again, the saved connection opened with the password
+# disconnect, rdp-kit-client again, the saved connection opened with the password
 # from Windows' Credential Manager. Run by test/windows-host.ps1, after its
 # web demo (whose webdemo.cmd and 127.0.0.1:8000 it uses):
 #
 #   windows.ps1 <client zip> <user> <password> <out dir>
 #
-# hook/drive.py works freerdp-tk's window from inside its process (wininput.py:
+# hook/drive.py works rdp-kit-client's window from inside its process (wininput.py:
 # SendInput), as run.sh's on Linux; the screen is recorded with ffmpeg
 # (gdigrab), the sound with WASAPI loopback (winrec.py). Out: freerdp-tk-windows.mp4
 # and .jpg in <out dir>, the driver's log and the raw files in <out dir>\tk-demo.
@@ -76,7 +78,7 @@ function UntilMark($mark, $seconds) {
 }
 $ok = $false
 try {
-    # as a user: look, unpack, start freerdp-tk; the hook goes next to it (as run.sh does)
+    # as a user: look, unpack, start rdp-kit-client; the hook goes next to it (as run.sh does)
     Hands release
     Hands front "^PowerShell$"
     Hands type "dir"; Hands key Return
@@ -85,11 +87,11 @@ try {
     # throws "Cannot find an overload for ExtractToDirectory ... argument count: 3" and unpacks
     # nothing (run 44776437983, seen in its recording; shadow-comp-g4)
     Hands type "tar -xf $name.zip"; Hands key Return
-    # unpacked when the launcher, freerdp-tk's package and Python are there and the folder
+    # unpacked when the launcher, rdp-kit-client's package and Python are there and the folder
     # stops growing (a zip's order varies: the round's own zip had freerdp-tk.cmd before
     # lib\, and the hook's copy failed, run 41184572213)
     $dir = "$desk\$name"
-    $need = "$dir\freerdp-tk.cmd", "$dir\lib\freerdp-tk\freerdp_tk\__main__.py", "$dir\python\pythonw.exe"
+    $need = "$dir\rdp-kit-client.cmd", "$dir\freerdp-tk.cmd", "$dir\lib\rdp-kit-client\rdp_kit_client\__main__.py", "$dir\python\pythonw.exe"
     $last = -1
     for ($i = 0; $i -lt 600; $i++) {   # up to 5 minutes: 93 s once, past 2 minutes once (run 41196854812)
         Start-Sleep -Milliseconds 500
@@ -100,12 +102,12 @@ try {
     }
     Say "unpacked: $last files"
     Start-Sleep -Seconds 1
-    Copy-Item "$here\hook\*.py" "$desk\$name\lib\freerdp-tk\"
-    Hands type ".\$name\freerdp-tk.cmd"; Hands key Return
+    Copy-Item "$here\hook\*.py" "$desk\$name\lib\rdp-kit-client\"
+    Hands type ".\$name\rdp-kit-client.cmd"; Hands key Return
     if (UntilMark "phase1-done" 300) {
-        # freerdp-tk quits; started again, it lists the saved connection. The session it left
+        # rdp-kit-client quits; started again, it lists the saved connection. The session it left
         # (disconnected, not signed out) still plays the video and draws the Aquarium in
-        # software: closed now, or freerdp-tk's "/version" check of the client (5 s) timed
+        # software: closed now, or the client's "/version" check of sdl-freerdp (5 s) timed
         # out on the busy runner and it refused the client (run 41180196907)
         Get-Process firefox -IncludeUserName -ErrorAction SilentlyContinue | Where-Object { $_.UserName -like "*\$User" } |
             Stop-Process -Force -ErrorAction SilentlyContinue

@@ -14,7 +14,8 @@
 # release, Debian 13's own packages), xrdp-gnome*, xrdp-kde (the kit's
 # xrdp; xrdp-preview-* until 2026-10-27, which freerdp-web's media.json
 # still knows); grd-gnome is gnome-remote-desktop. client-release and
-# client-uvx record the native connection window, freerdp-tk, against
+# client-uvx record the native connection window, RDP Kit Client (rdp-kit-client;
+# freerdp-tk until 2026-11-28, still the name of their ids), against
 # xrdp-gnome (wasm-session.sh's CLIENT_DEMO): from the kit's Linux client
 # archive (CLIENT_ARCHIVE=<sdl3-freerdp-*-linux-x86_64.tar.xz>, else the
 # one of the kit's newest release), and from PyPI with uvx; demo.json lists
@@ -77,7 +78,7 @@ download "$XRDP" "$IN/xrdp" '*fc45*'
 page=$(sed -n 's/^page: freerdp-web //p' "$IN/client/MANIFEST")
 curl -fsSL -o "$IN/rdp-gateway.sh" "https://raw.githubusercontent.com/congzhangzh/freerdp-web/$page/rdp-gateway.sh"
 chmod +x "$IN/rdp-gateway.sh"
-# the Linux client archive freerdp-tk's release video unpacks: the kit run's
+# the Linux client archive the client's release video unpacks: the kit run's
 # own (CLIENT_ARCHIVE), else the newest release's, checked
 CLIENT=${CLIENT_ARCHIVE:-}
 if [ -z "$CLIENT" ] && [[ " ${SERVERS[*]} " == *" client-release "* ]]; then
@@ -109,8 +110,8 @@ title() {
         xrdp-gnome) echo "xrdp + GNOME Wayland, AV1" ;;
         xrdp-kde) echo "xrdp + KDE Plasma Wayland, AV1" ;;
         xrdp-gnome-screens) echo "xrdp + GNOME Wayland, AV1, Two monitors" ;;
-        client-release) echo "xrdp + GNOME Wayland, AV1, freerdp-tk release" ;;
-        client-uvx) echo "xrdp + GNOME Wayland, AV1, freerdp-tk uvx" ;;
+        client-release) echo "xrdp + GNOME Wayland, AV1, RDP Kit Client release" ;;
+        client-uvx) echo "xrdp + GNOME Wayland, AV1, RDP Kit Client uvx" ;;
     esac
 }
 caption() {
@@ -120,8 +121,8 @@ caption() {
         gnome) echo "gnome-remote-desktop with GNOME Shell on Wayland, headless, on Debian 13: the same visit, with GNOME Console started from the search. $credits" ;;
         xrdp-gnome) echo "rdp-release-kit's xrdp with GNOME on Wayland, Fedora 45: sesman starts a GNOME session and xrdp sends it in AV1, decoded by the browser. The same visit, the terminal started from the search, then Firefox on the server with web video and WebGL, with sound. $credits" ;;
         xrdp-kde) echo "rdp-release-kit's xrdp with KDE Plasma on Wayland (KWin 6.8, Arch): sesman starts Plasma, KWin renders in software (no GPU) and xrdp sends it in AV1, decoded by the browser. The same visit, Konsole started from the launcher, then Firefox on the server with web video and WebGL, with sound. $credits" ;;
-        client-release) echo "freerdp-tk, the connection window that comes with the kit's native clients, on a Linux desktop (Debian 13): the Linux client unpacked from the kit's release, freerdp-tk started from it (it takes the release's own FreeRDP, though Debian's is installed too), a connection filled in and saved, the password kept in the system keyring. The kit's FreeRDP connects in AV1 to rdp-release-kit's xrdp with GNOME on Wayland (Fedora 45): a terminal, then Firefox there with web video and WebGL, with sound; then freerdp-tk is started again and a double-click on the saved connection logs in, the password from the keyring. $credits" ;;
-        client-uvx) echo "freerdp-tk from PyPI with plain uvx on a Linux desktop (Debian 13) whose Python has no Tk: freerdp-tk starts again with uv's own Python, which has it. With the FreeRDP client in its package, the kit's own, taken before Debian's: the same connection, saved with its password in the system keyring, to rdp-release-kit's xrdp with GNOME on Wayland (Fedora 45): a terminal, then Firefox there with web video and WebGL, with sound, in AV1. $credits" ;;
+        client-release) echo "RDP Kit Client, the connection window that comes with the kit's native clients, on a Linux desktop (Debian 13): the Linux client unpacked from the kit's release, RDP Kit Client started from it (it takes the release's own FreeRDP, though Debian's is installed too), a connection filled in and saved, the password kept in the system keyring. The kit's FreeRDP connects in AV1 to rdp-release-kit's xrdp with GNOME on Wayland (Fedora 45): a terminal, then Firefox there with web video and WebGL, with sound; then RDP Kit Client is started again and a double-click on the saved connection logs in, the password from the keyring. $credits" ;;
+        client-uvx) echo "RDP Kit Client from PyPI with plain uvx on a Linux desktop (Debian 13) whose Python has no Tk: RDP Kit Client starts again with uv's own Python, which has it. With the FreeRDP client in its package, the kit's own, taken before Debian's: the same connection, saved with its password in the system keyring, to rdp-release-kit's xrdp with GNOME on Wayland (Fedora 45): a terminal, then Firefox there with web video and WebGL, with sound, in AV1. $credits" ;;
         xrdp-gnome-screens) echo "The page's All screens on a computer with two screens, side by side: rdp-release-kit's xrdp with GNOME on Wayland, Fedora 45. Separate screens gives GNOME a monitor for each screen, the page's screen the primary, where the terminal stays; Super+Shift+Right moves it to the other screen, and closing the second screen's window brings one screen back." ;;
     esac
 }
@@ -140,14 +141,14 @@ keep_logs() {
 # demo has no sound
 record() {
     local peak
-    # freerdp-tk: its sound (the client container's PulseAudio, recorded with the
+    # rdp-kit-client: its sound (the client container's PulseAudio, recorded with the
     # display) is reported, not yet required
     if [[ $1 == client-* ]]; then
         SERVER=xrdp-gnome CLIENT_DEMO=${1#client-} CLIENT_ARCHIVE=$CLIENT DEMO_VIDEO=$2 \
             "$KIT/test/wasm-session.sh" "$IN/client" "$IN/rdp-gateway.sh" "$3" > "$OUT/$1.log" 2>&1 || return 1
         peak=$(ffmpeg -hide_banner -i "$2" -map 0:a -af volumedetect -f null - 2>&1 |
             sed -n 's/.*max_volume: \(-*[0-9.]*\) dB/\1/p')
-        echo "NOTE  freerdp-tk's sound: peak ${peak:-none} dB" >> "$OUT/$1.log"
+        echo "NOTE  rdp-kit-client's sound: peak ${peak:-none} dB" >> "$OUT/$1.log"
         return
     fi
     if [ "$1" = xrdp-gnome-screens ]; then
@@ -222,7 +223,7 @@ recorded = {"kit": commit, "web": web, "xrdp": xrdp}
 if pw:
     recorded["pipewire-module-xrdp"] = pw
 with open(f"{out}/demo.json", "w", encoding="utf-8") as f:
-    # "clients": freerdp-tk's videos, for the page's Get a client, never the splash
+    # "clients": RDP Kit Client's videos, for the page's Get a client, never the splash
     json.dump({"recorded": recorded, "videos": videos, **({"clients": clients} if clients else {})},
               f, indent=2, ensure_ascii=False)
 EOF

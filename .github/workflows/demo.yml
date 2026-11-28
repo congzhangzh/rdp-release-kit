@@ -29,7 +29,7 @@ jobs:
       matrix:
         server: [xrdp, gnome, xrdp-gnome, xrdp-kde, xrdp-gnome-screens, client-release, client-uvx]
     runs-on: ubuntu-24.04
-    # KDE, the two screens' demo and freerdp-tk's are new here: their videos
+    # KDE, the two screens' demo and RDP Kit Client's are new here: their videos
     # join once they record, the others publish without them
     continue-on-error: ${{ matrix.server == 'xrdp-kde' || matrix.server == 'xrdp-gnome-screens' || startsWith(matrix.server, 'client-') }}
     steps:
@@ -97,7 +97,7 @@ jobs:
           sudo podman info --format 'podman: cgroup v{{.Host.CgroupsVersion}}, manager {{.Host.CgroupManager}}, {{.Host.OCIRuntime.Name}} {{.Host.OCIRuntime.Version}}' |
             head -2
 
-      # freerdp-tk's release video unpacks the Linux client this kit run built
+      # RDP Kit Client's release video unpacks the Linux client this kit run built
       # (without a kit run, record-demos.sh takes the newest release's)
       - uses: actions/download-artifact@v8
         if: inputs.kit_sha != '' && matrix.server == 'client-release'
@@ -211,7 +211,7 @@ jobs:
           src, out = sys.argv[1], sys.argv[2]
           # by the videos' names (test/record-demos.sh)
           order = ["xrdp-gnome", "xrdp-gnome-screens", "xrdp-kde", "xrdp-original-xfce", "grd-gnome", "shadow-multimon"]
-          # freerdp-tk's, for the page's Get a client (never the splash)
+          # RDP Kit Client's (ids from its old name, freerdp-tk), for the page's Get a client (never the splash)
           client_order = ["freerdp-tk-release", "freerdp-tk-uvx"]
           recorded, videos, clients = {}, {}, {}
           for f in glob.glob(f"{src}/demo-*/demo.json"):

@@ -1269,7 +1269,7 @@ jobs:
   # a push that only moves the freerdp_web pin builds the web client, not a release)
   demo:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    # build: the Linux client freerdp-tk's release video unpacks
+    # build: the Linux client the RDP Kit Client release video unpacks
     needs: [build, wasm, xrdp-release, pipewire-xrdp-release]
     permissions:
       contents: write
@@ -1429,12 +1429,12 @@ jobs:
                '.videos += [{title: $t, src: "demo/windows-native.mp4", poster: "demo/windows-native.jpg", caption: $c, recorded: $r[0]}]' \
               dist/demo/demo.json > dist/demo/demo.json.new && mv dist/demo/demo.json.new dist/demo/demo.json
           fi
-          # freerdp-tk on Windows (test/client-demo/windows.ps1), with the other freerdp-tk
-          # videos on Get a client, when the run made it
+          # RDP Kit Client on Windows (test/client-demo/windows.ps1; its file keeps the old name,
+          # freerdp-tk-windows), with the other client videos on Get a client, when the run made it
           if [ -s dist/demo/freerdp-tk-windows.mp4 ]; then
-            jq '.clients += [{title: "Windows Remote Desktop, freerdp-tk release (Windows)",
+            jq '.clients += [{title: "Windows Remote Desktop, RDP Kit Client release (Windows)",
                               src: "demo/freerdp-tk-windows.mp4", poster: "demo/freerdp-tk-windows.jpg",
-                              caption: "freerdp-tk on Windows (Server 2025, a CI machine): the kit'"'"'s Windows client unpacked from its zip in PowerShell, freerdp-tk started from it, a connection to Windows'"'"' own Remote Desktop on the same PC: Notepad from Win+R, then Firefox in the session with web video and WebGL, its sound through the session; disconnect, freerdp-tk again, the saved connection opened with the password from Windows'"'"' Credential Manager. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."}]' \
+                              caption: "RDP Kit Client on Windows (Server 2025, a CI machine): the kit'"'"'s Windows client unpacked from its zip in PowerShell, RDP Kit Client started from it, a connection to Windows'"'"' own Remote Desktop on the same PC: Notepad from Win+R, then Firefox in the session with web video and WebGL, its sound through the session; disconnect, RDP Kit Client again, the saved connection opened with the password from Windows'"'"' Credential Manager. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."}]' \
                 dist/demo/demo.json > dist/demo/demo.json.new && mv dist/demo/demo.json.new dist/demo/demo.json
           fi
           # the titles and captions in the page's other languages (zh, ja, fr), as "i18n" on
@@ -1541,17 +1541,17 @@ jobs:
               --args $(cd upload && ls sdl3-freerdp-*-linux-*.tar.xz sdl3-freerdp-*-windows-*.zip sdl3-freerdp-*-macos-*.tar.xz) \
             > upload/install.json
           (cd upload && sha256sum install.json >> SHA256SUMS)
-          summary="Rolling release $tag of rdp-release-kit, built and tested from $GITHUB_SHA: FreeRDP's SDL3 client for Linux, Windows and macOS, built from our release of FreeRDP master ($freerdp, commit ${freerdp_commit:0:12}, with the fixes upstream has merged since its last release, such as the Opus microphone), each with freerdp-tk (a window to save and open connections) and the Python that runs it, and our xrdp for Debian, Ubuntu and Fedora (Xorg and Wayland sessions: GNOME, KDE, sway), on x86_64 and ARM64. Published once, never replaced. xrdp links x264 (GPL-2.0-or-later) statically: its source, the xrdp source and the kit's build scripts are the \`gpl-source-*.tar.xz\` assets (\`/usr/share/doc/xrdp/NOTICE.x264\` in the package).
+          summary="Rolling release $tag of rdp-release-kit, built and tested from $GITHUB_SHA: FreeRDP's SDL3 client for Linux, Windows and macOS, built from our release of FreeRDP master ($freerdp, commit ${freerdp_commit:0:12}, with the fixes upstream has merged since its last release, such as the Opus microphone), each with RDP Kit Client (rdp-kit-client, formerly freerdp-tk: a window to save and open connections) and the Python that runs it, and our xrdp for Debian, Ubuntu and Fedora (Xorg and Wayland sessions: GNOME, KDE, sway), on x86_64 and ARM64. Published once, never replaced. xrdp links x264 (GPL-2.0-or-later) statically: its source, the xrdp source and the kit's build scripts are the \`gpl-source-*.tar.xz\` assets (\`/usr/share/doc/xrdp/NOTICE.x264\` in the package).
 
           ## Download and run
 
           | Platform | File | Start |
           |---|---|---|
-          | Linux x86_64 | \`sdl3-freerdp-$tag-linux-x86_64.tar.xz\` | \`tar -xJf sdl3-freerdp-*.tar.xz\`, then \`sdl3-freerdp-*/freerdp-tk\` (or \`bin/sdl-freerdp /v:server /u:user\`) |
+          | Linux x86_64 | \`sdl3-freerdp-$tag-linux-x86_64.tar.xz\` | \`tar -xJf sdl3-freerdp-*.tar.xz\`, then \`sdl3-freerdp-*/rdp-kit-client\` (the old name \`freerdp-tk\` still works; or \`bin/sdl-freerdp /v:server /u:user\`) |
           | Linux ARM64 | \`sdl3-freerdp-$tag-linux-aarch64.tar.xz\` | the same |
-          | Windows x86_64 | \`sdl3-freerdp-$tag-windows-x86_64.zip\` | unzip, then double-click \`freerdp-tk.cmd\` (or \`sdl-freerdp.exe /v:server /u:user\`) |
+          | Windows x86_64 | \`sdl3-freerdp-$tag-windows-x86_64.zip\` | unzip, then double-click \`rdp-kit-client.cmd\` (the old \`freerdp-tk.cmd\` still works; or \`sdl-freerdp.exe /v:server /u:user\`) |
           | Windows ARM64 | \`sdl3-freerdp-$tag-windows-aarch64.zip\` | the same |
-          | macOS Apple Silicon | \`sdl3-freerdp-$tag-macos-arm64.tar.xz\` | unpack, then double-click \`freerdp-tk.command\` (or \`bin/sdl-freerdp /v:server /u:user\`); downloaded with a browser, clear macOS's quarantine first: \`xattr -dr com.apple.quarantine sdl3-freerdp-*\` (not notarized) |
+          | macOS Apple Silicon | \`sdl3-freerdp-$tag-macos-arm64.tar.xz\` | unpack, then double-click \`rdp-kit-client.command\` (the old \`freerdp-tk.command\` still works; or \`bin/sdl-freerdp /v:server /u:user\`); downloaded with a browser, clear macOS's quarantine first: \`xattr -dr com.apple.quarantine sdl3-freerdp-*\` (not notarized) |
           | xrdp server | see Install xrdp below | |
           | macOS host Apple Silicon | \`$(cd upload && ls freerdp-host-*-macos-arm64.zip)\` | share a Mac's own screen, the login window included (AV2, AV1 and H.264, its sound): unzip, then \`sudo bash ./install-daemon.sh\` (a root LaunchDaemon on 127.0.0.1:3388, its agent at the login window and in each session), then allow Screen & System Audio Recording and Accessibility for \`freerdp-shadow-agent\`; HEVC from VideoToolbox in hardware with \`/gfx-hevc:i420\` (client: FreeRDP Web, Extra options \`/gfx:HEVC:i420,AVC420\`); without root, the LaunchAgent app (\`org.freerdp.shadow.plist\`) as before (README.txt; signed ad hoc, so each update asks again; CI installs the daemon mode, the grants and the login window are not testable there) |
           | Windows host x86_64 | \`$host\` | share a Windows PC's own screen (logon and lock screens included, AV2 and AV1, its sound): unzip, then in an administrator's PowerShell \`.\\freerdp-shadow-service.exe install --allow-sas -- /bind-address:127.0.0.1 /port:3388 /gfx-av1 /gfx-av2 -gfx-avc444\` (AV1 only: leave out \`/gfx-av2\`; README.txt) |
@@ -1580,8 +1580,8 @@ jobs:
           [ -n "$RELEASE" ] || { echo "no release tag from Publish" >&2; exit 1; }
           gh workflow run site.yml -R "$GITHUB_REPOSITORY" --ref main -f release="$RELEASE" -f publish=true
           echo "### The site: started from release $RELEASE, page $PAGE" >> "$GITHUB_STEP_SUMMARY"
-      # the site, like freerdp-tk (the owner 2026-11-15: "the site's flow should be very much like
-      # freerdp-tk's"): every Latest this job publishes starts site.yml, whose own gates decide
+      # the site, like rdp-kit-client (freerdp-tk then; the owner 2026-11-15: "the site's flow should
+      # be very much like freerdp-tk's"): every Latest this job publishes starts site.yml, whose own gates decide
       # (the login tests before the deploy, the live check, the rollback: the web never breaks).
       # A run started with publish_page already did that above
       - name: The site, after every Latest
@@ -1593,21 +1593,22 @@ jobs:
           gh workflow run site.yml -R "$GITHUB_REPOSITORY" --ref main -f release="$RELEASE" -f publish=true
           echo "### The site: started from release $RELEASE" >> "$GITHUB_STEP_SUMMARY"
       # downstream, phase 1 (the owner 2026-11-15): a fully green Latest (this job needs every job,
-      # the demos included) tells freerdp-tk, whose own workflow pins these clients, runs its
+      # the demos included) tells rdp-kit-client (RDP Kit Client, freerdp-tk until 2026-11-28; the
+      # repository was renamed, the secret keeps its name), whose own workflow pins these clients, runs its
       # tests and publishes by its own rule. Without the secret it says so and does nothing;
       # it never fails the release
-      - name: Tell freerdp-tk about this release
+      - name: Tell rdp-kit-client about this release
         if: steps.publish.outputs.tag != ''
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.DOWNSTREAM_FREERDP_TK_DISPATCH_TOKEN }}
           RELEASE: ${{ steps.publish.outputs.tag }}
         run: |
-          [ -n "$GH_TOKEN" ] || { echo "no DOWNSTREAM_FREERDP_TK_DISPATCH_TOKEN secret: freerdp-tk not told"; exit 0; }
+          [ -n "$GH_TOKEN" ] || { echo "no DOWNSTREAM_FREERDP_TK_DISPATCH_TOKEN secret: rdp-kit-client not told"; exit 0; }
           freerdp=$(awk '$1 == "freerdp" { print $2 }' sources.lock)
-          gh api repos/congzhangzh/freerdp-tk/dispatches -f event_type=kit-release \
+          gh api repos/congzhangzh/rdp-kit-client/dispatches -f event_type=kit-release \
             -f "client_payload[release]=$RELEASE" -f "client_payload[freerdp]=$freerdp"
-          echo "### freerdp-tk: told of release $RELEASE (FreeRDP $freerdp)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### rdp-kit-client: told of release $RELEASE (FreeRDP $freerdp)" >> "$GITHUB_STEP_SUMMARY"
       # the release page keeps the kit's releases and the newest 3 per-round pre-releases of
       # each kind; the rest go, their unique files archived first (build/prune-prereleases.sh).
       # Never fails the release: a hiccup here only leaves a few more for the next round

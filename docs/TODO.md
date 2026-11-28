@@ -41,7 +41,7 @@ says who owns it, what it waits on, and where it lives.
 - **The Windows demos still pass `/tls:enforce:1.2`** to Windows' own Remote Desktop. With
   the patch proven (TLS 1.3 SUCCESS against Server 2025), drop it from both demos
   (`test/wasm-demo.mjs`, `test/client-demo/hook/drive.py`).
-- **The freerdp-tk demo on Windows** failed twice when nothing typed reached its PowerShell
+- **The RDP Kit Client demo on Windows** (freerdp-tk-windows) failed twice when nothing typed reached its PowerShell
   window (runs 41196854812, 41199723802), likely the held keys above. `b15ea10` lets go of
   them and logs which were held: read `tk-demo/run.log` in the next round to confirm.
 - **Sound on the Windows runner** can't be tested (no playback device; Scream's driver
@@ -103,7 +103,7 @@ says who owns it, what it waits on, and where it lives.
   akallabeth on 2026-11-02 with no comment. Master has nothing replacing it, so integration-all
   keeps it as an integration-only patch (part shadow-pam-help, c5ad9c986; in the Mac host since
   20261031.10). Whether to ask upstream why is the owner's call.
-- freerdp-tk: congzhangzh/freerdp-tk#5 (the client version check: an unknown version is
+- rdp-kit-client: congzhangzh/rdp-kit-client#5 (freerdp-tk#5 before the rename; the client version check: an unknown version is
   tried, not refused).
 - LibreSSL: libressl/portable#1452.
 - Mutter: mutter#5162 (the screens race).

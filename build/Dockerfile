@@ -7,7 +7,7 @@
 # links is built from sources.lock and linked statically. SDL3 opens X11,
 # Wayland, libdecor and its audio backends with dlopen() at runtime, so it
 # needs their headers but no link dependency on them. git fetches the
-# sources pinned by commit (freerdp-tk).
+# sources pinned by commit (rdp-kit-client).
 FROM almalinux:9
 
 # Three tries: a mirror in the middle of a sync serves metadata that does

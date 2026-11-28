@@ -2,7 +2,8 @@
 # The sources the kit takes only as their own releases, as a whole
 # (docs/RELEASE.md, "Inputs"): freerdp-web, whose GitHub point releases
 # the kit pins (its GitHub Pages are freerdp-web's own business), and
-# freerdp-tk, the clients' connection window. Each line of sources.lock
+# rdp-kit-client (RDP Kit Client, freerdp-tk until 2026-11-28), the clients'
+# connection window. Each line of sources.lock
 # must name a release (a version YYYYMMDD.N or X.Y.Z) and pin the commit its
 # tag points to: the version itself, no prefix (since 2026-10-25), or
 # v<version> for the releases before.
@@ -13,7 +14,7 @@ cd "$(dirname "$0")/.."
 LOCK=${LOCK:-sources.lock}
 
 # the sources taken only as their releases
-RELEASE_PINNED=(freerdp_web freerdp_tk)
+RELEASE_PINNED=(freerdp_web rdp_kit_client)
 
 status=0
 for name in "${RELEASE_PINNED[@]}"; do

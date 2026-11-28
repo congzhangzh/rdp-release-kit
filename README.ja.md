@@ -12,16 +12,18 @@
 
 **[最新リリース](https://github.com/congzhangzh/rdp-release-kit/releases/latest)**:
 すべてのテストに合格した最新のビルドで、日付が名前になっています(`20261025.1`)。
-お使いのプラットフォーム用のクライアントを展開し、`freerdp-tk` を起動してください
-(Windows: `freerdp-tk.cmd` をダブルクリック。macOS: `freerdp-tk.command`。
-ダウンロードしたファイルの隔離属性を解除してから実行します。下記参照)。接続の保存と
+お使いのプラットフォーム用のクライアントを展開し、`rdp-kit-client` を起動してください
+(Windows: `rdp-kit-client.cmd` をダブルクリック。macOS: `rdp-kit-client.command`。
+ダウンロードしたファイルの隔離属性を解除してから実行します。下記参照)。RDP Kit Clientは接続の保存と
 オープンを行うウィンドウです。Python と Tk は同梱されているため、別途インストールするものはありません。
+旧名の `freerdp-tk`(`freerdp-tk.cmd`、`freerdp-tk.command`)も引き続き使えます。新しい名前を知らせてから
+`rdp-kit-client` を起動します。
 クライアントを直接実行することもできます:
 `bin/sdl-freerdp /v:server /u:user`(Windows: `sdl-freerdp.exe`)。
 リリースノートには、プラットフォームごとの表、チェックサム、ファイルの出所を確認する方法が載っています。
 
 <!-- camera-client -->
-カメラ（クライアント）：このコンピューターのカメラを共有するには、freerdp-tkで「カメラ」をオンにするか、コマンドラインに /dvc:rdpecamを加えます。リリース20261128.2以降のクライアントが必要です。古いクライアントはこの指定があると接続を拒否します。
+カメラ（クライアント）：このコンピューターのカメラを共有するには、RDP Kit Clientで「カメラ」をオンにするか、コマンドラインに /dvc:rdpecamを加えます。リリース20261128.2以降のクライアントが必要です。古いクライアントはこの指定があると接続を拒否します。
 <!-- /camera-client -->
 
 コンピューター自身の画面(Windows、Linux、Mac)を共有するには、`freerdp-host-*` アーカイブを入手してください。
@@ -31,7 +33,7 @@
 
 このキットの最初の製品で、最もよくテストされています。FreeRDPのシャドウサーバーは、
 コンピューターがすでに表示している画面、つまりその前にいる人のデスクトップを、任意のRDPクライアントと共有します。
-クライアントには、このキットのFreeRDPクライアントとfreerdp-tk、ブラウザー上のFreeRDP Web、
+クライアントには、このキットのFreeRDPクライアントとRDP Kit Client、ブラウザー上のFreeRDP Web、
 Windows標準のリモートデスクトップ接続が使えます。VNCやリモートアシスタンスのように動作しますが、RDPで通信します。
 映像はAV1 4:2:0で、AV1エンコーダーを備えたグラフィックスカードではそのカード上でエンコードされます。
 独自のセッションは開始しません。それが必要な場合は [xrdp](README.md#xrdp-packages) を参照してください。
@@ -131,7 +133,7 @@ ssh -N -L 13388:127.0.0.1:3388 user@host &
 sdl-freerdp /v:127.0.0.1:13388 /u:user
 ```
 
-freerdp-tkで127.0.0.1:13388を指定して接続することもできます。FreeRDP Webの場合は、ホスト上でWebSocketゲートウェイ
+RDP Kit Clientで127.0.0.1:13388を指定して接続することもできます。FreeRDP Webの場合は、ホスト上でWebSocketゲートウェイ
 (`websockify 127.0.0.1:3390 127.0.0.1:3388`)を起動し、代わりに3390を転送してください。
 `freerdp-shadow-cli /codec-list` で、そのコンピューターにあるエンコーダーが表示され、
 `/codec-first:software` または `/codec-first:hardware:<id>` で1つを選べます。使用中のエンコーダーはログに記録されます。例:
@@ -142,7 +144,7 @@ freerdp-tkで127.0.0.1:13388を指定して接続することもできます。F
 - **画面そのもののサイズのままです。** モニター、その解像度、スケールは、コンピューターの設定のままで、
   クライアントのウィンドウにはその画面が表示されます(ウィンドウのほうが小さければ縮小されます)。
   クライアント側の `/dynamic-resolution`、`/multimon` のレイアウト、HiDPIスケールは、ここでは何も変えません。
-- **モニターごとのウィンドウはSDLクライアントだけです。** Windowsは既定ですべてのモニターを共有します(`/monitors:<N>` で1つだけを共有。0がメインのモニター)。Macは1つのモニターを共有します。Linuxは既定で1つです。X11では `/monitors:all` ですべてを共有でき、GNOME(Mutter)のセッションは1つを共有します。サーバーが複数のモニターを共有しているとき、SDLクライアントは `/multimon` で各モニターをクライアントの画面ごとに別のウィンドウに表示します(サイズが違うときは上下または左右に黒い帯が付きます)。`/multimon` なしのとき、またFreeRDP Webとfreerdp-tkでは、1つのウィンドウに並べて表示します。
+- **モニターごとのウィンドウはSDLクライアントだけです。** Windowsは既定ですべてのモニターを共有します(`/monitors:<N>` で1つだけを共有。0がメインのモニター)。Macは1つのモニターを共有します。Linuxは既定で1つです。X11では `/monitors:all` ですべてを共有でき、GNOME(Mutter)のセッションは1つを共有します。サーバーが複数のモニターを共有しているとき、SDLクライアントは `/multimon` で各モニターをクライアントの画面ごとに別のウィンドウに表示します(サイズが違うときは上下または左右に黒い帯が付きます)。`/multimon` なしのとき、またFreeRDP WebとRDP Kit Clientでは、1つのウィンドウに並べて表示します。
 - **FileVaultを有効にしたMacを再起動すると**、macOSの起動前にディスクのロック解除画面が出ます。これはどのRDPサーバーでも
   表示できません(計画的な再起動には `sudo fdesetup authrestart`)。LaunchAgentアプリはログイン後に起動し、
   デーモンはログインウィンドウを表示します。
@@ -155,9 +157,9 @@ freerdp-tkで127.0.0.1:13388を指定して接続することもできます。F
 
 | 成果物 | チャネル | 動作環境 |
 |---|---|---|
-| `sdl-freerdp`(FreeRDPのSDL3クライアント)。AV1(dav1d)とOpus対応。[freerdp-tk](https://github.com/congzhangzh/freerdp-tk)とそのPythonも含みます | プレビュー: 当方のFreeRDPプレビュー版で、Webクライアントと同じものです(下記のピン留めを参照) | glibc 2.34以上とPulseAudioの `libpulse.so.0` を備えたLinux x86_64 / aarch64: RHEL/Rocky/Alma 9、Debian 12、Ubuntu 22.04、Fedora 35以降 |
-| `sdl-freerdp.exe`。同じクライアントのWindows版で、freerdp-tkとそのPythonを含みます | プレビュー、同上 | Windows 10および11、x86_64とARM64 |
-| `sdl-freerdp`。同じクライアントのmacOS版で、freerdp-tkとそのPythonを含みます | プレビュー、同上 | macOS 12以降、Apple Silicon(arm64)。Intel Macはもう対象外です(最後のリリース: 20261122.6) |
+| `sdl-freerdp`(FreeRDPのSDL3クライアント)。AV1(dav1d)とOpus対応。[RDP Kit Client](https://github.com/congzhangzh/rdp-kit-client)(`rdp-kit-client`、旧名freerdp-tk)とそのPythonも含みます | プレビュー: 当方のFreeRDPプレビュー版で、Webクライアントと同じものです(下記のピン留めを参照) | glibc 2.34以上とPulseAudioの `libpulse.so.0` を備えたLinux x86_64 / aarch64: RHEL/Rocky/Alma 9、Debian 12、Ubuntu 22.04、Fedora 35以降 |
+| `sdl-freerdp.exe`。同じクライアントのWindows版で、RDP Kit ClientとそのPythonを含みます | プレビュー、同上 | Windows 10および11、x86_64とARM64 |
+| `sdl-freerdp`。同じクライアントのmacOS版で、RDP Kit ClientとそのPythonを含みます | プレビュー、同上 | macOS 12以降、Apple Silicon(arm64)。Intel Macはもう対象外です(最後のリリース: 20261122.6) |
 | FreeRDP Webクライアント(WebAssembly)と[freerdp-web](https://github.com/congzhangzh/freerdp-web)ページ | プレビュー: FreeRDPのmaster + オープン中のプルリクエスト(下記のピン留めを参照) | 最新のブラウザー(テスト済み: Chrome)。GitHub Pagesから配信されます |
 | FreeRDPのシャドウサーバー(`freerdp-shadow-cli`)。Windowsには `freerdp-shadow-service`、Linuxにはセッションマネージャーまたはsystemdユーザーユニット、macOSにはLaunchDaemonとそのエージェント、またはLaunchAgentアプリが付きます: AV1(GPUまたはlibaom)、AV2、WindowsとmacOSではH.264、音声 | プレビュー、同じFreeRDP | Windows 10および11のx86_64とARM64。glibc 2.34以上のLinux x86_64 / aarch64(GNOME、または任意のX11デスクトップ)。Apple SiliconのmacOS |
 | xrdp + xorgxrdpのネイティブパッケージ(.deb / .rpm) | 安定版 | x86_64とARM64: Debian testing、13、12。Ubuntu 26.10、26.04、24.04。Fedora 45、44、43 |

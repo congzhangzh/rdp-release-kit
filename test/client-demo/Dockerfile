@@ -1,12 +1,12 @@
-# The computer of the freerdp-tk demo (test/client-demo/run.sh): Debian 13
+# The computer of the RDP Kit Client demo (test/client-demo/run.sh): Debian 13
 # with an X display of its own (Xvfb) and a plain window manager (Openbox),
-# a terminal, the Secret Service (GNOME Keyring, where freerdp-tk keeps the
+# a terminal, the Secret Service (GNOME Keyring, where rdp-kit-client keeps the
 # password), PulseAudio for the client's sound, xdotool for the pointer and
 # the keys, ffmpeg to record the display. For the uvx video: uv, and
 # Debian's own FreeRDP 3 SDL client, since uvx brings only the window; the
 # release video unpacks the kit's client archive instead, beside Debian's
 # client. Its Python is Debian's (Openbox needs one) without Tk, as on many
-# desktops: uvx takes it, and freerdp-tk starts again with uv's own Python,
+# desktops: uvx takes it, and rdp-kit-client starts again with uv's own Python,
 # which has Tk. Everything in it is synthetic:
 # the user demo, the host name laptop, the keyring's password.
 FROM docker.io/library/debian:13

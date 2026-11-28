@@ -1,7 +1,7 @@
-"""The demo's user at freerdp-tk's window (test/client-demo/run.sh, and
+"""The demo's user at rdp-kit-client's window (test/client-demo/run.sh, and
 windows.ps1 on Windows).
 
-Runs inside freerdp-tk's own process (sitecustomize.py hands it the window),
+Runs inside rdp-kit-client's own process (sitecustomize.py hands it the window),
 so it finds each field and button where Tk drew it, and works the window the
 way a person does: the real pointer moves there, clicks and types (on Linux
 xdotool, XTEST; on Windows SendInput, wininput.py), and the window answers to
@@ -9,10 +9,10 @@ those events alone. Nothing is set from here except through them. Steps run
 from Tk's own loop (after), so the window keeps drawing while keys are typed.
 
 CLIENT_DEMO_DIR holds its state: phase (1: fill in the form, save, connect,
-work in GNOME, disconnect, quit; 2, freerdp-tk started again: double-click
+work in GNOME, disconnect, quit; 2, rdp-kit-client started again: double-click
 the saved connection, which logs in with the password from the keyring),
 driver.log, and the files run.sh waits for (phase1-done, done, failed).
-CLIENT_DEMO_MODE: release (the kit's client, AV1) or uvx (freerdp-tk from PyPI, its own client),
+CLIENT_DEMO_MODE: release (the kit's client, AV1) or uvx (rdp-kit-client from PyPI, its own client),
 both to GNOME; windows (the kit's Windows client, to Windows' own Remote
 Desktop on the same PC, a session of its own for the demo's user).
 """
@@ -27,7 +27,7 @@ import traceback
 DIR = os.environ.get("CLIENT_DEMO_DIR", "/tmp/demo")
 MODE = os.environ.get("CLIENT_DEMO_MODE", "release")
 # UTF-8: on Windows a file opens in the ANSI code page, which has no "→" of
-# freerdp-tk's glyphs, and the print raised in Driver() (run 41166695002)
+# rdp-kit-client's glyphs, and the print raised in Driver() (run 41166695002)
 log = open(os.path.join(DIR, "driver.log"), "a", buffering=1, encoding="utf-8")
 
 
@@ -107,7 +107,7 @@ class Driver:
         self.steps = self.phase1() if self.phase == "1" else self.phase2()
         say(f"phase {self.phase}, mode {MODE}")
         # what the checks in wasm-session.sh read: the Python that runs the
-        # window (uvx: uv's own, after freerdp-tk started again), the clients
+        # window (uvx: uv's own, after rdp-kit-client started again), the clients
         # "(auto)" chose from (release: its own first, Debian's after it),
         # and the glyphs (ASCII where Tk has no Xft)
         tkapp = tk_app()
@@ -166,7 +166,7 @@ class Driver:
     def key(self, *keys):
         return self.io.key(*keys)
 
-    # ---- freerdp-tk's widgets ---------------------------------------------
+    # ---- rdp-kit-client's widgets ---------------------------------------------
 
     def field(self, var, choices=None):
         for w in walk(self.root):
@@ -229,7 +229,7 @@ class Driver:
 
     def window(self, name, timeout=40):
         """The id of the window whose title matches name, once it shows
-        (polled from Tk's loop, so freerdp-tk keeps drawing)."""
+        (polled from Tk's loop, so rdp-kit-client keeps drawing)."""
         end = time.monotonic() + timeout
         while True:
             wid = self.io.find(name)
@@ -308,7 +308,7 @@ class Driver:
             yield self.type("notepad", 110)
             yield self.key("Return")
             yield 3.0
-            yield self.type("Typed in Windows through freerdp-tk.", 80)
+            yield self.type("Typed in Windows through RDP Kit Client.", 80)
             yield 2.0
             yield self.io.chord("super", "d")   # the desktop first: Firefox opens in front
             yield 1.2
@@ -326,16 +326,17 @@ class Driver:
             yield 2.0
             yield self.key("Return")
             yield 5.0
-            yield self.type("echo Typed in GNOME through freerdp-tk.", 80)
+            yield self.type("echo Typed in GNOME through RDP Kit Client.", 80)
             yield self.key("Return")
             yield 1.5
             yield self.type("webdemo", 110)
             yield self.key("Return")
             yield 22.0
-        # back to freerdp-tk: disconnect, then quit it
-        # its title: "FreeRDP" up to 20261107.3, "freerdp-tk <version>" after it
-        # "RDP Kit Client <version>" once freerdp-tk is renamed rdp-kit-client (both, until the kit switches)
-        tkwin = self.io.find("^(FreeRDP|freerdp-tk( .*)?|RDP Kit Client( .*)?)$")
+        # back to rdp-kit-client: disconnect, then quit it
+        # its title: "RDP Kit Client <version>" since the rename (2026-11-28); before it
+        # "freerdp-tk <version>", and "FreeRDP" up to 20261107.3 (still matched, so the
+        # driver also works an older client started by hand)
+        tkwin = self.io.find("^(RDP Kit Client( .*)?|freerdp-tk( .*)?|FreeRDP)$")
         if tkwin:
             self.io.activate(tkwin)
         yield 1.0
@@ -346,7 +347,7 @@ class Driver:
         yield 0.5
         yield self.to(self.button("Disconnect"))
         yield self.click()
-        # quit once the session has ended (else freerdp-tk asks whether to close it)
+        # quit once the session has ended (else rdp-kit-client asks whether to close it)
         for _ in range(100):
             yield 0.2
             if not a.sessions:
@@ -388,7 +389,7 @@ def tk_app():
 
 
 def install():
-    """Starts the driver once freerdp-tk's window enters Tk's loop."""
+    """Starts the driver once rdp-kit-client's window enters Tk's loop."""
     plain = tk.Misc.mainloop
 
     def mainloop(self, n=0):
