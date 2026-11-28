@@ -1,0 +1,140 @@
+# Probe (branch probe-display-size only; publishes nothing, no secrets, uploads logs): the runner's
+# display "without a size" (the product owner's row, the SDL client's #14090 guard). Under load
+# (probe-reactivation v2, run 46198558332) half the clients stopped with "none of the 1 displays has
+# a usable size", each at least 2.5 s after the window that measures the display got its renderer:
+# SDL's Cocoa_SyncWindow timeout. Two macOS clients, each from the fork's fix-sdl-display-sync-mac
+# (on release-20261128.7), one commit apart, against the kit's macOS host as on main (20261128.7):
+#   log  bc7a18be9: logs why no display was measured (window not settled, times; SDL's display list)
+#   fix  ef4911536: also measures the display itself when the window did not settle
+# test/mac-display-size.sh with LOAD=1 (v2's load), 80 connects per arm. Only the fix arm can fail
+# the run; the log arm's checks become RECORD lines.
+name: probe-display-size
+
+on:
+  push:
+    branches: [probe-display-size]
+
+permissions:
+  contents: read
+
+jobs:
+  mac-client:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arm: log
+            version: 20261128.7-displog
+            sha: bc7a18be9404e7178ae4dc947b6d6b0bbac98ba6
+          - arm: fix
+            version: 20261128.7-dispfix
+            sha: ef49115360682da8e2fcb415429253cdae11750e
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+      - name: FreeRDP for the client, the ${{ matrix.arm }} arm
+        run: |
+          mkdir -p logs
+          sed -E -i '' 's/^(freerdp +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}$/\1${{ matrix.version }}\2${{ matrix.sha }}/' sources.lock
+          grep -E '^freerdp ' sources.lock | tee logs/freerdp-client.txt
+          grep -q '^freerdp .* ${{ matrix.sha }}$' sources.lock
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache/macos
+          key: ccache-macos-arm64-display-${{ matrix.arm }}-${{ github.sha }}
+          restore-keys: ccache-macos-arm64-
+      - name: Build tools
+        run: brew install bash meson nasm ccache
+      - name: Build (as the release)
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: ./build-macos.sh arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: probe-client-${{ matrix.arm }}-macos-arm64
+          path: dist/*.tar.xz
+          if-no-files-found: error
+          retention-days: 3
+
+  mac-host:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache/macos
+          key: ccache-macos-host-arm64-display-${{ github.sha }}
+          restore-keys: |
+            ccache-macos-host-arm64-
+            ccache-macos-arm64-
+      - name: Build tools
+        run: brew install bash meson nasm ccache
+      - name: Build (as the release)
+        env:
+          CCACHE_MAXSIZE: 1G
+          HOST: "1"
+        run: ./build-macos.sh arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: probe-host-macos-arm64
+          path: dist/freerdp-host-*.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  display-size:
+    needs: [mac-client, mac-host]
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [log, fix]
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: probe-host-macos-arm64
+          path: dl/host
+      - uses: actions/download-artifact@v8
+        with:
+          name: probe-client-${{ matrix.arm }}-macos-arm64
+          path: dl/client
+      - name: Unpack
+        run: |
+          cd dl/host && ditto -x -k freerdp-host-*.zip . && cd ../client && tar -xf sdl3-freerdp-*.tar.xz
+          cd .. && xattr -dr com.apple.quarantine . || true
+          ls -d host/*/ client/*/
+      - name: Display size, the ${{ matrix.arm }} arm (test/mac-display-size.sh)
+        run: |
+          set -o pipefail
+          rc=0
+          LOAD=1 test/mac-display-size.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)" \
+              "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out 80 ${{ matrix.arm }} | tee out-display.txt || rc=$?
+          mkdir -p out && mv out-display.txt out/
+          grep -E '^(PASS|FAIL|RECORD) ' out/out-display.txt >> "$GITHUB_STEP_SUMMARY" || true
+          # the log arm only records; the fix arm fails on any FAIL, no PASS, or the script's failure
+          if [ "${{ matrix.arm }}" = fix ]; then
+              if grep -q '^FAIL ' out/out-display.txt || ! grep -q '^PASS ' out/out-display.txt || [ $rc != 0 ]; then
+                  echo "::error::display size failed (rc $rc)"; exit 1
+              fi
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-display-size-${{ matrix.arm }}
+          path: out
+          retention-days: 7
