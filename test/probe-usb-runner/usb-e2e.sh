@@ -1,0 +1,86 @@
+#!/bin/bash
+# probe-usb-runner (CI only, as root, after windows-vm.sh): the client redirects a virtual USB
+# device into Windows' own Remote Desktop.
+#
+#   KIT_USB_USER=<name> KIT_USB_PASS=<password> usb-e2e.sh <client> <out dir>
+#
+# <client>: an xfreerdp3 or sdl-freerdp with urbdrc (the probe takes Ubuntu's freerdp3-x11; the
+# kit's own client once kit-usb-phase1 is in). Run as root here: /dev/bus/usb is root's on a
+# runner (a user's desktop gets a per-device udev rule instead, the product owner's pick).
+#  1. the device: usbip-device.py serves 1d6b:0104 on 127.0.0.1:3240, attach hands it to
+#     vhci-hcd; PASS when lsusb lists it.
+#  2. the session: the client connects to 127.0.0.1:13389 with /usb:id:1d6b:0104, urbdrc at DEBUG.
+#  3. PASS when guest-report.ps1 posts a present device whose id names VID_1D6B&PID_0104 within
+#     3 minutes. The device's own log (usbip-device.log) shows the requests that reached it: after
+#     the redirect, Windows'.
+# A FAIL in 3 with 1 and the channel up is a fact about this Windows (RemoteFX USB redirection
+# on 26H2 is reported broken by users since 24H2, not by Microsoft): the result line says so.
+set -Eeuo pipefail
+CLIENT=$1
+OUT=$2
+HERE=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$OUT"
+touch "$OUT/checks.txt"
+fact() { echo "$*" | tee -a "$OUT/host.txt"; }
+check() { echo "$1 $2${3:+: $3}" | tee -a "$OUT/checks.txt"; }
+: "${KIT_USB_USER:?}" "${KIT_USB_PASS:?}"
+
+fact "client: $("$CLIENT" /version 2>&1 | head -1)"
+"$CLIENT" /buildconfig > "$OUT/client-buildconfig.txt" 2>&1 || true
+fact "client buildconfig: $(grep -o -i 'CHANNEL_URBDRC[^ ]*' "$OUT/client-buildconfig.txt" | tr '\n' ' ')"
+
+# 1. the device
+modprobe vhci-hcd
+python3 -I "$HERE/usbip-device.py" serve "$OUT/usbip-device.log" &
+echo $! > "$OUT/usbip-device.pid"
+for _ in $(seq 1 20); do
+    (exec 3<> /dev/tcp/127.0.0.1/3240) 2> /dev/null && break
+    sleep 0.5
+done
+python3 -I "$HERE/usbip-device.py" attach | tee -a "$OUT/host.txt"
+seen=""
+for _ in $(seq 1 20); do
+    seen=$(lsusb -d 1d6b:0104 || true)
+    [ -n "$seen" ] && break
+    sleep 0.5
+done
+if [ -z "$seen" ]; then
+    check FAIL device "vhci-hcd took the socket, lsusb never listed 1d6b:0104"
+    dmesg | tail -40 > "$OUT/dmesg.txt" || true
+    exit 1
+fi
+check PASS device "$seen"
+lsusb -v -d 1d6b:0104 > "$OUT/lsusb-v.txt" 2>&1 || true
+before=$(wc -l < "$OUT/usbip-device.log")
+
+# 2. the session (the guest's own sign-in session is taken over: one session on Windows 11)
+xvfb-run -a "$CLIENT" /v:127.0.0.1:13389 /u:"$KIT_USB_USER" /p:"$KIT_USB_PASS" /cert:ignore \
+    /size:1280x800 /usb:id:1d6b:0104 /log-level:INFO \
+    "/log-filters:com.freerdp.channels.urbdrc.client:DEBUG,com.freerdp.channels.drdynvc.client:DEBUG" \
+    > "$OUT/client.log" 2>&1 &
+client_pid=$!
+fact "client: started"
+
+# 3. the device inside Windows
+found=""
+for _ in $(seq 1 36); do
+    sleep 5
+    kill -0 $client_pid 2> /dev/null || { fact "client: exited ($(tail -1 "$OUT/client.log"))"; break; }
+    if grep -q -i 'VID_1D6B&PID_0104' "$OUT/guest/pnp.txt" 2> /dev/null; then
+        found=$(grep -i 'VID_1D6B&PID_0104' "$OUT/guest/pnp.txt" | head -3 | tr -s ' ' | tr '\n' ';')
+        break
+    fi
+done
+sleep 5  # one more report, and the device's requests after the redirect
+after=$(wc -l < "$OUT/usbip-device.log")
+fact "device: $((after - before)) log lines after the client started"
+grep -c -i "urbdrc" "$OUT/client.log" > /dev/null &&
+    fact "client: urbdrc lines $(grep -c -i urbdrc "$OUT/client.log"); dynamic channels: $(grep -o -i 'URBDRC[A-Z_]*' "$OUT/client.log" | sort -u | tr '\n' ' ')"
+if [ -n "$found" ]; then
+    check PASS windows "a present device in Windows: $found"
+else
+    check FAIL windows "no VID_1D6B&PID_0104 in Windows' devices within 3 minutes (guest/pnp.txt). A Windows fact if the device and urbdrc's channel were up: RemoteFX USB redirection on Windows 11 26H2 is untested"
+fi
+kill $client_pid 2> /dev/null || true
+grep -q '^FAIL' "$OUT/checks.txt" && exit 1
+exit 0

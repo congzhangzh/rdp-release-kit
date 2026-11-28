@@ -1,9 +1,18 @@
-# Probe (branch probe-usb-runner only; publishes nothing, no secrets, uploads logs): can a hosted
-# Ubuntu runner carry the USB redirection test of the kit's Linux client (freerdp-comp-usb-g1,
-# phase 1)? test/probe-usb-runner/runner.sh: the runner's facts, /dev/kvm (Windows in QEMU, the
-# server the client redirects to), the kernel modules of a virtual USB device (dummy_hcd and the
-# configfs gadget, USB/IP's vhci-hcd), and a virtual USB stick made, seen by lsusb and removed.
-# Builds nothing, about two minutes.
+# Probe v2 (branch probe-usb-runner only; publishes nothing, no secrets, uploads logs and
+# screenshots): USB redirection into Windows' own Remote Desktop, end to end, on one hosted x64
+# Ubuntu runner (freerdp-comp-usb-g1, phase 1). v1 (ad70f56, run 46199167002) found KVM on x64
+# only, and no dummy_hcd on either runner (no USB gadget), but USB/IP's vhci-hcd; so:
+#  - Windows: Windows 11 Enterprise Evaluation 26H2 (build 26300.9457) installed unattended in
+#    QEMU/KVM from Microsoft's ISO, pinned by the SHA-256 Microsoft publishes (KB 5130867), our
+#    own autounattend.xml (test/probe-usb-runner/windows-vm.sh). Licence: Microsoft's evaluation
+#    licence, evaluation use only; the ISO is never redistributed, published or uploaded.
+#  - the device: test/probe-usb-runner/usbip-device.py, a USB/IP server on 127.0.0.1 serving a
+#    vendor-specific device 1d6b:0104, attached through vhci-hcd (no usbip tools).
+#  - the client: Ubuntu 24.04's own xfreerdp3 (freerdp3-x11) with /usb:id:1d6b:0104, as root; the
+#    kit's client takes its place once kit-usb-phase1 (urbdrc + static libusb) is in.
+#  - pass: Windows lists a present device VID_1D6B&PID_0104 (test/probe-usb-runner/usb-e2e.sh).
+# The ISO (7.66 GiB) is downloaded each run: the repository's Actions cache is at its 10 GiB
+# limit, and the entry would evict the kit's own caches. The cache step stays, off (CACHE_ISO).
 name: probe-usb-runner
 
 on:
@@ -13,27 +22,59 @@ on:
 permissions:
   contents: read
 
+env:
+  CACHE_ISO: "false"
+
 jobs:
-  runner:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+  usb-windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v7
 
-      - name: The runner, KVM and a virtual USB device
-        run: sudo test/probe-usb-runner/runner.sh out
+      - name: Packages
+        run: |
+          sudo apt-get -q update
+          sudo apt-get -q -y install qemu-system-x86 qemu-utils genisoimage freerdp3-x11 xvfb usbutils
+
+      - name: The probe's account (a password of this run, masked)
+        run: |
+          pass="Usb-7$(openssl rand -hex 8)"
+          echo "::add-mask::$pass"
+          { echo "KIT_USB_USER=kitusb"; echo "KIT_USB_PASS=$pass"; } >> "$GITHUB_ENV"
+
+      - name: Cache the ISO (off, see the top)
+        if: env.CACHE_ISO == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/win/win.iso
+          key: ${{ runner.os }}-win11-eval-26300.9457
+
+      - name: Windows in QEMU/KVM
+        timeout-minutes: 95
+        run: sudo --preserve-env=KIT_USB_USER,KIT_USB_PASS test/probe-usb-runner/windows-vm.sh "$RUNNER_TEMP/win" out
+
+      - name: Device self-test (protocol, no kernel)
+        run: PYTHONUTF8=1 python3 -I -X warn_default_encoding -W error::EncodingWarning test/probe-usb-runner/usbip-device.py selftest
+
+      - name: The client redirects the virtual device into Windows
+        timeout-minutes: 10
+        run: sudo --preserve-env=KIT_USB_USER,KIT_USB_PASS test/probe-usb-runner/usb-e2e.sh /usr/bin/xfreerdp3 out
+
+      - name: Stop Windows
+        if: always()
+        run: |
+          [ -S "$RUNNER_TEMP/win/qmp.sock" ] && sudo python3 -I test/probe-usb-runner/vm-helper.py powerdown "$RUNNER_TEMP/win/qmp.sock" || true
+          sudo chown -R "$(id -u):$(id -g)" out || true
 
       - name: Result
         if: always()
-        run: cat out/result.txt >> "$GITHUB_STEP_SUMMARY" || true
+        run: |
+          { echo '```'; cat out/host.txt out/checks.txt 2> /dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: probe-usb-runner-${{ matrix.runner }}
+          name: probe-usb-windows
           path: out
           retention-days: 7
