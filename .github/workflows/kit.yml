@@ -470,6 +470,13 @@ jobs:
         run: >
           test/mac-daemon.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)"
           "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out/daemon
+      # B1: the Mac in-session server refuses another account than the screen's owner, three
+      # times; each time the client must exit 9 and say what to check (test/mac-refused-login.sh)
+      - name: The macOS host refuses another account, and the client says why
+        if: ${{ !cancelled() }}
+        run: >
+          test/mac-refused-login.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)"
+          "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out/refused-login
       - uses: actions/upload-artifact@v7
         if: always()
         with:

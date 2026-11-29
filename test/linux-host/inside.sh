@@ -27,6 +27,7 @@ check() {  # check <name> <condition> [detail]
         echo "FAIL  $1${3:+  ($3)}"; fail=$((fail + 1))
     fi
 }
+record() { echo "RECORD  $*"; }
 echo "tester:$PW" | chpasswd
 useradd -m other 2> /dev/null; echo "other:other-pw" | chpasswd
 
@@ -68,6 +69,23 @@ connect() {
         "$CLIENT" /v:127.0.0.1:"${PORT_:-3388}" /u:"${USER_:-tester}" /p:"${PASS_:-$PW}" /cert:ignore /sec:tls \
         /size:1280x800 "$@" > "$OUT/$name.out" 2>&1 &
     CPID=$!
+}
+# ends <seconds>: waits that long at most for the client to end by itself, then stops it;
+# RC_ is its exit code (143 when it had to be stopped)
+RC_=0
+ends() {
+    local _
+    for _ in $(seq "$1"); do kill -0 $CPID 2> /dev/null || break; sleep 1; done
+    kill $CPID 2> /dev/null
+    wait $CPID 2> /dev/null
+    RC_=$?
+}
+# refused_said <name>: the client said why the server refused the login (B1): it ended by
+# itself with exit code 144 (refused while connecting) or 9 (during the session), and its log
+# has the product owner's sentence
+refused_said() {
+    { [ "$RC_" = 144 ] || [ "$RC_" = 9 ]; } &&
+        grep -q -F "The server refused the login." "$OUT/$1.wlog" 2> /dev/null
 }
 # frames <name> <codec>: how many frames the client got in that codec
 # frames <session> <AV1|AV2|…>: the frames of that codec in the client's log. Since FreeRDP's
@@ -259,10 +277,11 @@ if [ "$MODE" = gnome ]; then
 
     # another account: refused, the screen is tester's
     USER_=other PASS_=other-pw connect other
-    sleep 8
-    kill $CPID 2> /dev/null; sleep 1
+    ends 20; sleep 1
     check "another account is refused, and sees nothing" \
         "journal | grep -q \"login as 'other' refused\" && [ \"\$(frames other AV1)\$(frames other AV2)\" = 00 ]"
+    check "another account: the client says the login was refused (exit 9 or 144, the sentence)" \
+        'refused_said other' "exit $RC_"
 
     # the sharing stopped in GNOME (the indicator's Stop): the server ends with 0 and
     # Restart=on-failure leaves it stopped
@@ -321,7 +340,9 @@ if [ "$MODE" = gnome ]; then
     check "sesman: a wrong password ends the client within 40 s, no reconnecting" \
         '! kill -0 $CPID 2> /dev/null && sesman_shadow | grep -q "client authentication failure"' \
         "$(grep -c -i 'reconnect' "$OUT/sesman-badpw.wlog" 2> /dev/null) lines on reconnecting"
-    kill $CPID 2> /dev/null; sleep 2
+    ends 1; sleep 2
+    check "sesman: a wrong password: the client says the login was refused (exit 9 or 144, the sentence)" \
+        'refused_said sesman-badpw' "exit $RC_"
     # an update, as a package makes one: a new file renamed over the running server.
     # The next connection gets a new server, in the same GNOME
     shadow_pid() { as "systemctl --user show -p MainPID --value freerdp-sesman-shadow.service" 2> /dev/null; }
@@ -342,8 +363,8 @@ if [ "$MODE" = gnome ]; then
     kill $CPID 2> /dev/null; sleep 2
     # other has an account but no GNOME session: refused before any login
     USER_=other PASS_=other-pw connect sesman-other
-    sleep 8
-    kill $CPID 2> /dev/null; sleep 1
+    ends 20; sleep 1
+    record "sesman: no GNOME session: the client's exit $RC_, the refused-login sentence $(grep -c -F 'The server refused the login.' "$OUT/sesman-other.wlog" 2> /dev/null) time(s) (sesman refuses before any login: not ERRINFO 0x9)"
     check "sesman: a user with no GNOME session is refused, and sees nothing" \
         'sesman | grep -q "other has no GNOME session: refused" && [ "$(frames sesman-other AV1)$(frames sesman-other AV2)" = 00 ]'
 
@@ -455,10 +476,11 @@ else
     # the refusal, and that no frame reached the client)
     before=$(wc -l < "$OUT/server.log")
     USER_=other PASS_=other-pw connect other
-    sleep 8
-    kill $CPID 2> /dev/null; sleep 1
+    ends 20; sleep 1
     check "another account is refused, and sees nothing" \
         'tail -n +$((before + 1)) "$OUT/server.log" | grep -q "client authentication failure" && [ "$(frames other AV1)" = 0 ]'
+    check "another account: the client says the login was refused (exit 9 or 144, the sentence)" \
+        'refused_said other' "exit $RC_"
     cp /tmp/xfce.log "$OUT/" 2> /dev/null
 fi
 
