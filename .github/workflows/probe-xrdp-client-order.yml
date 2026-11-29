@@ -1,0 +1,68 @@
+# Probe (branch probe-xrdp-client-order only; publishes nothing, uploads logs): xrdp follows the
+# client's own GFX codec order (xrdp fork feature-gfx-client-order 4f2d93e7, on release-20261110.1)
+# and the packages put AV1 first in gfx.toml (AV1, AV2, H.264, RFX). xrdp for Debian 13 (AV1, AV2,
+# x264), built by the kit as for a release; then test/xrdp-codec-order.sh connects the kit's
+# current client (asks for H.265, AV1, AV2: AV1), the same with /gfx:AV2 (AV2), a kit client from
+# before the default order (kit 20261128.3, FreeRDP 20261128.4: AV1) and Debian's xfreerdp3
+# (gfx.toml's order, recorded).
+name: probe-xrdp-client-order
+
+on:
+  push:
+    branches: [probe-xrdp-client-order]
+
+permissions:
+  contents: read
+
+env:
+  XRDP_SHA: 4f2d93e73e50fd356e4c027c54b53936b3a136aa
+
+jobs:
+  codec-order:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the packages' release, 0kit<N>, counts the kit's commits
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+      - name: xrdp, the probed commit
+        run: |
+          sed -E -i 's/^(xrdp +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}$/\120261110.1-order1\2'"$XRDP_SHA"'/' sources.lock
+          grep -E '^xrdp ' sources.lock
+          grep -q "^xrdp .* $XRDP_SHA\$" sources.lock
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-xrdp-debian-13-order-${{ github.sha }}
+          restore-keys: ccache-xrdp-debian-13-
+      - name: Build
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: ./build-xrdp.sh debian:13
+      - name: The clients (kit releases 20261129.1 and 20261128.3)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p clients/new clients/old
+          gh release download 20261129.1 -R "$GITHUB_REPOSITORY" -D clients/new -p 'sdl3-freerdp-*-linux-x86_64.tar.xz'
+          gh release download 20261128.3 -R "$GITHUB_REPOSITORY" -D clients/old -p 'sdl3-freerdp-*-linux-x86_64.tar.xz'
+          ls clients/new clients/old
+      - name: The codec each client gets (test/xrdp-codec-order.sh)
+        run: |
+          set -o pipefail
+          test/xrdp-codec-order.sh debian:13 "$(ls clients/new/*.tar.xz)" "$(ls clients/old/*.tar.xz)" | tee out-codec-order.txt
+          grep -E '^(PASS|FAIL|RECORD) ' out-codec-order.txt >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-xrdp-client-order
+          path: |
+            out-codec-order.txt
+            dist/test/codec-order
+          retention-days: 7
