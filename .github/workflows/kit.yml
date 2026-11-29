@@ -478,14 +478,14 @@ jobs:
           test/mac-refused-login.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)"
           "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out/refused-login
       # the move of the id (org.freerdp.shadow -> io.github.congzhangzh.freerdp-shadow, with B5a):
-      # the old layout from the kit's 20261129.1 (the last release before it), this round's
+      # the old layout from the kit's 20261129.4 (the last release before it), this round's
       # install over it (the old daemon and agent removed, its port kept, the user's own no-root
       # LaunchAgent kept), then uninstall and nothing of either id left (test/mac-migration.sh)
       - name: The macOS host's id move, over the old layout
         if: ${{ !cancelled() }}
         run: |
-          git fetch --no-tags --depth=1 origin refs/tags/20261129.1:refs/tags/20261129.1
-          test/mac-migration.sh 20261129.1 "$(ls -d dl/host/freerdp-host-*-macos-arm64)" out/migration
+          git fetch --no-tags --depth=1 origin refs/tags/20261129.4:refs/tags/20261129.4
+          test/mac-migration.sh 20261129.4 "$(ls -d dl/host/freerdp-host-*-macos-arm64)" out/migration
       - uses: actions/upload-artifact@v7
         if: always()
         with:
