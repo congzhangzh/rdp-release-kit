@@ -17,8 +17,8 @@ permissions:
   contents: read
 
 env:
-  FREERDP_SHA: e89b6f36658649f171ea96a86462f0a2dfec49ab
-  FREERDP_VERSION: 20261129.1-refused3
+  FREERDP_SHA: 0035842f566c418bdb1dcc348edf9b51ac3e0cdf
+  FREERDP_VERSION: 20261129.1-refused4
 
 jobs:
   linux:
