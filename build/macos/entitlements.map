@@ -1,0 +1,18 @@
+# The entitlements build/macos/sign.sh gives each code it signs for the hardened runtime (the
+# release's: kit.yml's mac-sign job). One "<pattern> <plist>" per line: a bash pattern (* also
+# matches /) for a path inside the folder of unpacked archives, and a plist in this folder; the
+# first line that matches wins; what no line matches gets no entitlements.
+#
+# FreeRDP.app (the client, sdl-freerdp): the camera (/dvc:rdpecam) and the microphone
+# (/microphone), which the hardened runtime refuses without them; no provisioning profile needed.
+*/FreeRDP.app client.entitlements
+#
+# None on purpose (B5a, 2026-11-28):
+# - FreeRDP-Shadow.app and its freerdp-shadow-agent: ScreenCaptureKit, the sound it captures and
+#   the input it posts are TCC grants (Screen & System Audio Recording, Accessibility), not
+#   entitlements; the binaries link only macOS's own libraries (build/check-macos.sh)
+# - the bundled Python (python/bin/python3.N and every .so/.dylib under python/ and
+#   lib/rdp-kit-client/): no JIT, and every library it loads is either macOS's own or signed by
+#   sign.sh with the same Team ID, so library validation passes without
+#   com.apple.security.cs.disable-library-validation (python.org's own Python has it so that any
+#   module from PyPI loads; ours loads only what the archive carries)
