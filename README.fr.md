@@ -120,9 +120,8 @@ l'écran et de l'audio système et sous Accessibilité, puis redémarrez-le :
 `launchctl kickstart -k gui/$(id -u)/io.github.congzhangzh.freerdp-shadow`.
 
 Les deux écoutent sur 3388 : installez l'un ou l'autre (`install-daemon.sh` refuse tant que l'app écoute ;
-`launchctl bootout gui/$(id -u)/io.github.congzhangzh.freerdp-shadow` l'arrête). Les deux sont signés avec notre Developer ID et notariés par Apple. La mise à jour depuis une ancienne version non signée redemande une fois les deux autorisations, car le nom du serveur a changé avec la signature : retirez l'ancienne entrée FreeRDP Shadow (le bouton moins), puis autorisez la nouvelle. Les mises à jour suivantes, signées de la même façon, devraient les conserver.
-
-Vous utilisez déjà le LaunchAgent d'une ancienne version ? Il continue de fonctionner sous son ancien nom. Pour passer au nouveau, arrêtez et retirez l'ancien, puis lancez les lignes `cp` et `bootstrap` ci-dessus : `launchctl bootout gui/$(id -u)/org.freerdp.shadow` et `rm ~/Library/LaunchAgents/org.freerdp.shadow.plist`.
+`launchctl bootout gui/$(id -u)/io.github.congzhangzh.freerdp-shadow` l'arrête). Les deux sont signés ad hoc, si bien que macOS
+redemande les deux autorisations après chaque mise à jour.
 
 Le `README.txt` de chaque archive donne tous les détails pour sa plateforme : journaux, options, désinstallation.
 
