@@ -13,6 +13,10 @@
 #  - pass: Windows lists a present device VID_1D6B&PID_0104 (test/probe-usb-runner/usb-e2e.sh).
 # The ISO (7.66 GiB) is downloaded each run: the repository's Actions cache is at its 10 GiB
 # limit, and the entry would evict the kit's own caches. The cache step stays, off (CACHE_ISO).
+# v5 (after v2's run 46200292843: ISO 866 s, the install and the first sign-in fine at 22 min,
+# then no post from the guest and a black screen): the display stays on and is woken for each
+# screenshot, the guest's facts also go to the serial port (serial.log), its post is retried,
+# and guest-disk.sh reads its first-logon traces and Setup's logs from the disk after the run.
 name: probe-usb-runner
 
 on:
@@ -35,7 +39,7 @@ jobs:
       - name: Packages
         run: |
           sudo apt-get -q update
-          sudo apt-get -q -y install qemu-system-x86 qemu-utils genisoimage freerdp3-x11 xvfb usbutils
+          sudo apt-get -q -y install qemu-system-x86 qemu-utils genisoimage ntfs-3g freerdp3-x11 xvfb usbutils
 
       - name: The probe's account (a password of this run, masked)
         run: |
@@ -51,7 +55,7 @@ jobs:
           key: ${{ runner.os }}-win11-eval-26300.9457
 
       - name: Windows in QEMU/KVM
-        timeout-minutes: 95
+        timeout-minutes: 75
         run: sudo --preserve-env=KIT_USB_USER,KIT_USB_PASS test/probe-usb-runner/windows-vm.sh "$RUNNER_TEMP/win" out
 
       - name: Device self-test (protocol, no kernel)
@@ -65,12 +69,18 @@ jobs:
         if: always()
         run: |
           [ -S "$RUNNER_TEMP/win/qmp.sock" ] && sudo python3 -I test/probe-usb-runner/vm-helper.py powerdown "$RUNNER_TEMP/win/qmp.sock" || true
+
+      - name: The guest's traces, from its disk
+        if: always()
+        timeout-minutes: 10
+        run: |
+          sudo test/probe-usb-runner/guest-disk.sh "$RUNNER_TEMP/win" out || true
           sudo chown -R "$(id -u):$(id -g)" out || true
 
       - name: Result
         if: always()
         run: |
-          { echo '```'; cat out/host.txt out/checks.txt 2> /dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          { echo '```'; cat out/host.txt out/checks.txt out/serial.log 2> /dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
 
       - uses: actions/upload-artifact@v7
         if: always()

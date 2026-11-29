@@ -4,17 +4,41 @@
 # redirection" not in force (fDisablePNPRedir=0 under its documented policy key; RemoteFX USB
 # redirection follows the same setting), no sleep. Then guest-report.ps1 as a SYSTEM task that
 # posts the present USB devices and the sessions to the host every 5 s
-# (http://10.0.2.2:8088: QEMU's user network maps 10.0.2.2 to the runner's 127.0.0.1).
+# (http://10.0.2.2:8088: QEMU's user network maps 10.0.2.2 to the runner's 127.0.0.1). Each fact
+# also goes to COM1 (QEMU's serial log) and the whole run to C:\kit\setup-transcript.txt, which
+# guest-disk.sh reads from the disk afterwards: probe v2's guest never posted, with no trace why.
 param([string]$From)
 $ErrorActionPreference = "Continue"
+New-Item -ItemType Directory -Force -Path C:\kit | Out-Null
+Start-Transcript -Path C:\kit\setup-transcript.txt -Append | Out-Null
 $sink = "http://10.0.2.2:8088"
-function Post($path, $text) {
-    $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+# COM1 is QEMU's -serial file (<out>/serial.log): a line reaches the runner without the network
+function Serial($text) {
     try {
-        Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$sink/$path" -Body $bytes `
-            -ContentType "text/plain; charset=utf-8" -TimeoutSec 10 | Out-Null
-    } catch { }
+        $port = New-Object System.IO.Ports.SerialPort COM1, 115200
+        $port.Open()
+        $port.Write("guest-setup: $text`r`n")
+        $port.Close()
+    } catch { Write-Host "serial: $($_.Exception.Message)" }
 }
+# the network may come up after the first sign-in: a post is tried $tries times, 10 s apart
+function Post($path, $text, $tries = 1) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+    for ($i = 1; $i -le $tries; $i++) {
+        try {
+            Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$sink/$path" -Body $bytes `
+                -ContentType "text/plain; charset=utf-8" -TimeoutSec 10 | Out-Null
+            Write-Host "post ${path}: sent (try $i)"
+            return $true
+        } catch {
+            Write-Host "post ${path}: try ${i}: $($_.Exception.Message)"
+            if ($i -lt $tries) { Start-Sleep -Seconds 10 }
+        }
+    }
+    Serial "post ${path} failed $tries times"
+    return $false
+}
+Serial "started from $From"
 function RegValue($key, $name) {
     try { (Get-ItemProperty -Path $key -Name $name -ErrorAction Stop).$name } catch { "unset" }
 }
@@ -24,6 +48,7 @@ $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services"
 $os = Get-CimInstance Win32_OperatingSystem
 $facts = @(
     "os: $($os.Caption) $($os.Version) build $($os.BuildNumber), $($os.OSArchitecture)"
+    "net: $((Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.InterfaceAlias)=$($_.IPAddress)" }) -join ' ')"
     "before: fDenyTSConnections=$(RegValue $ts fDenyTSConnections) policy fDisablePNPRedir=$(RegValue $policy fDisablePNPRedir)"
 )
 
@@ -42,7 +67,6 @@ foreach ($d in "tsusbhub", "TsUsbFlt", "TsUsbGD") {
     $facts += "driver ${d}: $(if ($drv) { "$($drv.State), start $($drv.StartMode)" } else { 'not installed' })"
 }
 
-New-Item -ItemType Directory -Force -Path C:\kit | Out-Null
 Copy-Item (Join-Path $From "guest-report.ps1") C:\kit\guest-report.ps1 -Force
 $action = New-ScheduledTaskAction -Execute "powershell.exe" `
     -Argument "-NoProfile -ExecutionPolicy Bypass -File C:\kit\guest-report.ps1"
@@ -52,4 +76,6 @@ Register-ScheduledTask -TaskName "kit-usb-report" -Action $action -Trigger $trig
     -User "SYSTEM" -RunLevel Highest -Force | Out-Null
 Start-ScheduledTask -TaskName "kit-usb-report"
 $facts += "report task: $((Get-ScheduledTask -TaskName kit-usb-report).State)"
-Post "ready" ($facts -join "`n")
+$facts | ForEach-Object { Serial $_ }
+Post "ready" ($facts -join "`n") 30 | Out-Null
+Stop-Transcript | Out-Null

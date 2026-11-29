@@ -13,8 +13,11 @@
 # the Evaluation Center's en-US 64-bit link (https://go.microsoft.com/fwlink/?LinkId=2382600
 # &clcid=0x409&culture=en-us&country=us) pointed on 2026-11-28; 8,225,329,152 bytes.
 # Not cached (the repository's Actions cache is at its 10 GiB limit): downloaded each run, timed.
-# Ends when the guest's guest-setup.ps1 posts "ready" (the install, OOBE, the first sign-in),
-# with a screenshot every 2 minutes until then (<out>/screens), or after 75 minutes.
+# Ends when the guest's guest-setup.ps1 posts "ready", or its report task posts the devices (the
+# install, OOBE, the first sign-in: 22 minutes in probe v2), with a screenshot every 2 minutes
+# until then (<out>/screens), or after 50 minutes. The guest's serial port is <out>/serial.log
+# (guest-setup.ps1 writes its facts there too); guest-disk.sh reads the guest's own traces from
+# its disk after the run.
 set -Eeuo pipefail
 WORK=$1
 OUT=$2
@@ -67,19 +70,19 @@ qemu-system-x86_64 -name kitusb -machine q35,accel=kvm -cpu host -smp 4 -m 8192 
     -drive file="$WORK/unattend.iso",if=none,id=cd1,media=cdrom,readonly=on \
     -device ide-cd,drive=cd1,bus=ahci0.2 \
     -netdev user,id=net0,hostfwd=tcp:127.0.0.1:13389-:3389 -device e1000e,netdev=net0 \
-    -display none -qmp unix:"$WORK/qmp.sock",server=on,wait=off \
+    -serial file:"$OUT/serial.log" -display none -qmp unix:"$WORK/qmp.sock",server=on,wait=off \
     -daemonize -pidfile "$WORK/qemu.pid" 2> "$OUT/qemu.log"
 fact "qemu: $(qemu-system-x86_64 --version | head -1), started"
 t2=$(date +%s)
 n=0
-while [ ! -s "$OUT/guest/ready.txt" ]; do
+while [ ! -s "$OUT/guest/ready.txt" ] && [ ! -s "$OUT/guest/pnp.txt" ]; do
     if ! kill -0 "$(cat "$WORK/qemu.pid")" 2> /dev/null; then
         fact "qemu: exited before the guest was ready (qemu.log)"
         exit 1
     fi
-    if [ $(( $(date +%s) - t2 )) -ge 4500 ]; then
+    if [ $(( $(date +%s) - t2 )) -ge 3000 ]; then
         python3 -I "$HERE/vm-helper.py" screendump "$WORK/qmp.sock" "$OUT/screens/timeout.png" || true
-        fact "guest: not ready after 75 minutes (screens/)"
+        fact "guest: not ready after 50 minutes (screens/, serial.log, disk/)"
         exit 1
     fi
     if [ $(( ($(date +%s) - t2) / 120 )) -ge $n ]; then
@@ -90,4 +93,8 @@ while [ ! -s "$OUT/guest/ready.txt" ]; do
 done
 python3 -I "$HERE/vm-helper.py" screendump "$WORK/qmp.sock" "$OUT/screens/ready.png" || true
 fact "guest: ready $(( $(date +%s) - t2 )) s after QEMU started"
-sed 's/^/guest: /' "$OUT/guest/ready.txt" | tee -a "$OUT/host.txt"
+if [ -s "$OUT/guest/ready.txt" ]; then
+    sed 's/^/guest: /' "$OUT/guest/ready.txt" | tee -a "$OUT/host.txt"
+else
+    fact "guest: no ready post, but the report task posts (guest/pnp.txt)"
+fi

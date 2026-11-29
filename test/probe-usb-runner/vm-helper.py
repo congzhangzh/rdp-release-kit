@@ -4,8 +4,11 @@
     vm-helper.py sink <dir>                 an HTTP sink on 127.0.0.1:8088: each POST /<name> from
                                             the guest is written to <dir>/<name>.txt (the newest)
                                             and appended to <dir>/<name>.log
-    vm-helper.py screendump <qmp> <png>     a screenshot of the VM through QEMU's QMP socket
+    vm-helper.py screendump <qmp> <png>     a screenshot of the VM through QEMU's QMP socket, after
+                                            a Ctrl key press that wakes a display Windows turned off
+                                            (probe v2's screens were black from minute 30)
     vm-helper.py powerdown <qmp>            ACPI power button (Windows shuts down)
+    vm-helper.py quit <qmp>                 QEMU ends at once (after a powerdown that did not end it)
 """
 
 import http.server
@@ -65,10 +68,17 @@ def main():
     if cmd == "sink":
         sink(sys.argv[2])
     elif cmd == "screendump":
+        qmp(sys.argv[2], "send-key", {"keys": [{"type": "qcode", "data": "ctrl"}]})
+        time.sleep(2)
         reply = qmp(sys.argv[2], "screendump", {"filename": os.path.abspath(sys.argv[3]), "format": "png"})
         sys.exit(0 if "return" in reply else f"screendump: {reply}")
     elif cmd == "powerdown":
         qmp(sys.argv[2], "system_powerdown")
+    elif cmd == "quit":
+        try:
+            qmp(sys.argv[2], "quit")
+        except (OSError, ValueError):
+            pass  # QEMU may close the socket before its reply
     else:
         sys.exit(__doc__)
 
