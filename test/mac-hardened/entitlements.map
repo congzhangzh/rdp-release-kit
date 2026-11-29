@@ -8,3 +8,4 @@
 # Never used for the release.
 */python/bin/python3* python-adhoc.entitlements
 */FreeRDP.app ../../build/macos/client.entitlements
+*/RDP?Kit?Client.app ../../build/macos/client.entitlements
