@@ -5,7 +5,7 @@
 #   test/mac-migration.sh <old kit ref> <new host package dir> <out dir>
 #
 # <old kit ref>: a kit tag from before the move (its build/macos/ scripts and plists: git show), e.g.
-#   20261129.4; <new host package dir>: this round's unpacked freerdp-host-*-macos-arm64.
+#   20261129.5; <new host package dir>: this round's unpacked freerdp-host-*-macos-arm64.
 # 1. the OLD layout as that ref installs it (this round's program, re-signed ad hoc as the old id):
 #    the daemon mode on port 3392 (old install-daemon.sh --port 3392), and the user's own old
 #    no-root LaunchAgent org.freerdp.shadow on 3390;
