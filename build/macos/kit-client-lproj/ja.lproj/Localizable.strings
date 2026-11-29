@@ -1,0 +1,3 @@
+/* RDP Kit Client.app, ja (made by build/macos/make-strings.py) */
+"AlertTitle" = "RDP Kit Client を起動できません";
+"AlertText" = "RDP Kit Client は元のフォルダーに、python、lib、bin と一緒に置いてください。フォルダーごと移動し（たとえば「アプリケーション」へ）、そこから開いてください。";

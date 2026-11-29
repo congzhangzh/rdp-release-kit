@@ -713,8 +713,9 @@ jobs:
           done
           fails=0
           check() { if [ "$2" = 1 ]; then echo "PASS  $1"; else echo "FAIL  $1"; fails=$((fails + 1)); fi; }
-          # with_timeout <s> <command...>: a blocked start must not hang the job
-          with_timeout() { perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$@"; }
+          # with_timeout <s> <command...>: a blocked start must not hang the job. exec { $ARGV[0] }:
+          # never through a shell (a lone path with spaces was split: probe run 46214026343)
+          with_timeout() { perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or die "exec: $!"' "$@"; }
           L=$WORK/log
           Q=$WORK/quarantined
           ditto "$WORK/tree" "$Q"

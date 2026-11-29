@@ -78,9 +78,10 @@ entitlements_for() {
     done
 }
 
-# identifier_of <code>: the identifier of its signature now, empty if it has none
+# identifier_of <code>: the identifier of its signature now, empty if it has none (codesign -d
+# fails on unsigned code: without || true, pipefail and set -e ended sign.sh there, silently)
 identifier_of() {
-    codesign -d -v "$1" 2>&1 | sed -n 's/^Identifier=//p' | head -1
+    { codesign -d -v "$1" 2>&1 || true; } | sed -n 's/^Identifier=//p' | head -1
 }
 
 # by depth, deepest first (a path with a newline is refused: none of ours has one)

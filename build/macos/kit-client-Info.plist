@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- RDP Kit Client.app (build/launcher.sh add_launcher_app): its main executable
+     (build/macos/rdp-kit-client-app.c) starts the archive's Python with rdp-kit-client and stays
+     the process macOS holds responsible, so the camera and microphone prompts of the client it
+     starts name RDP Kit Client and show these strings. LSUIElement: no Dock icon of its own (the
+     window has Tk's). The id and the English words here, all four in
+     Resources/<lang>.lproj/InfoPlist.strings, and the alert's in Localizable.strings
+     (build/macos/make-strings.py writes them from the product owner's words: never edit them by
+     hand); @VERSION@ is the rdp_kit_client pin, @MACOS_MIN@ 12.0 -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key> <string>io.github.congzhangzh.rdp-kit-client</string>
+    <key>CFBundleName</key>                <string>RDP Kit Client</string>
+    <key>CFBundleDisplayName</key>         <string>RDP Kit Client</string>
+    <key>CFBundleExecutable</key>          <string>rdp-kit-client</string>
+    <key>CFBundlePackageType</key>         <string>APPL</string>
+    <key>CFBundleShortVersionString</key>  <string>@VERSION@</string>
+    <key>CFBundleVersion</key>             <string>@VERSION@</string>
+    <key>CFBundleDevelopmentRegion</key>   <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>zh-Hans</string>
+        <string>ja</string>
+        <string>fr</string>
+    </array>
+    <key>LSMinimumSystemVersion</key>      <string>@MACOS_MIN@</string>
+    <key>LSUIElement</key>                 <true/>
+    <key>NSHighResolutionCapable</key>     <true/>
+    <key>NSCameraUsageDescription</key> <string>RDP Kit Client shares your camera with the remote computer while you are connected.</string>
+    <key>NSMicrophoneUsageDescription</key> <string>RDP Kit Client sends your microphone's sound to the remote computer while you are connected.</string>
+</dict>
+</plist>

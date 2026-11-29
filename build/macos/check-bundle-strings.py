@@ -4,6 +4,7 @@
 #
 #   check-bundle-strings.py <expected-strings.txt> host   <FreeRDP-Shadow.app>
 #   check-bundle-strings.py <expected-strings.txt> client <FreeRDP.app>
+#   check-bundle-strings.py <expected-strings.txt> kit-client <RDP Kit Client.app>
 #   check-bundle-strings.py <expected-strings.txt> readme <README.txt>
 #   check-bundle-strings.py <expected-strings.txt> kit-readme <kit dir>
 #
@@ -11,7 +12,8 @@
 # the product owner's words) has one line per string: <what>\t<key>\t<lang>\t<text>. For a
 # bundle, en is Contents/Info.plist's value, every other language
 # Contents/Resources/<lang>.lproj/InfoPlist.strings (UTF-8); CFBundleLocalizations must list
-# them all. For the README, each text must be one whole line of it; for the kit's READMEs
+# them all; a key starting with "Alert" is in Localizable.strings, every language (the launcher's
+# alert). For the README, each text must be one whole line of it; for the kit's READMEs
 # (kit-readme: <key> is the file), each text must be in that file. Runs anywhere (python3,
 # no macOS tool); exit 1 on the first difference's report, after checking everything.
 import plistlib
@@ -42,8 +44,8 @@ def hexdump(s):
 
 
 def main():
-    if len(sys.argv) != 4 or sys.argv[2] not in ("host", "client", "readme", "kit-readme"):
-        sys.exit("usage: check-bundle-strings.py <expected-strings.txt> host|client|readme|kit-readme "
+    if len(sys.argv) != 4 or sys.argv[2] not in ("host", "client", "kit-client", "readme", "kit-readme"):
+        sys.exit("usage: check-bundle-strings.py <expected-strings.txt> host|client|kit-client|readme|kit-readme "
                  "<bundle, README or kit dir>")
     expected, what, target = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
     rows = []
@@ -83,15 +85,16 @@ def main():
     have = info.get("CFBundleLocalizations") or []
     same("CFBundleLocalizations", ",".join(sorted(have)), ",".join(langs))
     for key, lang, text in rows:
-        if lang == "en":
+        if lang == "en" and not key.startswith("Alert"):
             same(f"Info.plist {key}", info.get(key, ""), text)
             continue
-        path = target / f"Contents/Resources/{lang}.lproj/InfoPlist.strings"
+        name = "Localizable.strings" if key.startswith("Alert") else "InfoPlist.strings"
+        path = target / f"Contents/Resources/{lang}.lproj/{name}"
         try:
             got = read_strings(path).get(key, "") if path.is_file() else "(no file)"
         except UnicodeDecodeError:
             got = "(not UTF-8)"
-        same(f"{lang}.lproj {key}", got, text)
+        same(f"{lang}.lproj/{name} {key}", got, text)
     return bad
 
 

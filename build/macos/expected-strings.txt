@@ -10,3 +10,19 @@ readme	camera	en	Camera (macOS): started from Terminal or RDP Kit Client, macOS 
 readme	camera	zh-Hans	摄像头（macOS）：从“终端”或 RDP Kit Client 启动时，macOS 请求的是“终端”的摄像头权限；从“访达”或用 `open FreeRDP.app` 启动时，请求的是 FreeRDP 自己的权限。允许“终端”后，在终端里运行的任何程序都能使用摄像头。
 readme	camera	ja	カメラ（macOS）：ターミナルまたはRDP Kit Clientから起動すると、macOSは「ターミナル」のカメラ許可を求めます。Finderまたは `open FreeRDP.app` で起動すると、FreeRDP自身の許可を求めます。「ターミナル」に許可すると、ターミナルで実行するすべてのプログラムがカメラを使えるようになります。
 readme	camera	fr	Caméra (macOS) : lancé depuis le Terminal ou RDP Kit Client, macOS demande l'autorisation caméra du Terminal ; lancé depuis le Finder ou avec `open FreeRDP.app`, il demande celle de FreeRDP. Autoriser le Terminal permet à tout programme lancé dans le Terminal d'utiliser la caméra.
+kit-client	NSCameraUsageDescription	en	RDP Kit Client shares your camera with the remote computer while you are connected.
+kit-client	NSCameraUsageDescription	zh-Hans	连接期间，RDP Kit Client 会把你的摄像头共享给远程电脑。
+kit-client	NSCameraUsageDescription	ja	接続中、RDP Kit Client はカメラをリモート コンピューターと共有します。
+kit-client	NSCameraUsageDescription	fr	RDP Kit Client partage votre caméra avec l’ordinateur distant pendant la connexion.
+kit-client	NSMicrophoneUsageDescription	en	RDP Kit Client sends your microphone's sound to the remote computer while you are connected.
+kit-client	NSMicrophoneUsageDescription	zh-Hans	连接期间，RDP Kit Client 会把你麦克风的声音发送到远程电脑。
+kit-client	NSMicrophoneUsageDescription	ja	接続中、RDP Kit Client はマイクの音声をリモート コンピューターに送信します。
+kit-client	NSMicrophoneUsageDescription	fr	RDP Kit Client envoie le son de votre micro à l’ordinateur distant pendant la connexion.
+kit-client	AlertTitle	en	RDP Kit Client can't start
+kit-client	AlertTitle	zh-Hans	RDP Kit Client 无法启动
+kit-client	AlertTitle	ja	RDP Kit Client を起動できません
+kit-client	AlertTitle	fr	RDP Kit Client ne peut pas démarrer
+kit-client	AlertText	en	Keep RDP Kit Client in its folder, next to python, lib and bin. Move the whole folder, for example to Applications, then open it from there.
+kit-client	AlertText	zh-Hans	请把 RDP Kit Client 留在原来的文件夹里，和 python、lib、bin 放在一起。把整个文件夹移走（例如移到“应用程序”），再从那里打开。
+kit-client	AlertText	ja	RDP Kit Client は元のフォルダーに、python、lib、bin と一緒に置いてください。フォルダーごと移動し（たとえば「アプリケーション」へ）、そこから開いてください。
+kit-client	AlertText	fr	Laissez RDP Kit Client dans son dossier, à côté de python, lib et bin. Déplacez le dossier entier, par exemple dans Applications, puis ouvrez-le depuis là.
