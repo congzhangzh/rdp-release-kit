@@ -146,6 +146,26 @@ if [ -z "${HOST:-}" ]; then
     echo "== ffmpeg: Windows libraries ${FFMPEG_SYSLIBS:-none}"
 fi
 
+# libusb, the client's USB redirection (MS-RDPEUSB: FreeRDP's urbdrc, /usb:id:<vid>:<pid>), for the
+# client only: the host receives no devices on Windows yet. Static, Windows backend: WinUSB by
+# default (libusb's windows_common.c), and UsbDk only if a user installed it. Its Windows libraries
+# (Cfgmgr32, AdvAPI32, SetupAPI, WinUSB, hid) are loaded at run time (windows_common.h's
+# DLL_GET_HANDLE), so check-windows.sh still holds. A device opens only once it is bound to WinUSB
+# (Zadig, README); without that the client lists it and logs that it cannot open it. Windows
+# hotplug stays at libusb's default, off (1.0.30's --enable-windows-hotplug is new): a device is
+# found when the client starts, so one plugged in later needs a new connection
+if [ -z "${HOST:-}" ] && ! built libusb; then
+    src=$(unpack libusb)
+    usbcc=/llvm-mingw/bin/$ARCH-w64-mingw32-clang
+    [ ${#LAUNCHER[@]} = 0 ] || usbcc="ccache $usbcc"
+    (cd "$src" && CC="$usbcc" AR=/llvm-mingw/bin/llvm-ar RANLIB=/llvm-mingw/bin/llvm-ranlib \
+         RC=/llvm-mingw/bin/$ARCH-w64-mingw32-windres CFLAGS=-O2 \
+         ./configure --host="$ARCH-w64-mingw32" --prefix="$DEPS" --libdir="$DEPS/lib" \
+         --disable-shared --enable-static --disable-examples-build --disable-tests-build &&
+         make -j"$JOBS" install) > "$WORK/log/libusb.log" 2>&1
+    stamp libusb
+fi
+
 # The host's FreeRDP and its AV1 encoder (libaom keeps its decoder: FreeRDP's
 # av1.c includes aom_decoder.h whenever libaom is there; dav1d still decodes)
 FREERDP=freerdp
@@ -214,6 +234,7 @@ fi
 # avformat, no GStreamer under /deps), but their options would stay ON in the cache.
 EXE_LDFLAGS=-static
 CODECS=(-DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF)
+USB=(-DCHANNEL_URBDRC=OFF)
 if [ -z "${HOST:-}" ]; then
     EXE_LDFLAGS="-static${FFMPEG_SYSLIBS:+ ${FFMPEG_SYSLIBS% }}"
     CODECS=(-DWITH_GFX_AZURE=ON -DWITH_MEDIA_FOUNDATION=ON -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON
@@ -221,6 +242,7 @@ if [ -z "${HOST:-}" ]; then
             -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON -DWITH_RDPECAM_MOVIE=OFF
             -DWITH_RDPECAM_GSTREAMER=OFF
             -DCMAKE_PROJECT_FreeRDP_INCLUDE="$KIT/test/windows-hevc/inject.cmake")
+    USB=(-DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON -DCHANNEL_URBDRC_SERVER=OFF)
 fi
 configure "$WORK/build/$FREERDP" \
     cmake -G Ninja -S "$src" -B "$WORK/build/$FREERDP" "${CROSS[@]}" -DCMAKE_BUILD_TYPE=Release \
@@ -230,7 +252,7 @@ configure "$WORK/build/$FREERDP" \
     "${WHAT[@]}" -DWITH_SDL_LINK_SHARED=OFF -DSDL_USE_COMPILED_RESOURCES=ON \
     -DWITH_SAMPLE=OFF "${CODECS[@]}" \
     -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_DAV1D=ON -DWITH_OPUS=ON -DWITH_SIMD=ON \
-    -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_RC4=ON -DCHANNEL_URBDRC=OFF -DUSE_UNWIND=OFF \
+    -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_RC4=ON "${USB[@]}" -DUSE_UNWIND=OFF \
     -DWITHOUT_WINPR_3x_DEPRECATED=ON -DWITHOUT_FREERDP_3x_DEPRECATED=ON \
     -DWITH_MANPAGES=OFF "${LAUNCHER[@]}" "${DEV[@]}" > "$WORK/log/freerdp.log" 2>&1
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
@@ -249,6 +271,11 @@ if [ -z "${HOST:-}" ]; then
         "WITH_RDPECAM_MOVIE:BOOL=OFF" "WITH_RDPECAM_GSTREAMER:BOOL=OFF"; do
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "freerdp: no $found in its CMake cache, no camera (log/freerdp.log)" >&2; exit 1; }
+    done
+    # USB redirection through our static libusb (CMake only warns about a missing libusb)
+    for found in "CHANNEL_URBDRC_CLIENT:BOOL=ON" "LIBUSB_1_LIBRARY:FILEPATH=$DEPS/lib/libusb-1.0.a"; do
+        grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+            { echo "freerdp: no $found in its CMake cache, no USB (log/freerdp.log)" >&2; exit 1; }
     done
 fi
 cmake --build "$WORK/build/$FREERDP" >> "$WORK/log/freerdp.log" 2>&1
@@ -313,8 +340,11 @@ cp "$EXE" "$PKG/"
 # the camera's Media Foundation backend is in the client
 grep -a -q -F "rdpecam-mf.client" "$PKG/$(basename "$EXE")" ||
     { echo "freerdp: no rdpecam Media Foundation backend in $(basename "$EXE")" >&2; exit 1; }
+# and the USB channel (urbdrc with its libusb backend)
+grep -a -q -F "com.freerdp.channels.urbdrc.client" "$PKG/$(basename "$EXE")" ||
+    { echo "freerdp: no urbdrc (USB) channel in $(basename "$EXE")" >&2; exit 1; }
 licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype libressl opus dav1d avm zlib jansson \
-    llvm_mingw
+    libusb llvm_mingw
 # FFmpeg's LGPL texts only: its tarball also carries the GPL ones, for code not built here
 mkdir -p "$PKG/licenses/ffmpeg"
 cp "$WORK/src/ffmpeg/LICENSE.md" "$WORK/src/ffmpeg/COPYING.LGPLv2.1" "$PKG/licenses/ffmpeg/"
@@ -328,7 +358,7 @@ add_launcher "$PKG" windows "$ARCH"
     manifest_kit_line
     manifest_upstream_line
     echo "sources (sources.lock):"
-    for name in freerdp sdl3 sdl3_ttf freetype libressl opus dav1d avm ffmpeg zlib jansson llvm_mingw; do
+    for name in freerdp sdl3 sdl3_ttf freetype libressl opus dav1d avm ffmpeg zlib jansson libusb llvm_mingw; do
         printf '  %-10s %-8s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
     done
     echo "ffmpeg: LGPL 2.1, the hevc and h264 decoders and parsers, libavcodec libavutil libswscale"
