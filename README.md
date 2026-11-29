@@ -121,8 +121,9 @@ Audio Recording and Accessibility, and restart it:
 `launchctl kickstart -k gui/$(id -u)/io.github.congzhangzh.freerdp-shadow`.
 
 Both listen on 3388: install one or the other (`install-daemon.sh` refuses while the app listens;
-`launchctl bootout gui/$(id -u)/io.github.congzhangzh.freerdp-shadow` stops it). Both are signed ad hoc, so macOS
-asks for the two permissions again after each update.
+`launchctl bootout gui/$(id -u)/io.github.congzhangzh.freerdp-shadow` stops it). Both are signed with our Developer ID and notarized by Apple. Updating from an older, unsigned release asks for the two permissions once more, because the server's name changed with the signature: remove the old FreeRDP Shadow entry (the minus button), then allow the new one. Later updates, signed the same way, should keep them.
+
+Already running the LaunchAgent from an older release? It keeps working under its old name. To move it to the new one, stop and remove the old one, then run the `cp` and `bootstrap` lines above: `launchctl bootout gui/$(id -u)/org.freerdp.shadow` and `rm ~/Library/LaunchAgents/org.freerdp.shadow.plist`.
 
 Each archive's `README.txt` has the whole story for its platform: logs, options, removal.
 

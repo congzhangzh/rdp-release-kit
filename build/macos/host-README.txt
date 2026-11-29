@@ -32,13 +32,23 @@ keyboard and mouse). Allow FreeRDP Shadow in both, then restart it:
 
   launchctl kickstart -k gui/$(id -u)/io.github.congzhangzh.freerdp-shadow
 
-After an update, macOS asks for both permissions again: the app is signed without a
-developer certificate (ad hoc), so macOS knows it only by its exact build. Remove
-FreeRDP Shadow from both lists (the minus button), then allow the new one.
+The app is signed with our Developer ID and notarized by Apple. If you used a release
+from before the signed one, its name changed with the signature (org.freerdp.shadow is
+now io.github.congzhangzh.freerdp-shadow), so macOS asks for both permissions once more:
+remove the old FreeRDP Shadow entry from both lists (the minus button), then allow the
+new one. Later updates, signed the same way, should keep them.
 
-AV2 is on: the clients that offer it (the kit's FreeRDP clients and FreeRDP Web) get AV2,
-the others AV1. AV1 only: change <string>/gfx-av2</string> in the plist to
-<string>/gfx-av2:off</string> (AV2 is on by default since FreeRDP 20261110.3), and restart.
+Already running the LaunchAgent from an older release? It keeps working under its old
+name. To move it to the new one, stop and remove the old one, then run the cp and
+bootstrap lines above:
+
+  launchctl bootout gui/$(id -u)/org.freerdp.shadow
+  rm ~/Library/LaunchAgents/org.freerdp.shadow.plist
+
+The codec follows the client's own order. The kit's FreeRDP clients ask for H.265 first,
+so this Mac sends H.265 (VideoToolbox, in hardware), and AV1 to a client without H.265.
+AV2 goes only to a client that asks for it first (/gfx:AV2). To turn AV2 off: change
+<string>/gfx-av2</string> in the plist to <string>/gfx-av2:off</string>, and restart.
 
 H.264 goes to the clients without AV1 or AV2 (Windows' own Remote Desktop client, most
 others), encoded by the Mac's own VideoToolbox (in hardware where the Mac has it), as
@@ -102,9 +112,10 @@ user on the console after that (PAM, /sec:tls).
                              each user's session (as that user)
   the app                    /Applications/FreeRDP-Shadow.app (owned by root)
 
-First remove the LaunchAgent io.github.congzhangzh.freerdp-shadow above if you installed it
-(both use 3388; install-daemon.sh refuses while it runs on the same port). Then, in the unpacked
-folder:
+First remove the LaunchAgent above if you installed it
+(io.github.congzhangzh.freerdp-shadow, or org.freerdp.shadow from an older release):
+both use 3388, and install-daemon.sh refuses while it runs on the same port. Then, in
+the unpacked folder:
 
   sudo ./install-daemon.sh                  (--port <port> for another port)
 
@@ -114,8 +125,10 @@ Security): Screen & System Audio Recording and Accessibility; with +, the progra
 
   launchctl kickstart -k gui/$(id -u)/io.github.congzhangzh.freerdp-shadow.agent
 
-The grants hold at the login window too. As with the app, an update asks for both again
-(signed ad hoc). Run install-daemon.sh again to update or to change the port.
+The grants hold at the login window too. Updating from a release before the signed one
+asks for both once more: remove the old freerdp-shadow-agent entry (the minus button),
+then allow the new one. Run install-daemon.sh again to update or to change the port: it
+moves an older install to the new names and keeps its port (it prints which).
 
 Logs: one file per job, appended to by every start:
 
