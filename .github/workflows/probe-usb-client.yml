@@ -1,0 +1,65 @@
+# Probe (branch probe-usb-client only; publishes nothing): a test build of the Linux client with
+# USB redirection, for the owner's own test (usb-local-test, USB phase 1). The kit's main plus
+# kit-usb-phase1 v4: libusb 1.0.30 (its release signature checked), linked in, and FreeRDP's
+# urbdrc on (CHANNEL_URBDRC), built as the release builds the client (./build.sh dist), with its
+# smoke test and the build's own check that urbdrc is in the binary. x86_64 and aarch64, each on
+# its own runner; the archives are kept 90 days for the test. FreeRDP as main pins it
+# (release-20261129.2, with the static libusb link, 5bac6b5f2).
+name: probe-usb-client
+
+on:
+  push:
+    branches: [probe-usb-client]
+
+permissions:
+  contents: read
+
+jobs:
+  client:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-linux-${{ runner.arch }}-usb-${{ github.sha }}
+          restore-keys: ccache-linux-${{ runner.arch }}-
+
+      - name: Build (as the release)
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: ./build.sh dist
+
+      - name: Smoke test on the supported distributions
+        timeout-minutes: 15
+        run: test/smoke.sh dist/*.tar.xz
+
+      - name: USB in the client
+        run: |
+          mkdir -p pkg
+          tar -C pkg --strip-components=1 -xJf "$(ls dist/*.tar.xz)"
+          { echo '```'
+            grep -a -c -F com.freerdp.channels.urbdrc.client pkg/bin/sdl-freerdp | sed 's/^/urbdrc log tags in sdl-freerdp: /'
+            grep -m1 -E '^libusb' pkg/MANIFEST || true
+            ls dist/
+            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: usb-test-client-linux-${{ runner.arch == 'ARM64' && 'aarch64' || 'x86_64' }}
+          path: dist/*.tar.xz
+          if-no-files-found: error
+          retention-days: 90
