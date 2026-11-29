@@ -512,12 +512,22 @@ jobs:
       client: ${{ steps.pack.outputs.client }}
       host: ${{ steps.pack.outputs.host }}
     steps:
+      - name: Signing on or off (the repository variable MACOS_SIGNING)
+        env:
+          MACOS_SIGNING: ${{ vars.MACOS_SIGNING }}
+        run: |
+          if [ "$MACOS_SIGNING" = on ]; then
+            echo "MACOS_SIGNING=on: the macOS archives are signed with Developer ID and notarized"
+          else
+            echo "::warning::MACOS_SIGNING is '${MACOS_SIGNING:-unset}', not 'on': this release ships the build's ad hoc macOS archives, as before B5a"
+          fi
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       # each build job's newest attempt (after a rerun a name has one artifact per attempt)
       - name: The ad hoc archives
+        if: vars.MACOS_SIGNING == 'on'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -540,6 +550,7 @@ jobs:
       # The identity is the one Developer ID Application certificate of APPLE_TEAM_ID, by its
       # SHA-1; its name is not printed
       - name: Sign (Developer ID, hardened runtime)
+        if: vars.MACOS_SIGNING == 'on'
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
@@ -604,6 +615,7 @@ jobs:
       # winpr-hash) is found by Gatekeeper's online ticket lookup instead. The .p8 is gone at the
       # step's end, also on a failure
       - name: Notarize and staple
+        if: vars.MACOS_SIGNING == 'on'
         env:
           APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
@@ -650,6 +662,7 @@ jobs:
       # as it is: the apps, the client through bin/sdl-freerdp, the bundled Python loading Tk and
       # keyring (build/launcher.sh's check_launcher)
       - name: Check the signed code, also quarantined
+        if: vars.MACOS_SIGNING == 'on'
         run: |
           set -uo pipefail
           for f in "$RUNNER_TEMP/mac-sign.keychain-db" "$RUNNER_TEMP/mac-sign.p12" "$RUNNER_TEMP/mac-sign-api-key.p8"; do
@@ -715,7 +728,7 @@ jobs:
       # the release's host test, now on the signed and quarantined copy: the hardened runtime with
       # ScreenCaptureKit, the input and the encoders. Not blocking, as mac-host-test is not
       - name: The signed host with the signed client (test/mac-host.sh)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && vars.MACOS_SIGNING == 'on' }}
         continue-on-error: true
         timeout-minutes: 20
         run: >
@@ -725,6 +738,7 @@ jobs:
       # the archives again, as the build made them (build-macos-client.sh), with the same names;
       # their file lists may differ only by the stapled tickets (<app>/Contents/CodeResources)
       - name: Pack
+        if: vars.MACOS_SIGNING == 'on'
         id: pack
         run: |
           set -euo pipefail
@@ -751,6 +765,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
+        if: vars.MACOS_SIGNING == 'on'
         with:
           name: mac-signed
           path: ${{ runner.temp }}/mac-sign/out/*
@@ -1632,6 +1647,8 @@ jobs:
       # build jobs' ad hoc archives: the same names, all of them, or the release stops (the
       # checksums below, SHA256SUMS, are made from these)
       - name: The macOS archives, signed and notarized (mac-sign)
+        # MACOS_SIGNING off: mac-sign passes with no artifact, and the ad hoc archives stay
+        if: needs.mac-sign.outputs.artifact != ''
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT: ${{ needs.mac-sign.outputs.artifact }}
