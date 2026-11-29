@@ -1,11 +1,12 @@
-# Probe (branch probe-sdl-refused-login only; publishes nothing, uploads logs): B1, the SDL client
-# says what to check when the server refused the login (ERRINFO_SERVER_INSUFFICIENT_PRIVILEGES,
-# 0x9; exit code 144 while connecting, 9 during the session). The Linux client built as the
-# release builds it, from the fork's fix-sdl-refused-login (7f054674c, on release-20261129.1); the
-# Linux host as the kit's newest release ships it (checked against its SHA256SUMS: B1 does not
-# change the server). test/linux-host.sh on GNOME and on Xorg, whose refused logins (another
-# account; through sesman, a wrong password) now also check the client's exit code and the
-# product owner's sentence in its log.
+# Probe (branch probe-sdl-refused-login only; publishes nothing, uploads logs): B1, a refused
+# login says why. FreeRDP fix-sdl-refused-login (on release-20261129.1): the SDL client's text
+# for ERRINFO_SERVER_INSUFFICIENT_PRIVILEGES (0x9: exit 9 during the session, 144 while
+# connecting), and the shadow server's graceful close of a refused client (0ee0783ff: a refusal
+# before PAM reached the client as a reset, exit 147, in run 46217121715). The clients and the
+# hosts built as the release builds them, from that commit, for Linux x86_64 and macOS arm64.
+# test/linux-host.sh on GNOME and on Xorg (its refused logins check the client's exit code and
+# the product owner's sentence); test/mac-refused-login.sh: the Mac in-session server refuses
+# another account than the screen's owner, three times, and the client says why each time.
 name: probe-sdl-refused-login
 
 on:
@@ -16,10 +17,15 @@ permissions:
   contents: read
 
 env:
-  FREERDP_SHA: 7f054674c1fce3d7790fc8f8cab0ce92e15d6684
+  FREERDP_SHA: 0ee0783ff11e4b429d386ab28eb81dfc2f5313bf
+  FREERDP_VERSION: 20261129.1-refused2
 
 jobs:
-  client:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [client, host]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -29,30 +35,78 @@ jobs:
         with:
           path: ~/.cache/rdp-release-kit/sources
           key: sources-${{ hashFiles('sources.lock') }}
-      - name: FreeRDP for the client, the probed commit
+      - name: FreeRDP, the probed commit
         run: |
-          sed -E -i 's/^(freerdp +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}$/\120261129.1-refused1\2'"$FREERDP_SHA"'/' sources.lock
-          grep -E '^freerdp ' sources.lock
-          grep -q "^freerdp .* $FREERDP_SHA\$" sources.lock
+          pin=$([ "${{ matrix.what }}" = host ] && echo freerdp_linux_host || echo freerdp)
+          sed -E -i "s/^($pin +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}\$/\1$FREERDP_VERSION\2$FREERDP_SHA/" sources.lock
+          grep -E "^$pin " sources.lock
+          grep -q "^$pin .* $FREERDP_SHA\$" sources.lock
       - name: Cache compiled objects
         uses: actions/cache@v6
         with:
           path: ~/.cache/rdp-release-kit/ccache
-          key: ccache-linux-X64-refused-${{ github.sha }}
-          restore-keys: ccache-linux-X64-
+          key: ccache-linux-${{ matrix.what }}-X64-refused-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-${{ matrix.what == 'host' && 'host-' || '' }}X64-
+            ccache-linux-X64-
       - name: Build (as the release)
         env:
           CCACHE_MAXSIZE: 1G
+          HOST: ${{ matrix.what == 'host' && '1' || '' }}
         run: ./build.sh dist
       - uses: actions/upload-artifact@v7
         with:
-          name: probe-client-linux-x86_64
-          path: dist/sdl3-freerdp-*-linux-x86_64.tar.xz
+          name: probe-${{ matrix.what }}-linux-x86_64
+          path: dist/*-linux-x86_64.tar.xz
+          if-no-files-found: error
+          retention-days: 3
+
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [client, host]
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+      - name: FreeRDP, the probed commit
+        run: |
+          pin=$([ "${{ matrix.what }}" = host ] && echo freerdp_mac_host || echo freerdp)
+          sed -E -i '' "s/^($pin +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}\$/\1$FREERDP_VERSION\2$FREERDP_SHA/" sources.lock
+          grep -E "^$pin " sources.lock
+          grep -q "^$pin .* $FREERDP_SHA\$" sources.lock
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache/macos
+          key: ccache-macos-${{ matrix.what }}-arm64-refused-${{ github.sha }}
+          restore-keys: |
+            ccache-macos-${{ matrix.what == 'host' && 'host-' || '' }}arm64-
+            ccache-macos-arm64-
+      - name: Build tools
+        run: brew install bash meson nasm ccache
+      - name: Build (as the release)
+        env:
+          CCACHE_MAXSIZE: 1G
+          HOST: ${{ matrix.what == 'host' && '1' || '' }}
+        run: ./build-macos.sh arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: probe-${{ matrix.what }}-macos-arm64
+          path: |
+            dist/sdl3-freerdp-*-macos-arm64.tar.xz
+            dist/freerdp-host-*-macos-arm64.zip
           if-no-files-found: error
           retention-days: 3
 
   linux-host-test:
-    needs: [client]
+    needs: [linux]
     strategy:
       fail-fast: false
       matrix:
@@ -65,15 +119,10 @@ jobs:
         with:
           name: probe-client-linux-x86_64
           path: dl/client
-      - name: The newest release's Linux host
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)
-          echo "kit release $tag" | tee release.txt
-          mkdir -p dl/host
-          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D dl/host -p SHA256SUMS -p 'freerdp-host-*-linux-x86_64.tar.xz'
-          (cd dl/host && grep -E ' freerdp-host-.*-linux-x86_64\.tar\.xz$' SHA256SUMS | sha256sum -c -)
+      - uses: actions/download-artifact@v8
+        with:
+          name: probe-host-linux-x86_64
+          path: dl/host
       - name: Tools
         run: |
           command -v podman > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q podman; }
@@ -94,7 +143,38 @@ jobs:
         if: always()
         with:
           name: probe-sdl-refused-login-${{ matrix.desktop }}
+          path: out
+          retention-days: 7
+
+  mac-refused-login:
+    needs: [mac]
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: probe-client-macos-arm64
+          path: dl/client
+      - uses: actions/download-artifact@v8
+        with:
+          name: probe-host-macos-arm64
+          path: dl/host
+      - name: Unpack
+        run: |
+          cd dl/host && ditto -x -k freerdp-host-*.zip . && cd ../client && tar -xf sdl3-freerdp-*.tar.xz
+          cd .. && xattr -dr com.apple.quarantine . || true
+          ls -d host/*/ client/*/
+      - name: Another account on the Mac (test/mac-refused-login.sh)
+        run: |
+          set -o pipefail
+          test/mac-refused-login.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)" \
+              "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out | tee out-mac.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-sdl-refused-login-mac
           path: |
             out
-            release.txt
+            out-mac.txt
           retention-days: 7
