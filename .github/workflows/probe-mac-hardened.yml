@@ -7,6 +7,10 @@
 # channel, the bundled Python with Tk and keyring, the host with the client (AV1, AV2, frames),
 # the daemon mode. What it cannot show (only mac-sign's first run on main can): library
 # validation with a Team ID, notarization, Gatekeeper on a quarantined download, stapling.
+# B5a.1: "RDP Kit Client.app" (build/launcher.sh add_launcher_app) is added to the released
+# archive the way the build adds it, signed with the rest, opened as Finder opens it (and after
+# the folder moved), and its launcher's exit codes and SIGTERM handling checked. App
+# Translocation needs a quarantined Developer ID download: mac-sign's first run shows it.
 name: probe-mac-hardened
 
 on:
