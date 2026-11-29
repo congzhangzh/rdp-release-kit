@@ -1,0 +1,100 @@
+# Probe (branch probe-sdl-refused-login only; publishes nothing, uploads logs): B1, the SDL client
+# says what to check when the server refused the login (ERRINFO_SERVER_INSUFFICIENT_PRIVILEGES,
+# 0x9; exit code 144 while connecting, 9 during the session). The Linux client built as the
+# release builds it, from the fork's fix-sdl-refused-login (7f054674c, on release-20261129.1); the
+# Linux host as the kit's newest release ships it (checked against its SHA256SUMS: B1 does not
+# change the server). test/linux-host.sh on GNOME and on Xorg, whose refused logins (another
+# account; through sesman, a wrong password) now also check the client's exit code and the
+# product owner's sentence in its log.
+name: probe-sdl-refused-login
+
+on:
+  push:
+    branches: [probe-sdl-refused-login]
+
+permissions:
+  contents: read
+
+env:
+  FREERDP_SHA: 7f054674c1fce3d7790fc8f8cab0ce92e15d6684
+
+jobs:
+  client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+      - name: FreeRDP for the client, the probed commit
+        run: |
+          sed -E -i 's/^(freerdp +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}$/\120261129.1-refused1\2'"$FREERDP_SHA"'/' sources.lock
+          grep -E '^freerdp ' sources.lock
+          grep -q "^freerdp .* $FREERDP_SHA\$" sources.lock
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-linux-X64-refused-${{ github.sha }}
+          restore-keys: ccache-linux-X64-
+      - name: Build (as the release)
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: ./build.sh dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: probe-client-linux-x86_64
+          path: dist/sdl3-freerdp-*-linux-x86_64.tar.xz
+          if-no-files-found: error
+          retention-days: 3
+
+  linux-host-test:
+    needs: [client]
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [gnome, xorg]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: probe-client-linux-x86_64
+          path: dl/client
+      - name: The newest release's Linux host
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          echo "kit release $tag" | tee release.txt
+          mkdir -p dl/host
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D dl/host -p SHA256SUMS -p 'freerdp-host-*-linux-x86_64.tar.xz'
+          (cd dl/host && grep -E ' freerdp-host-.*-linux-x86_64\.tar\.xz$' SHA256SUMS | sha256sum -c -)
+      - name: Tools
+        run: |
+          command -v podman > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q podman; }
+          printf '#!/bin/sh\nexec sudo podman "$@"\n' | sudo tee /usr/local/bin/podman-root > /dev/null
+          sudo chmod 755 /usr/local/bin/podman-root
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo aa-teardown > /dev/null && echo "AppArmor profiles unloaded"
+          sudo systemctl restart docker
+          podman --version
+      - name: The Linux host on ${{ matrix.desktop }}, refused logins included
+        env:
+          PODMAN: /usr/local/bin/podman-root
+          RUN_OPTS: --security-opt apparmor=unconfined
+        run: >
+          test/linux-host.sh ${{ matrix.desktop }} "$(ls dl/host/freerdp-host-*-linux-x86_64.tar.xz)"
+          "$(ls dl/client/sdl3-freerdp-*-linux-x86_64.tar.xz)" out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-sdl-refused-login-${{ matrix.desktop }}
+          path: |
+            out
+            release.txt
+          retention-days: 7
