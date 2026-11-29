@@ -8,8 +8,8 @@
 #
 # --json prints the same as data for the site's "Get a server" page (the
 # release's install.json): {"server": [{"name", "sessions", "command",
-# "more": [{"what", "command"}]}], "start"}. (Until 2026-11-29 an "av2"
-# object carried a command that put AV1 first again; AV1 is first now.) Where <dir> has the kit's Mutter
+# "more": [{"what", "command"}]}], "start", "av2"}; "av2" ({"what",
+# "command"}) only when the packages have AV2. Where <dir> has the kit's Mutter
 # for a Fedora release (build/build-mutter.sh), its command is offered too.
 #
 # <dir> holds the release's assets (the xrdp, xorgxrdp and, for Fedora,
@@ -36,7 +36,8 @@ trap 'rm -f "$XORG" "$XORG.rows" "$XORG.mutter"' EXIT
 START='sudo systemctl enable --now xrdp'
 # AV2: in the packages when xrdp was configured with --enable-av2, which xrdp
 # records in its binary (xrdp --version prints it); asked of one Debian package.
-# gfx.toml puts AV1 first and xrdp follows a client's own order: no command needed
+# The packages put "AV2" first in gfx.toml's codec order; the command puts AV1 first again
+AV2_OFF='sudo sed -i '"'"'s/^order = \[ "AV2", "AV1"/order = [ "AV1"/'"'"' /etc/xrdp/gfx.toml && sudo systemctl restart xrdp'
 AV2=
 deb=$(asset "xrdp_[0-9]*_amd64.deb")
 if [ -n "$deb" ]; then
@@ -129,7 +130,9 @@ grep -v -E '^\s*(#|$)' "$KIT/distros.list" | while read -r image rest; do
     row "$name" "$sessions" "$cmd" "$xorg" "$mutter"
 done > "$XORG.rows"
 if [ -n "$JSON" ]; then
-    jq -s --arg start "$START" '{server: ., start: $start}' \
+    jq -s --arg start "$START" --arg av2 "${AV2:+$AV2_OFF}" \
+        '{server: ., start: $start} + (if $av2 == "" then {} else
+          {av2: {what: "AV2 is on: xrdp sends it to the clients that offer it (the kit'"'"'s FreeRDP clients and FreeRDP Web), AV1 to the others. To put AV1 first again", command: $av2}} end)' \
         "$XORG.rows"
     exit 0
 fi
@@ -163,8 +166,8 @@ with `/dev/udmabuf` (the user in its group, often `kvm`), before that a DRM
 render node (a GPU, or the `vgem` module).
 EOF
 if [ -n "$AV2" ]; then
-    # the product owner's words (2026-11-29)
-    printf '\n### AV2\n\n%s\n\n%s\n' \
-        'xrdp follows the client'"'"'s own codec order. The kit'"'"'s FreeRDP clients ask for H.265, then AV1, then AV2, so xrdp sends them AV1 (it has no H.265 encoder). To get AV2, ask for it alone: `/gfx:AV2` (RDP Kit Client'"'"'s AV2 choices do this). A list such as `/gfx:AV2,AV1` gets xrdp'"'"'s own order, AV1 first. A client without an order of its own gets xrdp'"'"'s list: AV1, AV2, H.264, RFX.' \
-        "AV2 makes smaller frames for the same picture, at the cost of more processor time on both sides: the server encodes with libavm, and FreeRDP Web decodes in the page, in software (no browser decodes AV2 yet)."
+    printf '\n### AV2\n\n%s\n\n`%s`\n\n%s\n' \
+        "These packages have AV2 (libavm) next to AV1, and AV2 is first in xrdp's codec order: xrdp sends AV2 to the clients that offer it, the kit's FreeRDP clients and FreeRDP Web among them, and AV1 or H.264 to the others. To put AV1 first again:" \
+        "$AV2_OFF" \
+        "AV2 makes smaller frames for the same picture, for more processor time on both sides: the server encodes with libavm, and FreeRDP Web decodes in the page, in software (no browser decodes AV2 yet)."
 fi

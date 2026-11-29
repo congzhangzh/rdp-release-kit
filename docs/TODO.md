@@ -118,9 +118,8 @@ says who owns it, what it waits on, and where it lives.
 ## This host
 
 - Install the xrdp package with AV2 from the next kit release (Debian forky deb). Before
-  restarting xrdp, check for live sessions and tell the owner. No gfx.toml edit: the package
-  puts AV1 first and xrdp follows each client's own order (feature-gfx-client-order), so a
-  client that asks for AV2 alone (`/gfx:AV2`) gets AV2, the others AV1 (2026-11-29).
+  restarting xrdp, check for live sessions and tell the owner. Then put AV2 first:
+  `sudo sed -i 's/^order = \[ "AV1"/order = [ "AV2", "AV1"/' /etc/xrdp/gfx.toml`.
 
 ## Kit branches
 

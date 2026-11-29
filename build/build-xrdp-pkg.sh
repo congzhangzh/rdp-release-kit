@@ -214,13 +214,12 @@ if [ -z "$NO_AV1" ]; then
         "$STAGE/xrdp/etc/xrdp/gfx.toml"
     grep -q '^order = \[ "AV1", "H\.264", "RFX" \]$' "$STAGE/xrdp/etc/xrdp/gfx.toml"
 fi
-# With AV2 too, AV1 stays first: clients with no order of their own get AV1; xrdp follows a
-# client's own order (fork feature-gfx-client-order), so AV2 goes to a client that asks for it
-# first (/gfx:AV2). AV2 is never the default (the owner; the product owner, 2026-11-29).
+# With AV2 too, AV2 goes first (the owner, 2026-10-31: AV2 on by default): the clients that offer
+# it (the kit's FreeRDP clients, FreeRDP Web) get AV2, the others AV1, then H.264, RFX
 if [ -z "$NO_AV1" ] && [ -n "$AV2" ]; then
-    sed -i 's/^order = \[ "AV1", "H\.264", "RFX" \]$/order = [ "AV1", "AV2", "H.264", "RFX" ]/' \
+    sed -i 's/^order = \[ "AV1", "H\.264", "RFX" \]$/order = [ "AV2", "AV1", "H.264", "RFX" ]/' \
         "$STAGE/xrdp/etc/xrdp/gfx.toml"
-    grep -q '^order = \[ "AV1", "AV2", "H\.264", "RFX" \]$' "$STAGE/xrdp/etc/xrdp/gfx.toml"
+    grep -q '^order = \[ "AV2", "AV1", "H\.264", "RFX" \]$' "$STAGE/xrdp/etc/xrdp/gfx.toml"
 fi
 # The Wayland sessions are on the login screen's list (xrdp.ini only has
 # them commented out): GNOME and KDE when their backends were built, sway
