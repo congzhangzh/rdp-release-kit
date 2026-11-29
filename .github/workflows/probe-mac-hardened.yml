@@ -40,6 +40,20 @@ jobs:
         run: >
           test/mac-hardened.sh "$(ls dl/sdl3-freerdp-*-macos-arm64.tar.xz)"
           "$(ls dl/freerdp-host-*-macos-arm64.zip)" out
+      # INFO for the product owner: does an install from PyPI with uv carry macOS's quarantine
+      # flag (the one Gatekeeper checks)? Expected no: uv downloads with its own HTTP client, and
+      # only apps that opt in (browsers, Archive Utility) set com.apple.quarantine
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: INFO, a uv install of rdp-kit-client and the quarantine flag
+        continue-on-error: true
+        run: |
+          set -u
+          uv tool install rdp-kit-client > out/uv-install.log 2>&1 || { echo "INFO  uv tool install failed (uv-install.log)"; exit 0; }
+          d="$(uv tool dir)/rdp-kit-client"
+          n=$(find "$d" -print0 | xargs -0 xattr 2> /dev/null | grep -c 'com.apple.quarantine' || true)
+          c=$(uv cache dir)
+          m=$(find "$c" -type f -print0 2> /dev/null | xargs -0 xattr 2> /dev/null | grep -c 'com.apple.quarantine' || true)
+          echo "INFO  uv tool install rdp-kit-client: files with com.apple.quarantine: $n in the tool, $m in uv's cache" | tee -a out/uv-quarantine.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:

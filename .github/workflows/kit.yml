@@ -565,8 +565,18 @@ jobs:
           security list-keychains -d user -s "$KC" $OLD
           ids=$(security find-identity -v -p codesigning "$KC" |
             awk -v team="($APPLE_TEAM_ID)\"" '/"Developer ID Application: / && index($0, team) { print $2 }')
-          [ "$(printf '%s\n' "$ids" | grep -c .)" = 1 ] ||
-            { echo "the .p12 holds no single valid Developer ID Application identity of APPLE_TEAM_ID"; exit 1; }
+          if [ "$(printf '%s\n' "$ids" | grep -c .)" != 1 ]; then
+            # what the .p12 holds instead, by kind only (the part before ":"; the holder's name is
+            # not printed) and whether its team is APPLE_TEAM_ID: an "Apple Development" or "Apple
+            # Distribution" certificate cannot sign for outside the App Store
+            echo "::error::the .p12 must hold exactly one valid \"Developer ID Application\" identity of APPLE_TEAM_ID; it holds:"
+            security find-identity -v -p codesigning "$KC" |
+              awk -v team="($APPLE_TEAM_ID)\"" -F'"' '/^ *[0-9]+\)/ { k = $2; sub(/:.*/, "", k);
+                print "  - " k ", team " (index($0, team) ? "APPLE_TEAM_ID" : "another team") }'
+            security find-identity -v -p codesigning "$KC" | grep -q '^ *[0-9]*)' || echo "  - no valid code-signing identity (a .p12 without its private key, or an expired certificate)"
+            echo "Make one on the Mac: Xcode > Settings > Accounts > Manage Certificates > + > Developer ID Application, then export it with its key as .p12"
+            exit 1
+          fi
           SIGN_TEAM_ID=$APPLE_TEAM_ID SIGN_REPORT=$WORK/log/sign-report.tsv \
             build/macos/sign.sh "$ids" build/macos "$WORK/tree"
 
