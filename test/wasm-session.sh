@@ -286,16 +286,9 @@ fi
         install -m 755 -o test -g test /home/tester/.xsession /home/test/.xsession
     fi
     sed -i "/^\[Globals\]/,/^\[/ s|^port=.*|port=tcp://.:3389|" /etc/xrdp/xrdp.ini
-    # XRDP_AV2=1: AV2 first in the codec order, as the release notes say, when this
-    # xrdp has it (it records --enable-av2 in its binary); else a word, and AV1
-    if [ -n "$XRDP_AV2" ]; then
-        if grep -a -q -- "--enable-av2" /usr/sbin/xrdp; then
-            sed -i "s/^order = \[ \"AV1\"/order = [ \"AV2\", \"AV1\"/" /etc/xrdp/gfx.toml
-            grep "^order" /etc/xrdp/gfx.toml
-        else
-            echo "SKIP  this xrdp has no AV2 (no --enable-av2): the session stays AV1"
-        fi
-    fi
+    # gfx.toml as the packages ship it: AV1 first, then AV2 where this xrdp has it; xrdp
+    # follows the own order of each client (XRDP_AV2=1 checks AV2 for /gfx:AV2 alone)
+    grep "^order" /etc/xrdp/gfx.toml
     mkdir -p /run/sshd && /usr/sbin/sshd
     (xrdp-sesman --nodaemon > /tmp/sesman.out 2>&1 &); (xrdp --nodaemon > /tmp/xrdp.out 2>&1 &)
     sleep 3' || { echo "the test server could not be set up" >&2; exit 1; }
@@ -417,8 +410,8 @@ if [ -n "${SCREENS:-}" ]; then
     xrdp)
         run screens-separate test-screens.mjs MODE=separate XRDP="$NAME"
         run screens-span test-screens.mjs MODE=span XRDP="$NAME"
-        # FreeRDP's counters in a real session, in Info and in clientStats(). AV1 by name:
-        # AV2 has no decoder counters and the kit's xrdp puts it first
+        # FreeRDP's counters in a real session, in Info and in clientStats(). AV1 4:4:4 by
+        # name (AV2 has no decoder counters; xrdp gives AV2 only to a client that asks for it)
         run stats test-stats.mjs USER_NAME=tester PASSWORD=kit-test-pw EXTRA=/gfx:AV2:off,AV1:i444
         # CAPTURE=1: the page's mouse and keyboard capture test too, on the same server
         [ -z "${CAPTURE:-}" ] || run capture test-capture.mjs XRDP="$NAME"
@@ -447,10 +440,11 @@ fi
 # unprivileged container): the client connects to GNOME without the clipboard channel
 QUERY=""
 [ "$SERVER" != gnome ] || QUERY="?extra=-clipboard"
-# the demos of our xrdp (GNOME, KDE, All screens) are AV1 4:2:0, as their titles say: the page offers
-# AV2 first, and xrdp took it (the product owner, 2026-11-26: phase 2 of the demo plan is xrdp + AV1,
-# AV2 is phase 3), so a demo asks for AV1 with 4:2:0 in Extra options, as a user would (and as the
-# Windows and Mac demos do); the plain login test keeps the page's own order and checks AV2
+# the demos of our xrdp (GNOME, KDE, All screens) are AV1 4:2:0, as their titles say (the product
+# owner, 2026-11-26: phase 2 of the demo plan is xrdp + AV1, AV2 is phase 3). xrdp follows the page's
+# own order (H.265, AV1, AV2: AV1 since xrdp 20261129.1); a demo still names AV1 with 4:2:0 in Extra
+# options, as a user would (and as the Windows and Mac demos do); the plain login test keeps the
+# page's own order and checks AV1, and with XRDP_AV2=1 a second login asks for AV2 alone
 DEMO_AV1=
 if [ -n "${DEMO_VIDEO:-}" ] && { [ "$SERVER" = xrdp-gnome ] || [ "$SERVER" = xrdp-kde ]; }; then
     DEMO_AV1=1; QUERY="?extra=$(printf %s "/gfx:AV2:off,AV1:i420" | jq -sRr @uri)"
@@ -469,9 +463,9 @@ node "$DRIVER" "${PAGE_URL:-http://127.0.0.1:8199/index.html}$QUERY" 127.0.0.1:"
 sleep 2
 pass=0; fail=0
 check() { if eval "$2"; then echo "PASS  $1"; pass=$((pass + 1)); else echo "FAIL  $1"; fail=$((fail + 1)); fi; }
-# the codec xrdp picks for the kit's clients: AV2 first where the packages have it (they
-# record --enable-av2 in xrdp's binary), else AV1
-xcodec() { [ -z "$DEMO_AV1" ] && "$ENGINE" exec "$NAME" grep -a -q -- "--enable-av2" /usr/sbin/xrdp 2> /dev/null && echo AV2 || echo AV1; }
+# the codec xrdp picks for the page: AV1, by the page's own order (H.265, AV1, AV2; xrdp has no
+# H.265) or, for an older page with no order, gfx.toml's (AV1 first); AV2 only for /gfx:AV2 alone
+xcodec() { echo AV1; }
 # since freerdp_web 20261104.3 the page's log masks the user like the password; the client
 # still gets /u:tester, and the login checks below prove it
 check "the page started the client with a user" 'grep -Eq -- " /u:(tester|\*\*\*) " "$OUT/page.log"'
@@ -501,8 +495,22 @@ check "an Xorg session started for tester" \
     '"$ENGINE" exec "$NAME" pgrep -u tester -f "Xorg .*xrdp/xorg.conf" > /dev/null'
 fi
 if [ -n "${XRDP_AV2:-}" ] && [ -z "$DEMO_AV1" ] && "$ENGINE" exec "$NAME" grep -a -q -- "--enable-av2" /usr/sbin/xrdp 2> /dev/null; then
-    check "xrdp encodes the session in AV2 (AV2 first in gfx.toml), the page decodes it" \
-        '"$ENGINE" exec "$NAME" grep -q -h "starting AV2 codec session" /var/log/xrdp.log /tmp/xrdp.out'
+    # the page's own order: AV1, though this xrdp has AV2 (AV2 is never the default)
+    check "xrdp encodes the page's session in AV1, by its own order (not AV2)" \
+        '"$ENGINE" exec "$NAME" grep -q -h "starting AV1 codec session" /var/log/xrdp.log /tmp/xrdp.out &&
+         ! "$ENGINE" exec "$NAME" grep -q -h "starting AV2 codec session" /var/log/xrdp.log /tmp/xrdp.out'
+    # AV2 stays reachable by the client's word: a second login that asks for AV2 alone
+    # each log's length before it, so the check reads only what this login added
+    # shellcheck disable=SC2034 # read by the check below (eval)
+    lens=$("$ENGINE" exec "$NAME" sh -c 'echo $(($(wc -l < /var/log/xrdp.log) + 1)) $(($(wc -l < /tmp/xrdp.out) + 1))')
+    mkdir -p "$OUT/av2"
+    node "$DRIVER" "${PAGE_URL:-http://127.0.0.1:8199/index.html}?extra=$(printf %s "/gfx:AV2" | jq -sRr @uri)" \
+        127.0.0.1:"$LOCAL_WS_PORT" tester kit-test-pw "$OUT/av2" > "$OUT/av2/driver.log" 2>&1
+    echo "(the /gfx:AV2 login: driver exit $?)"
+    sleep 2
+    check "a second login with /gfx:AV2 alone: xrdp encodes it in AV2, the page decodes it" \
+        '"$ENGINE" exec "$NAME" sh -c "tail -n +\$1 /var/log/xrdp.log; tail -n +\$2 /tmp/xrdp.out" sh $lens |
+         grep -q "starting AV2 codec session" && ! grep -q "Corrupt frame" "$OUT/av2/page.log"'
 fi
 # what the viewer reads: the page's Info (the driver keeps its rows in info.txt) names AV1, as the title
 [ -z "$DEMO_AV1" ] || check "the page's Info: Video codecs starts with AV1 ($(grep -m1 "^Video codecs" "$OUT/info.txt" 2> /dev/null | cut -f2 | cut -c1-40))" \

@@ -40,15 +40,16 @@ RUN systemctl mask systemd-oomd.service systemd-oomd.socket systemd-resolved.ser
 RUN mkdir -p /etc/systemd/system/user-.slice.d /etc/systemd/user.conf.d \
     && printf '[Slice]\nTasksMax=infinity\n' > /etc/systemd/system/user-.slice.d/10-tasks.conf \
     && printf '[Manager]\nDefaultTasksMax=infinity\n' > /etc/systemd/user.conf.d/10-tasks.conf
-# a GNOME login, the one xrdp starts (code=31: sesman's [GNOME], gnome-session), and AV2
-# first where this xrdp has it (--enable-av2 in its binary), else AV1, for the clients that
-# offer it (the others get H.264), as test/wasm-session.sh expects; sshd for the gateway.
+# a GNOME login, the one xrdp starts (code=31: sesman's [GNOME], gnome-session), and AV1
+# first, then AV2 where this xrdp has it (--enable-av2 in its binary), as the packages ship
+# it and test/wasm-session.sh expects (xrdp follows a client's own order; H.264 for the
+# clients without AV1); sshd for the gateway.
 # The packages list the GNOME session; an older one did not: add it then
 RUN { grep -q '^\[GNOME\]$' /etc/xrdp/xrdp.ini \
       || printf '\n[GNOME]\nname=GNOME\nlib=libwlup.so\nusername=ask\npassword=ask\nport=-1\ncode=31\nbackend=mutter\n' \
              >> /etc/xrdp/xrdp.ini; } \
     && sed -i 's/^autorun=.*/autorun=GNOME/' /etc/xrdp/xrdp.ini \
-    && if grep -a -q -- "--enable-av2" /usr/sbin/xrdp; then want='"AV2", "AV1", "H.264", "RFX"'; \
+    && if grep -a -q -- "--enable-av2" /usr/sbin/xrdp; then want='"AV1", "AV2", "H.264", "RFX"'; \
        else want='"AV1", "H.264", "RFX"'; fi \
     && sed -i "s/^order = .*/order = [ $want ]/" /etc/xrdp/gfx.toml \
     && grep -q -F "order = [ $want ]" /etc/xrdp/gfx.toml \
