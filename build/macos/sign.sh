@@ -23,7 +23,7 @@
 #    one, and with SIGN_TEAM_ID set, that Team ID on every one
 #
 # Each code keeps the identifier it has now (build-macos-client.sh gives them: the apps' bundle
-# ids, the agent's org.freerdp.shadow.agent); a code with no signature gets codesign's own.
+# ids, the agent's io.github.congzhangzh.freerdp-shadow.agent); a code with no signature gets codesign's own.
 # Options: --options runtime always; entitlements are passed through plutil -convert xml1 (no
 # XML comments reach the signature). SIGN_REPORT=<file>: a line per code (path, identifier,
 # flags, Team ID, entitlement keys). Bash 3.2 (macOS's own) is enough; macOS only.
