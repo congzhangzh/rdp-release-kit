@@ -130,6 +130,28 @@ i420() {
         '$log | grep -qE "AV1 [0-9]+x[0-9]+ I420: [0-9]+ frames"' \
         "$($log | grep -ohE 'AV1 [0-9]+x[0-9]+ I420: [0-9]+ frames in [^,]*' | tail -1)"
 }
+# multimon_one <command printing the server's log>: ONE monitor picked, as rdp-kit-client passes it
+# (/multimon /monitors:<id>). Before FreeRDP release-20261129.5 the client sent
+# TS_UD_CS_MONITOR_EX without TS_UD_CS_MONITOR and the server refused the MCS Connect Initial
+# ("(TS_UD_CS_MONITOR_EX)::monitorCount 1 != expected 0", the client's
+# ERRCONNECT_CONNECT_TRANSPORT_FAILED): the owner's login on 2026-11-29. Since .5 the client
+# sends neither block for one monitor (91a092be1), and the server skips a lone extended block
+# with a warning (9e462a857), for clients already installed: the RECORD shows whether it came.
+multimon_one() {
+    local log=$1
+    local id
+    id=$(DISPLAY=:99 "$CLIENT" /list:monitor 2> /dev/null | grep -m1 -oE '\[[0-9]+\]' | tr -d '[]')
+    connect multimon-one /gfx:AV2:off /multimon /monitors:"${id:-1}"
+    sleep 15
+    n=$(frames multimon-one AV1)
+    check "multimon-one: /multimon /monitors:${id:-?} (one monitor picked), the session holds" 'kill -0 $CPID' \
+        "$(grep -m1 -oE 'ERRCONNECT_[A-Z_]+' "$OUT/multimon-one.wlog" 2> /dev/null)"
+    check "multimon-one: at least 20 frames in AV1" '[ "${n:-0}" -ge 20 ]' "$(codecs multimon-one)"
+    kill $CPID 2> /dev/null; sleep 2
+    check "multimon-one: the server took the client's monitor data (no monitorCount mismatch)" \
+        '! $log | grep -qE "TS_UD_CS_MONITOR_EX\)::monitorCount [0-9]+ != expected"'
+    record "multimon-one: lone TS_UD_CS_MONITOR_EX skipped by the server: $($log | grep -c 'TS_UD_CS_MONITOR_EX without TS_UD_CS_MONITOR: ignored') (0 with the .5 client)"
+}
 # cpu <pid> <seconds>: the process's CPU use over that time, in % of one core
 cpu() {
     local t0 t1
@@ -257,6 +279,8 @@ if [ "$MODE" = gnome ]; then
     # AV1 4:2:0, the clock changing
     as "nohup foot sh -c '$CLOCK' > /tmp/foot-clock.log 2>&1 &"
     i420 journal
+    # one monitor picked (rdp-kit-client: /multimon /monitors:<id>)
+    multimon_one journal
     as "pkill -x foot"
 
     # sound: what the session plays (the tone, 4 s) reaches the client in Opus, as it
@@ -494,6 +518,7 @@ else
     check "udp: the server still runs" 'kill -0 $SPID'
     # AV1 4:2:0, the xterm's clock changing
     i420 "cat $OUT/server.log"
+    multimon_one "cat $OUT/server.log"
     # (the X11 subsystem checks the login after the activation: what counts is
     # the refusal, and that no frame reached the client)
     before=$(wc -l < "$OUT/server.log")
