@@ -6,8 +6,9 @@
      MBR disk, in-box drivers only (AHCI, e1000e). Windows 11's TPM, Secure Boot and RAM checks
      are skipped with Setup's LabConfig keys (a throwaway evaluation VM). Remote Desktop on, its
      firewall group open; the display never turned off (screenshots). The probe's own side runs as
-     SYSTEM from Windows Setup's SetupComplete.cmd (the specialize pass copies it and the two
-     scripts from the unattend CD), not from FirstLogonCommands: on this Windows (probe v5, run
+     SYSTEM from Windows Setup's SetupComplete.cmd (the specialize pass runs kit-specialize.cmd from
+     the unattend CD, which copies it and the two scripts; a RunSynchronous Path is at most 259
+     characters, probe v6 stopped Setup with 277), not from FirstLogonCommands: on this Windows (probe v5, run
      46215466754) Shell-Setup created the account but failed to add it to Users and Administrators
      (0x8007056b), and no first-logon command ever ran. guest-report.ps1 puts the account in its
      groups. The local account signs in once, for the screenshots. -->
@@ -125,8 +126,8 @@
         </RunSynchronousCommand>
         <RunSynchronousCommand wcm:action="add">
           <Order>4</Order>
-          <Description>the probe's side, from the unattend CD: C:\kit and SetupComplete.cmd (a trace in C:\kit-specialize.txt)</Description>
-          <Path>cmd /c "for %d in (D E F G H I) do @if exist %d:\guest-setup.ps1 (mkdir C:\kit &amp; copy /y %d:\guest-setup.ps1 C:\kit\ &amp; copy /y %d:\guest-report.ps1 C:\kit\ &amp; mkdir C:\Windows\Setup\Scripts &amp; copy /y %d:\SetupComplete.cmd C:\Windows\Setup\Scripts\) &gt; C:\kit-specialize.txt 2&gt;&amp;1"</Path>
+          <Description>the probe's side, from the unattend CD: kit-specialize.cmd (a Path is at most 259 characters)</Description>
+          <Path>cmd /c "for %d in (D E F G H I) do @if exist %d:\kit-specialize.cmd call %d:\kit-specialize.cmd %d:"</Path>
         </RunSynchronousCommand>
       </RunSynchronous>
     </component>

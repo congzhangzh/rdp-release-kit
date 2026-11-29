@@ -21,6 +21,9 @@
 # to Users and Administrators, 0x8007056b, and no first-logon command ran): the guest's side runs
 # as SYSTEM from SetupComplete.cmd, guest-report.ps1 puts the account in its groups, and
 # usb-e2e.sh tries the README's udev rule for the device as written (trigger, then a replug).
+# v7 (after v6's run 46220512161: Setup stopped in specialize, "Value is invalid" for Order 4's Path,
+# 277 characters where Setup takes 259): the copy is kit-specialize.cmd on the unattend CD, and
+# windows-vm.sh checks every RunSynchronous Path's length before it builds the CD.
 name: probe-usb-runner
 
 on:

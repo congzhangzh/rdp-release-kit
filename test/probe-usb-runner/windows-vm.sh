@@ -42,8 +42,9 @@ echo "$ISO_SHA256  $WORK/win.iso" | sha256sum -c --quiet - ||
     { fact "iso: SHA-256 does not match KB 5130867's"; exit 1; }
 fact "iso: SHA-256 matches KB 5130867 (checked in $(( $(date +%s) - t1 )) s)"
 
-# the unattend CD: autounattend.xml with the account filled in, SetupComplete.cmd and the guest's
-# two scripts (the account's name filled in; never its password)
+# the unattend CD: autounattend.xml with the account filled in, kit-specialize.cmd, SetupComplete.cmd
+# and the guest's two scripts (the account's name filled in; never its password). Windows Setup
+# refuses a RunSynchronous Path over 259 characters and stops (probe v6): checked here first.
 rm -rf "$WORK/cd"
 mkdir -p "$WORK/cd"
 python3 -I - "$HERE" "$WORK/cd" <<'EOF'
@@ -56,11 +57,16 @@ def fill(name, text):
         f.write(text)
 text = open(os.path.join(src, "autounattend.xml"), encoding="utf-8").read()
 fill("autounattend.xml", text.replace("@USER@", escape(user)).replace("@PASSWORD@", escape(password)))
+import xml.etree.ElementTree as ET
+ns = {"u": "urn:schemas-microsoft-com:unattend"}
+for path in ET.parse(os.path.join(dst, "autounattend.xml")).iterfind(".//u:RunSynchronousCommand/u:Path", ns):
+    if len(path.text) > 259:
+        sys.exit(f"autounattend.xml: a RunSynchronous Path of {len(path.text)} characters (Setup takes 259): {path.text[:60]}")
 for name in ("guest-setup.ps1", "guest-report.ps1"):
     text = open(os.path.join(src, name), encoding="utf-8").read()
     fill(name, text.replace("@USER@", user.replace("'", "''")))
 EOF
-cp "$HERE/SetupComplete.cmd" "$WORK/cd/"
+cp "$HERE/kit-specialize.cmd" "$HERE/SetupComplete.cmd" "$WORK/cd/"
 genisoimage -quiet -J -r -V KITUSB -o "$WORK/unattend.iso" "$WORK/cd"
 rm -rf "$WORK/cd"  # the password stays only inside unattend.iso, on this runner
 
