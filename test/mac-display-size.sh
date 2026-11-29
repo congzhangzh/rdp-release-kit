@@ -10,13 +10,18 @@
 # The load is v2's (LOAD=1: apps opening, a sound, a screen recording, one niced busy loop per core).
 # Each client is asked to stop after 6 s and its log is read only once it has exited (v2's trap: a
 # loaded client outlives SIGTERM by minutes, so its log was read too early).
-# CHECKS (arm fix): no client stops at the guard; at least 3/4 of the clients connect. Everything
+# v4 (OVERLAP=k): v3 (run 46202615305) never missed the 2.5 s: its clients exited after 6 s, while
+# v2's guard hits came with 10-16 earlier clients still alive. So the last k clients stay up while
+# the next ones start, as in v2.
+# CHECKS (arm fix): no client stops at the guard; with OVERLAP, the window did not settle at least
+# once, the display was measured instead, and each such client connected and got frames; without
+# it, at least 3/4 of the clients connect. Everything
 # else is RECORDED: how often the window did not settle (0 means the load did not reproduce it), the
 # display lines of the first guard hit, the measured times.
-#   [LOAD=1] test/mac-display-size.sh <host dir (holds FreeRDP-Shadow.app)> <client dir (holds bin/sdl-freerdp)> <out dir> [N] [arm]
+#   [LOAD=1] [OVERLAP=k] test/mac-display-size.sh <host dir (holds FreeRDP-Shadow.app)> <client dir (holds bin/sdl-freerdp)> <out dir> [N] [arm]
 # Prints PASS/FAIL/RECORD lines; exits 0 only when every check passed. Bash 3.2 is enough here.
 set -u
-HOSTDIR=$1; CLIENTDIR=$2; OUT=$3; N=${4:-80}; ARM=${5:-fix}; LOAD=${LOAD:-0}
+HOSTDIR=$1; CLIENTDIR=$2; OUT=$3; N=${4:-80}; ARM=${5:-fix}; LOAD=${LOAD:-0}; OVERLAP=${OVERLAP:-0}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 SERVER="$HOSTDIR/FreeRDP-Shadow.app/Contents/MacOS/freerdp-shadow-cli"
@@ -81,15 +86,13 @@ stop() {
     kill -9 "$1" 2> /dev/null; echo killed
 }
 
-connected=0; guard=0; unsettled=0; measured=0; fellback=0; fellback_connected=0; framed=0; killed=0
-first_guard=""
-for i in $(seq 1 "$N"); do
-    name=$(printf "connect-%02d" "$i")
-    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$name.wlog" "$CLIENT" /v:127.0.0.1:$PORT /u:probe /p:probe \
-        /cert:ignore /sec:tls /size:1280x720 > "$OUT/$name.out" 2>&1 &
-    c=$!
-    sleep 6
-    how=$(stop $c)
+connected=0; guard=0; unsettled=0; measured=0; fellback=0; fellback_connected=0; fellback_framed=0
+framed=0; killed=0; first_guard=""; maxalive=0
+# finish <i>: stop client i, then read its log (it has exited)
+finish() {
+    local name how log g u fb ms cs f
+    name=$(printf "connect-%02d" "$1")
+    how=$(stop "${PIDS[$1]}")
     [ "$how" = killed ] && killed=$((killed + 1))
     log="$OUT/$name.wlog"
     g=$(count "displays has a usable size" "$log")
@@ -104,14 +107,30 @@ for i in $(seq 1 "$N"); do
     [ "${cs:-0}" -gt 0 ] && connected=$((connected + 1))
     [ "${f:-0}" -gt 0 ] && framed=$((framed + 1))
     if [ "${fb:-0}" -gt 0 ]; then
-        fellback=$((fellback + 1)); [ "${cs:-0}" -gt 0 ] && fellback_connected=$((fellback_connected + 1))
+        fellback=$((fellback + 1))
+        [ "${cs:-0}" -gt 0 ] && fellback_connected=$((fellback_connected + 1))
+        [ "${f:-0}" -gt 0 ] && fellback_framed=$((fellback_framed + 1))
     fi
     record "$name: $how, guard ${g:-0}, not settled ${u:-0}, measured the display ${fb:-0}, window ${ms:--} ms, connected $([ "${cs:-0}" -gt 0 ] && echo 1 || echo 0), frames ${f:-0}"
+}
+PIDS=()
+for i in $(seq 1 "$N"); do
+    name=$(printf "connect-%02d" "$i")
+    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$name.wlog" "$CLIENT" /v:127.0.0.1:$PORT /u:probe /p:probe \
+        /cert:ignore /sec:tls /size:1280x720 > "$OUT/$name.out" 2>&1 &
+    PIDS[i]=$!
+    sleep 6
+    alive=0
+    for j in $(seq $((i > OVERLAP ? i - OVERLAP : 1)) "$i"); do kill -0 "${PIDS[j]}" 2> /dev/null && alive=$((alive + 1)); done
+    [ $alive -gt $maxalive ] && maxalive=$alive
+    # OVERLAP=k: the last k clients stay up while the next starts (v2's pile-up); 0: each stops after 6 s
+    [ "$i" -gt "$OVERLAP" ] && finish $((i - OVERLAP))
 done
+for i in $(seq $((N > OVERLAP ? N - OVERLAP + 1 : 1)) "$N"); do finish "$i"; done
 stop_load
 kill $SRV 2> /dev/null; sleep 2
 
-record "arm $ARM, load $LOAD: $N clients, guard $guard, window not settled $unsettled, measured the display $fellback ($fellback_connected of them connected), measured by a window $measured, connected $connected, framed $framed, killed after 20 s $killed"
+record "arm $ARM, load $LOAD, overlap $OVERLAP (at most $maxalive clients alive): $N clients, guard $guard, window not settled $unsettled, measured the display $fellback ($fellback_connected of them connected, $fellback_framed framed), measured by a window $measured, connected $connected, framed $framed, killed after 20 s $killed"
 if [ -n "$first_guard" ]; then
     record "first guard hit: $(basename "$first_guard")"
     grep -E "did not settle|no window to measure|has no usable size|displays has a usable size|display [0-9]+ ('|bounds|usable bounds|desktop mode|current mode)" "$first_guard" |
@@ -121,8 +140,16 @@ fi
 if [ "$ARM" = fix ]; then
     [ "$guard" = 0 ] && ok=1 || ok=0
     check "no client stops at \"none of the displays has a usable size\"" $ok "$guard of $N"
-    [ "$connected" -ge $((N * 3 / 4)) ] && ok=1 || ok=0
-    check "at least 3/4 of the $N clients connected" $ok "$connected"
+    if [ "$OVERLAP" -gt 0 ]; then
+        # v4: the pile-up must make the window miss its 2.5 s, and the fallback must carry those clients
+        [ "$unsettled" -gt 0 ] && [ "$fellback" -gt 0 ] && ok=1 || ok=0
+        check "the window did not settle and the display was measured instead" $ok "not settled $unsettled, measured the display $fellback"
+        [ "$fellback" -gt 0 ] && [ "$fellback_connected" = "$fellback" ] && [ "$fellback_framed" = "$fellback" ] && ok=1 || ok=0
+        check "every client that measured the display connected and got frames" $ok "connected $fellback_connected, framed $fellback_framed of $fellback"
+    else
+        [ "$connected" -ge $((N * 3 / 4)) ] && ok=1 || ok=0
+        check "at least 3/4 of the $N clients connected" $ok "$connected"
+    fi
 fi
 echo "$fails failed"
 [ $fails = 0 ]

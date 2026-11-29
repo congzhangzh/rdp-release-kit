@@ -8,6 +8,10 @@
 #   fix  ef4911536: also measures the display itself when the window did not settle
 # test/mac-display-size.sh with LOAD=1 (v2's load), 80 connects per arm. Only the fix arm can fail
 # the run; the log arm's checks become RECORD lines.
+# v4: v3 (run 46202615305) was green but never hit the guard: its clients exited after 6 s, while v2's
+# guard hits came with 10-16 earlier clients still alive. OVERLAP=15 keeps the last 15 clients up while
+# the next start, 60 connects per arm. The fix arm must show the window not settling, the display
+# measured instead, those clients connected with frames, and no guard hit.
 name: probe-display-size
 
 on:
@@ -102,7 +106,7 @@ jobs:
       matrix:
         arm: [log, fix]
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -122,8 +126,8 @@ jobs:
         run: |
           set -o pipefail
           rc=0
-          LOAD=1 test/mac-display-size.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)" \
-              "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out 80 ${{ matrix.arm }} | tee out-display.txt || rc=$?
+          LOAD=1 OVERLAP=15 test/mac-display-size.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)" \
+              "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out 60 ${{ matrix.arm }} | tee out-display.txt || rc=$?
           mkdir -p out && mv out-display.txt out/
           grep -E '^(PASS|FAIL|RECORD) ' out/out-display.txt >> "$GITHUB_STEP_SUMMARY" || true
           # the log arm only records; the fix arm fails on any FAIL, no PASS, or the script's failure
