@@ -17,8 +17,8 @@ permissions:
   actions: read # the test client of another run
 
 env:
-  FREERDP_SHA: cf1c691d79e5a0538bb134621e253f6d61802985
-  FREERDP_VERSION: 20261129.3-usbhost1
+  FREERDP_SHA: 34980ce146183ec4d803fabbd75928973b00a3db
+  FREERDP_VERSION: 20261129.3-usbhost2
 
 jobs:
   usb-host:

@@ -41,6 +41,13 @@ if [ "$(count)" -ne 1 ]; then
     exit 1
 fi
 check PASS device "$(lsusb -d 1d6b:0104)"
+# the client's side of it, in sysfs: "used" reads only from a hidraw that is not under it
+SIDE_A=""
+for d in /sys/bus/usb/devices/*; do
+    [ "$(cat "$d/idVendor" 2> /dev/null)" = 1d6b ] && [ "$(cat "$d/idProduct" 2> /dev/null)" = 0104 ] &&
+        SIDE_A=$(readlink -f "$d")
+done
+fact "the client's device in sysfs: ${SIDE_A:-not found}"
 
 # two X servers: the host's desktop and the client's window
 Xvfb :1 -noreset -screen 0 1280x800x24 > "$OUT/xvfb-host.log" 2>&1 &
@@ -81,8 +88,13 @@ fi
 
 hidraw=""
 for _ in $(seq 1 20); do
+    [ -n "$seen" ] || break
     for d in /sys/class/hidraw/hidraw*; do
-        grep -q -i 'HID_ID=0003:00001D6B:00000104' "$d/device/uevent" 2> /dev/null && hidraw=/dev/$(basename "$d")
+        grep -q -i 'HID_ID=0003:00001D6B:00000104' "$d/device/uevent" 2> /dev/null || continue
+        case "$(readlink -f "$d/device")" in
+            "$SIDE_A"/*) ;; # the client's own side: not the host's copy
+            *) hidraw=/dev/$(basename "$d") ;;
+        esac
     done
     [ -n "$hidraw" ] && break
     sleep 1
