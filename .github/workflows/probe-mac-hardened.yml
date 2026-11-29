@@ -40,6 +40,15 @@ jobs:
           (cd dl && grep -E ' (sdl3-freerdp-.*-macos-arm64\.tar\.xz|freerdp-host-.*-macos-arm64\.zip)$' SHA256SUMS |
             shasum -a 256 -c -)
           ls -l dl
+      # the daemon test of the release's own tag, so its ids match the tree under test (a branch
+      # that moves the host's id, b5-signed, would otherwise look for its new plists in the old tree:
+      # run 46235242351)
+      - name: The release's own test/mac-daemon.sh
+        run: |
+          tag=$(sed 's/^kit release //' release.txt)
+          git fetch --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+          git show "$tag:test/mac-daemon.sh" > test/mac-daemon.sh
+          git diff --stat -- test/mac-daemon.sh
       - name: Hardened runtime, ad hoc (test/mac-hardened.sh)
         run: >
           test/mac-hardened.sh "$(ls dl/sdl3-freerdp-*-macos-arm64.tar.xz)"
