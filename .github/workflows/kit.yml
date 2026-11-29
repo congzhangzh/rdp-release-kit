@@ -910,11 +910,14 @@ jobs:
         continue-on-error: true  # main never waits on USB (Boss Cong's rule): the RM reads the line
         run: |
           if test/usb-host/readme-block.sh README.md 2>&1 | tee readme-block.log; then
-            echo "USB, the README's Linux server block: PASS (run as written)" >> "$GITHUB_STEP_SUMMARY"
+            verdict="PASS (run as written)"
           else
-            { echo "USB, the README's Linux server block: FAIL"; echo '```'; grep -E '^(PASS|FAIL)' readme-block.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+            verdict=FAIL
           fi
+          # every check and fact, also the udev diagnostics' and the by-hand fallback's
+          { echo "USB, the README's Linux server block: $verdict"; echo '```'
+            grep -E '^(PASS|FAIL|INFO)' readme-block.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$verdict" != FAIL ]
       # x86_64 keeps its artifact names (the release takes freerdp-host-linux-x86_64)
       - uses: actions/upload-artifact@v7
         if: always()

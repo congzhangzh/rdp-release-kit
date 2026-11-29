@@ -13,6 +13,18 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-29
 
+- **USB on the Linux server: the README's block reloads udev's rules, a caution line, and a deeper test**
+  (release manager; freerdp-comp-usb-g1; the product owner's words for the caution): round 46260965726 ran the
+  block as written, and vhci-hcd's `attach` and `detach` stayed `root:root --w-------`: the rule never ran. Most
+  likely udevd still had the rules from before the file was written, so the block now runs
+  `sudo udevadm control --reload` after writing it (README ×4). Until a round shows the rule working, a caution line
+  after the block says so and gives the by-hand `chgrp`/`chmod` (×4). `test/usb-host/readme-block.sh` reports udevd,
+  the machine and, on a FAIL, `udevadm test` and udevd's journal; then it runs the README's by-hand command as
+  written and checks it; last, as the server's user in `freerdp-usb` (not root), it plugs a virtual device in through
+  `attach` (`test/usb-host/usbip-device.py`, CI only, from the USB probes) and out through `detach`. The run's summary
+  lists every line. RDP Kit Client 20261129.6 (from 20261129.4): its bundled client has USB (20261129.5), and the command
+  preview gives the camera and `/usb` only when the client's build lists them, as Connect does; the window asks the
+  client's build once it opens, on every platform.
 - **USB devices, a preview, off unless asked; FreeRDP release-20261129.4** (release manager; freerdp-comp-usb-g1; the product
   owner's words): FreeRDP release-20261129.4 for the clients and the Linux host. Boss Cong's word: build and release first,
   his test comes later; nothing is shared or received unless asked.

@@ -166,9 +166,12 @@ sudo groupadd freerdp-usb
 sudo usermod -aG freerdp-usb <the user the server runs as>     # then that user signs in again
 echo vhci-hcd | sudo tee /etc/modules-load.d/vhci-hcd.conf     # Ubuntu: sudo apt install linux-modules-extra-$(uname -r)
 echo 'ACTION=="add", SUBSYSTEM=="platform", KERNEL=="vhci_hcd.0", RUN+="/bin/sh -c '"'"'chgrp freerdp-usb /sys%p/attach /sys%p/detach && chmod g+w /sys%p/attach /sys%p/detach'"'"'"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-host.rules
+sudo udevadm control --reload
 sudo modprobe vhci-hcd
 sudo udevadm trigger --subsystem-match=platform --sysname-match=vhci_hcd.0 --action=add
 ```
+
+⚠️ Dans notre test automatique, la dernière étape n'a pas encore pris effet : `attach` et `detach` sont restés accessibles en écriture à root seul. Vérifiez avec `ls -l /sys/devices/platform/vhci_hcd.0/attach`. Si le groupe n'est pas `freerdp-usb`, donnez l'accès à la main, une fois par redémarrage : `sudo chgrp freerdp-usb /sys/devices/platform/vhci_hcd.0/{attach,detach} && sudo chmod g+w /sys/devices/platform/vhci_hcd.0/{attach,detach}`.
 
 ```
 # as the server's user, in ~/.config/freerdp/shadow/shadow.conf
