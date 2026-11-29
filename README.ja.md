@@ -26,6 +26,8 @@
 カメラ（クライアント）：このコンピューターのカメラを共有するには、RDP Kit Clientで「カメラ」をオンにするか、コマンドラインに /dvc:rdpecamを加えます。リリース20261128.2以降のクライアントが必要です。古いクライアントはこの指定があると接続を拒否します。
 <!-- /camera-client -->
 
+**USBデバイス(プレビュー、実際のデバイスではまだ未確認)：** 接続中、LinuxとmacOSのクライアントはUSBデバイスをリモートのコンピューターに貸し出せます。RDP Kit Clientの「USBデバイス(プレビュー)」一覧でチェックを入れるか、コマンドラインに`/usb:id:<vid>:<pid>`を加えます(2つの番号は`lsusb`で表示されます)。選ばない限り何も共有されません。Linuxでは、クライアントにそのデバイスへの書き込み権限が必要です。rootで一度だけ、そのデバイス専用の規則を追加し、デバイスを挿し直してください：`echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="<vid>", ATTR{idProduct}=="<pid>", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-<vid>-<pid>.rules && sudo udevadm control --reload`。macOSでは、macOS自身のドライバーが使っているデバイス(USBメモリなど)には、ターミナルからクライアントを`sudo`で実行する必要があります。Windows自身のリモートデスクトップはUSBを受け取れます。私たちのLinuxサーバーも、管理者が有効にすれば受け取れます(「LinuxサーバーでのUSB」参照)。
+
 **UDP（任意）：** Windows自身のリモートデスクトップに直接接続してRDPのUDP転送を試すには、RDP Kit Clientで「サーバーが対応していればUDPを使う」にチェックを入れるか、`/multitransport:udp`を加えます。既定では、クライアントはTCPだけを使います（LinuxとmacOSのクライアント。Windowsはまだです）。
 
 コンピューター自身の画面(Windows、Linux、Mac)を共有するには、`freerdp-host-*` アーカイブを入手してください。
@@ -155,6 +157,25 @@ RDP Kit Clientで127.0.0.1:13388を指定して接続することもできます
 クライアントのウィンドウやモニター(HiDPIを含む)に追従するセッションが必要な場合は、
 独自のセッションを開始するサーバーを使ってください:
 [xrdp](README.md#xrdp-packages)、またはProエディションのWindows標準のリモートデスクトップです。
+
+**LinuxサーバーでのUSB(プレビュー、実際のデバイスではまだ未確認。既定ではオフ)：** 接続中の利用者はUSBデバイスをこのコンピューターに貸し出せます。デバイスは、ここに挿したのと同じように現れます。許可するには、rootで次のコマンドを一度実行します。サーバーがカーネルの仮想USBホスト(vhci-hcd)を使えるようになります。
+
+```sh
+sudo groupadd freerdp-usb
+sudo usermod -aG freerdp-usb <the user the server runs as>     # then that user signs in again
+echo vhci-hcd | sudo tee /etc/modules-load.d/vhci-hcd.conf     # Ubuntu: sudo apt install linux-modules-extra-$(uname -r)
+echo 'ACTION=="add", SUBSYSTEM=="platform", KERNEL=="vhci_hcd.0", RUN+="/bin/sh -c '"'"'chgrp freerdp-usb /sys%p/attach /sys%p/detach && chmod g+w /sys%p/attach /sys%p/detach'"'"'"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-host.rules
+sudo modprobe vhci-hcd
+sudo udevadm trigger --subsystem-match=platform --sysname-match=vhci_hcd.0 --action=add
+```
+
+```
+# as the server's user, in ~/.config/freerdp/shadow/shadow.conf
+FREERDP_SHADOW_USB=on
+FREERDP_SHADOW_USB_ALLOW=0781:5581, 046d:c52b
+```
+
+受け取るのは`FREERDP_SHADOW_USB_ALLOW`に書いたデバイスだけです(それぞれ`vid:pid`、16進数4桁ずつ、カンマ区切り)。「すべて」という指定はありません。表示専用の接続にはUSBはありません。Webカメラと音声デバイスはまだこの方法では使えません。サーバーの環境にある同じ名前の変数が、このファイルより優先されます。
 
 ## ビルド内容
 

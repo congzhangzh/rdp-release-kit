@@ -171,6 +171,24 @@ cmake_dep sdl3 "${MAC[@]}" -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSD
 cmake_dep sdl3_ttf "${MAC[@]}" -DSDLTTF_VENDORED=OFF -DSDLTTF_HARFBUZZ=OFF \
     -DSDLTTF_PLUTOSVG=OFF -DSDLTTF_SAMPLES=OFF
 
+# libusb, the client's USB redirection (MS-RDPEUSB: FreeRDP's urbdrc, /usb:id:<vid>:<pid>):
+# the library alone, on IOKit; its libusb-1.0.pc names what a static link needs after it
+# (libobjc, IOKit, CoreFoundation, Security: system libraries), which FreeRDP's Findlibusb-1.0
+# links since FreeRDP c035e3788. An Intel build on Apple Silicon is a cross build for
+# autotools (--host), CC the one above. Taking a device from a macOS driver (a USB stick, a
+# keyboard, a security key) needs root or Apple's com.apple.vm.device-access entitlement,
+# which an ad hoc signature cannot carry: without them only devices no macOS driver holds
+# are redirected, and the client logs the others
+if [ -z "${HOST:-}" ] && ! built libusb; then
+    src=$(unpack libusb)
+    LIBUSB_HOST=()
+    [ "$ARCH" = "$(uname -m)" ] || LIBUSB_HOST=(--host="${ARCH/arm64/aarch64}-apple-darwin")
+    (cd "$src" && CFLAGS="-O2 -arch $ARCH" ./configure "${LIBUSB_HOST[@]}" --prefix="$DEPS" \
+         --libdir="$DEPS/lib" --disable-shared --enable-static --disable-examples-build \
+         --disable-tests-build && make -j"$JOBS" install) > "$WORK/log/libusb.log" 2>&1
+    stamp libusb
+fi
+
 # FreeRDP: only the SDL3 client, with the Linux client's options where
 # macOS has the same choice. Sound plays and the microphone records
 # through Core Audio (WITH_MACAUDIO), a system framework, where Linux uses
@@ -195,7 +213,8 @@ WHAT=(-DWITH_CLIENT=ON -DWITH_CLIENT_SDL=ON -DWITH_CLIENT_SDL3=ON -DWITH_CLIENT_
       -DWITH_CLIENT_MAC=OFF -DWITH_SERVER=OFF -DWITH_GFX_AZURE=ON
       -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON -DWITH_APPLE_VIDEOTOOLBOX=ON
       -DWITH_RDPECAM_MOVIE=OFF -DWITH_RDPECAM_GSTREAMER=OFF
-      -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_DEFAULT=OFF -DWITH_RDPEUDP_SERVER=OFF)
+      -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_DEFAULT=OFF -DWITH_RDPEUDP_SERVER=OFF
+      -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON)
 if [ -n "${HOST:-}" ]; then
     FREERDP=freerdp_mac_host
     host_source "$FREERDP"
@@ -206,7 +225,7 @@ if [ -n "${HOST:-}" ]; then
           -DWITH_GFX_AZURE=ON  # HEVC: VideoToolbox encodes it (/gfx-hevc:i420), no FFmpeg
           # no server camera in an ad hoc signed build (the extension needs the Developer ID),
           # said, not left out
-          -DWITH_SHADOW_CAMERA_MAC=OFF)
+          -DWITH_SHADOW_CAMERA_MAC=OFF -DCHANNEL_URBDRC=OFF)
 fi
 echo "== $FREERDP ${VERSION[$FREERDP]}"
 src=$(unpack "$FREERDP")
@@ -227,7 +246,7 @@ configure "$WORK/build/freerdp" \
     -DWITH_GFX_AV2=ON -DWITH_AVM=ON \
     -DWITH_JANSSON_REQUIRED=ON \
     -DWITH_SYSTEMD=OFF -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
-    -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF -DCHANNEL_URBDRC=OFF \
+    -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF \
     -DWITH_MANPAGES=OFF > "$WORK/log/freerdp.log" 2>&1
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 cmake --build "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1
@@ -250,6 +269,11 @@ if [ -z "${HOST:-}" ]; then
     for found in "WITH_RDPEUDP:BOOL=ON" "WITH_RDPEUDP_DEFAULT:BOOL=OFF" "WITH_RDPEUDP_SERVER:BOOL=OFF"; do
         grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
             { echo "freerdp: no $found in its CMake cache, UDP (log/freerdp.log)" >&2; exit 1; }
+    done
+    # USB redirection through our static libusb, never a Homebrew one
+    for found in "CHANNEL_URBDRC_CLIENT:BOOL=ON" "LIBUSB_1_LIBRARY:FILEPATH=$DEPS/lib/libusb-1.0.a"; do
+        grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
+            { echo "freerdp: no $found in its CMake cache, no USB (log/freerdp.log)" >&2; exit 1; }
     done
 fi
 
@@ -367,7 +391,10 @@ install -m 755 "$KIT/build/macos/client-shim.sh" "$PKG/bin/sdl-freerdp"
 strip -S "$APP/Contents/MacOS/sdl-freerdp"
 codesign --force --sign - --identifier "$CLIENT_ID" --entitlements "$KIT/build/macos/client.entitlements" "$APP"
 codesign --verify --strict --deep "$APP"
-licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl opus dav1d avm zlib jansson
+# USB redirection is in the client (urbdrc's log tag)
+grep -a -q -F "com.freerdp.channels.urbdrc.client" "$APP/Contents/MacOS/sdl-freerdp" ||
+    { echo "freerdp: no urbdrc (USB redirection) in sdl-freerdp" >&2; exit 1; }
+licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl opus dav1d avm zlib jansson libusb
 # the connection window: rdp-kit-client (and the thin freerdp-tk, its old name) and its Python (build/launcher.sh)
 # shellcheck source=build/launcher.sh
 . "$KIT/build/launcher.sh"

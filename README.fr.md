@@ -26,6 +26,8 @@ vérifier l'origine d'un fichier.
 Caméra (clients) : pour partager la caméra de cet ordinateur, cochez Caméra dans RDP Kit Client, ou ajoutez /dvc:rdpecam à la ligne de commande. Il faut un client de la version 20261128.2 ou plus récente : un client plus ancien refuse de se connecter avec cette option.
 <!-- /camera-client -->
 
+**Périphériques USB (aperçu, pas encore essayé sur de vrais périphériques) :** pendant la connexion, les clients Linux et macOS peuvent prêter un périphérique USB à l'ordinateur distant : cochez-le dans la liste « Périphériques USB (aperçu) » de RDP Kit Client, ou ajoutez `/usb:id:<vid>:<pid>` à la ligne de commande (`lsusb` affiche les deux numéros). Rien n'est partagé sans votre choix. Sous Linux, le client a besoin de l'accès en écriture à ce périphérique ; donnez-le une fois, en root, par une règle pour ce seul périphérique, puis rebranchez-le : `echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="<vid>", ATTR{idProduct}=="<pid>", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-<vid>-<pid>.rules && sudo udevadm control --reload`. Sur macOS, un périphérique utilisé par un pilote de macOS (une clé USB, par exemple) demande de lancer le client avec `sudo` depuis le Terminal. Le Bureau à distance de Windows reçoit l'USB ; notre serveur Linux aussi, si son administrateur l'active (voir « L'USB sur le serveur Linux »).
+
 **UDP (facultatif) :** pour essayer le transport UDP de RDP avec le Bureau à distance de Windows en connexion directe, cochez « Utiliser l'UDP si le serveur le propose » dans RDP Kit Client, ou ajoutez `/multitransport:udp` ; par défaut, les clients n'utilisent que le TCP (clients Linux et macOS ; pas encore Windows).
 
 Pour partager l'écran d'un ordinateur (Windows, Linux ou Mac), prenez son
@@ -156,6 +158,25 @@ utilisé, par exemple : `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT
 Pour une session qui suit les fenêtres et les moniteurs du client, HiDPI compris, utilisez un serveur
 qui démarre ses propres sessions : [xrdp](README.md#xrdp-packages), ou le Bureau à distance de Windows sur
 une édition Pro.
+
+**L'USB sur le serveur Linux (aperçu, pas encore essayé sur de vrais périphériques ; désactivé par défaut) :** un utilisateur connecté peut prêter un périphérique USB à cet ordinateur ; il y apparaît alors comme un périphérique branché. Pour l'autoriser, lancez ceci une fois en root : le serveur peut alors utiliser l'hôte USB virtuel du noyau (vhci-hcd).
+
+```sh
+sudo groupadd freerdp-usb
+sudo usermod -aG freerdp-usb <the user the server runs as>     # then that user signs in again
+echo vhci-hcd | sudo tee /etc/modules-load.d/vhci-hcd.conf     # Ubuntu: sudo apt install linux-modules-extra-$(uname -r)
+echo 'ACTION=="add", SUBSYSTEM=="platform", KERNEL=="vhci_hcd.0", RUN+="/bin/sh -c '"'"'chgrp freerdp-usb /sys%p/attach /sys%p/detach && chmod g+w /sys%p/attach /sys%p/detach'"'"'"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-host.rules
+sudo modprobe vhci-hcd
+sudo udevadm trigger --subsystem-match=platform --sysname-match=vhci_hcd.0 --action=add
+```
+
+```
+# as the server's user, in ~/.config/freerdp/shadow/shadow.conf
+FREERDP_SHADOW_USB=on
+FREERDP_SHADOW_USB_ALLOW=0781:5581, 046d:c52b
+```
+
+Seuls les périphériques listés dans `FREERDP_SHADOW_USB_ALLOW` sont acceptés (chacun `vid:pid`, quatre chiffres hexadécimaux chacun, séparés par des virgules) ; il n'y a pas de « tous ». Une connexion en lecture seule n'a pas d'USB. Les webcams et les périphériques audio ne marchent pas encore ainsi. Une variable du même nom dans l'environnement du serveur l'emporte sur le fichier.
 
 ## Ce que le kit construit
 

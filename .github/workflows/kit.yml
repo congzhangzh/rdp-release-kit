@@ -901,6 +901,20 @@ jobs:
           HOST: "1"
         run: ./build.sh dist
 
+
+      # USB on the Linux server: the README's root block (the group, the module at boot, the udev
+      # rule for vhci-hcd), run as the README writes it, then what it must have done; on x86_64,
+      # the runner whose vhci-hcd the USB probes used
+      - name: The README's USB block, as written
+        if: runner.arch == 'X64'
+        continue-on-error: true  # main never waits on USB (Boss Cong's rule): the RM reads the line
+        run: |
+          if test/usb-host/readme-block.sh README.md 2>&1 | tee readme-block.log; then
+            echo "USB, the README's Linux server block: PASS (run as written)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            { echo "USB, the README's Linux server block: FAIL"; echo '```'; grep -E '^(PASS|FAIL)' readme-block.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       # x86_64 keeps its artifact names (the release takes freerdp-host-linux-x86_64)
       - uses: actions/upload-artifact@v7
         if: always()

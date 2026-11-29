@@ -13,6 +13,22 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-29
 
+- **USB devices, a preview, off unless asked; FreeRDP release-20261129.4** (release manager; freerdp-comp-usb-g1; the product
+  owner's words): FreeRDP release-20261129.4 for the clients and the Linux host. Boss Cong's word: build and release first,
+  his test comes later; nothing is shared or received unless asked.
+  - *Clients (Linux, macOS)*: built with FreeRDP's USB redirection (urbdrc) and libusb 1.0.30, linked in. RDP Kit
+    Client 20261129.4 has a "USB devices (preview)" list (nothing ticked; keyboards, mice, hubs and the startup disk not
+    listed); `/usb:id:<vid>:<pid>` on the command line. Linux: a udev rule per
+    device (README); macOS: a device a macOS driver holds needs `sudo` (Apple gives its USB entitlement to Mac App
+    Store apps only).
+  - *The Linux host*: receives USB from a client through the kernel's vhci-hcd, off by default:
+    FREERDP_SHADOW_USB=on plus an allow list FREERDP_SHADOW_USB_ALLOW (in the server user's shadow.conf, or the
+    environment), a group and a udev rule for vhci-hcd (README); a view-only client gets no USB channel;
+    isochronous devices (webcams, audio) not yet.
+  - *Not in this round*: the Windows client (built without USB), the web client, USB on our macOS and Windows hosts.
+  - *Tested so far*: on CI, Windows 11's own Remote Desktop sees a device from the Linux client (probe v10,
+    46231831503); our Linux host took a device from our client on one CI machine, plugged it into vhci-hcd, let it go when the client left, and refused one not on its list (probe-usb-host 46246183385; the data check there was blocked by a one-machine loop); each round runs the README's Linux server block as written on the x86_64 host runner (test/usb-host/readme-block.sh, its own summary line; it never holds the round). **Not yet tried on real devices**: Boss Cong's own test comes later.
+
 - **B5a: the first signed release: the macOS client, its Python, RDP Kit Client.app and the macOS host signed with our Developer ID and notarized by Apple; the host moves to our own id** (release manager; freerdp-comp-macsign-g1, freerdp-comp-installer-g2, freerdp-comp-shadow-g8; the product owner's words).
   - *Signing on*: MACOS_SIGNING is on from this release; mac-sign's pre-check passed on the real secrets before anything was signed, and a failure anywhere in mac-sign (the pre-check, notarization, Gatekeeper) skips the release.
   - *The host's id*: `org.freerdp.shadow` becomes `io.github.congzhangzh.freerdp-shadow` (the app, its agent, the launchd plists, the Mach service) in this same release, so the Screen Recording and Accessibility permissions are asked for once. `install-daemon.sh` removes the old daemon and agent it installed (never a user's own LaunchAgent in ~/Library) and keeps the current port; `uninstall-daemon.sh` removes both ids; `test/mac-migration.sh` installs over the 20261129.5 layout in mac-host-test.

@@ -183,9 +183,17 @@ if [ -n "${HOST:-}" ]; then
         -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_AOM=ON -DWITH_AOM_INTRABC_DV_FIX=ON -DWITH_DAV1D=ON -DWITH_AV1_VAAPI=ON -DWITH_OPUS=ON \
         -DWITH_GFX_AV2=ON -DWITH_AVM=ON -DWITH_SIMD=ON \
         -DWITH_SYSTEMD=ON -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
-        -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF -DCHANNEL_URBDRC=OFF \
+        -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF \
+        -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=OFF -DCHANNEL_URBDRC_SERVER=ON -DWITH_SHADOW_USB=ON \
         -DWITHOUT_WINPR_3x_DEPRECATED=ON -DWITHOUT_FREERDP_3x_DEPRECATED=ON \
         -DWITH_MANPAGES=OFF "${CAMERA_OPTS[@]}" "${DEV[@]}" > "$WORK/log/freerdp.log" 2>&1
+    # USB from a client (MS-RDPEUSB's server side, the bridge to the kernel's vhci-hcd): built in,
+    # off at run time unless the host's admin turns it on (FREERDP_SHADOW_USB=on and an allow list:
+    # README); no libusb here, the host only receives devices
+    for found in "CHANNEL_URBDRC_SERVER:BOOL=ON" "WITH_SHADOW_USB:BOOL=ON" "CHANNEL_URBDRC_CLIENT:BOOL=OFF"; do
+        grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+            { echo "HOST=1: no $found in the CMake cache, no USB (log/freerdp.log)" >&2; exit 1; }
+    done
     # the camera is in, with our static LGPL FFmpeg and never a library of the image
     for found in "WITH_SHADOW_CAMERA:BOOL=ON" "CHANNEL_RDPECAM_SERVER:BOOL=ON" \
         "WITH_SHADOW_MUTTER:BOOL=ON" "WITH_VIDEO_FFMPEG:BOOL=ON" "WITH_SWSCALE:BOOL=ON" \
@@ -237,6 +245,9 @@ if [ -n "${HOST:-}" ]; then
     # goes with it (LICENSE.md and the LGPL 2.1 only, as the client's)
     grep -a -q -F "camera: no v4l2loopback device" "$PKG/bin/freerdp-shadow-cli" ||
         { echo "HOST=1: no camera in freerdp-shadow-cli" >&2; exit 1; }
+    # the USB bridge is in the server (its log tag)
+    grep -a -q -F "com.freerdp.server.shadow.usb" "$PKG/bin/freerdp-shadow-cli" ||
+        { echo "HOST=1: no USB bridge (com.freerdp.server.shadow.usb) in freerdp-shadow-cli" >&2; exit 1; }
     for lib in avcodec avutil swscale; do
         grep -a -q -F "lib$lib license: LGPL version 2.1 or later" "$DEPS/lib/lib$lib.a" ||
             { echo "ffmpeg: lib$lib.a does not say LGPL 2.1" >&2; exit 1; }
@@ -292,6 +303,18 @@ if ! built libfuse; then
         ninja -C "$WORK/build/libfuse" -j"$JOBS" install
     } > "$WORK/log/libfuse.log" 2>&1
     stamp libfuse
+fi
+
+# libusb, for USB redirection (MS-RDPEUSB: FreeRDP's urbdrc, /usb:id:<vid>:<pid>): the library
+# alone, without udev (its hotplug then listens to the kernel's netlink; no libudev to need).
+# The device nodes are the host's: a user without write access to /dev/bus/usb/<bus>/<dev>
+# (a udev rule, or root) gets the device listed but not opened, and the client logs it
+if ! built libusb; then
+    src=$(unpack libusb)
+    (cd "$src" && ./configure --prefix="$DEPS" --libdir="$DEPS/lib" --disable-shared --enable-static \
+         --disable-udev --disable-examples-build --disable-tests-build &&
+         make -j"$JOBS" install) > "$WORK/log/libusb.log" 2>&1
+    stamp libusb
 fi
 
 # FFmpeg, the client's HEVC decoder (software; /gfx:HEVC asks for it, AV1 stays the default)
@@ -405,7 +428,7 @@ configure "$WORK/build/freerdp" env PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig" \
     -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_DAV1D=ON -DWITH_AV1_VAAPI=ON -DWITH_OPUS=ON \
     -DWITH_GFX_AV2=ON -DWITH_AVM=ON \
     -DWITH_SYSTEMD=OFF -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
-    -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF -DCHANNEL_URBDRC=OFF \
+    -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON \
     -DWITH_MANPAGES=OFF "${CAMERA_CLIENT_OPTS[@]}" "${UDP_CLIENT_OPTS[@]}" "${DEV[@]}" \
     > "$WORK/log/freerdp.log" 2>&1
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
@@ -434,6 +457,12 @@ for found in "WITH_RDPEUDP:BOOL=ON" "WITH_RDPEUDP_DEFAULT:BOOL=OFF" "WITH_RDPEUD
     grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
         { echo "freerdp: no $found in its CMake cache, UDP (log/freerdp.log)" >&2; exit 1; }
 done
+# USB redirection through our static libusb, never the image's libusb1-devel (its .so would
+# be one more library the client needs on the user's machine)
+for found in "CHANNEL_URBDRC_CLIENT:BOOL=ON" "LIBUSB_1_LIBRARY:FILEPATH=$DEPS/lib/libusb-1.0.a"; do
+    grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
+        { echo "freerdp: no $found in its CMake cache, no USB (log/freerdp.log)" >&2; exit 1; }
+done
 cmake --build "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1
 DESTDIR=$STAGE cmake --install "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1
 ccache_stats
@@ -449,6 +478,9 @@ strip --strip-debug "$PKG/bin/sdl-freerdp"
 # the camera's V4L2 backend is in the client
 grep -a -q -F "rdpecam-v4l.client" "$PKG/bin/sdl-freerdp" ||
     { echo "freerdp: no rdpecam V4L2 backend in sdl-freerdp" >&2; exit 1; }
+# and USB redirection (urbdrc's log tag)
+grep -a -q -F "com.freerdp.channels.urbdrc.client" "$PKG/bin/sdl-freerdp" ||
+    { echo "freerdp: no urbdrc (USB redirection) in sdl-freerdp" >&2; exit 1; }
 # the libavcodec it links (ours, by the CMake cache check above) is LGPL: what avcodec_license()
 # returns. Looked for in the library, not the client: a static link takes only what is called,
 # and FreeRDP calls neither avcodec_license() nor avcodec_configuration(), so their strings are
@@ -457,7 +489,8 @@ for lib in avcodec avutil swscale; do
     grep -a -q -F "lib$lib license: LGPL version 2.1 or later" "$DEPS/lib/lib$lib.a" ||
         { echo "ffmpeg: lib$lib.a does not say LGPL 2.1" >&2; exit 1; }
 done
-licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl opus dav1d avm zlib jansson libfuse
+licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl opus dav1d avm zlib jansson libfuse \
+    libusb
 # its LICENSE points at this file, which licenses() does not match
 cp "$WORK/src/libfuse/LGPL2.txt" "$PKG/licenses/libfuse/"
 # FFmpeg: its LICENSE.md and the LGPL 2.1 it is built under; the GPL and LGPL 3 texts of its

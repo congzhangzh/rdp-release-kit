@@ -21,6 +21,8 @@ macOS：双击解压后文件夹里的 `RDP Kit Client.app`，并让它留在那
 摄像头（客户端）：要共享这台电脑的摄像头，在 RDP Kit Client 中勾选“摄像头”，或在命令行加上 /dvc:rdpecam。需要 20261128.2 或更新版本的客户端：旧版客户端遇到这个选项会拒绝连接。
 <!-- /camera-client -->
 
+**USB 设备（预览，尚未在真实设备上试过）：** 连接期间，Linux 和 macOS 客户端可以把一个 USB 设备借给远程电脑使用：在 RDP Kit Client 的“USB 设备（预览）”列表里勾选它，或在命令行加上 `/usb:id:<vid>:<pid>`（`lsusb` 会显示这两个编号）。你不选择，就什么都不共享。在 Linux 上，客户端需要对这个设备的写权限：以 root 身份为这一个设备加一条规则（只需一次），然后重新插拔设备：`echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="<vid>", ATTR{idProduct}=="<pid>", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-<vid>-<pid>.rules && sudo udevadm control --reload`。在 macOS 上，被 macOS 自带驱动占用的设备（例如 U 盘）需要在终端里用 `sudo` 运行客户端。Windows 自带的远程桌面可以接收 USB；我们的 Linux 服务器也可以，需要它的管理员打开（见“Linux 服务器上的 USB”）。
+
 **UDP（可选）：** 想在直接连接 Windows 自带的远程桌面时试用 RDP 的 UDP 传输，可在 RDP Kit Client 里勾选“服务器支持时使用 UDP”，或在命令行加上 `/multitransport:udp`；客户端默认只用 TCP（Linux 和 macOS 客户端；Windows 暂不支持）。
 
 如果要共享一台电脑自己的屏幕（Windows、Linux 或 Mac），请下载它的
@@ -146,6 +148,25 @@ sdl-freerdp /v:127.0.0.1:13388 /u:user
 
 如果需要会话跟随客户端的窗口和显示器（包括 HiDPI），请使用能自己启动会话的服务器：
 [xrdp](README.md#xrdp-packages)，或 Pro 版 Windows 自带的远程桌面。
+
+**Linux 服务器上的 USB（预览，尚未在真实设备上试过；默认关闭）：** 已连接的用户可以把一个 USB 设备借给这台电脑，它会像插在本机上一样出现。要允许它，请以 root 身份运行一次下面的命令：它让服务器可以使用内核的虚拟 USB 主机（vhci-hcd）。
+
+```sh
+sudo groupadd freerdp-usb
+sudo usermod -aG freerdp-usb <the user the server runs as>     # then that user signs in again
+echo vhci-hcd | sudo tee /etc/modules-load.d/vhci-hcd.conf     # Ubuntu: sudo apt install linux-modules-extra-$(uname -r)
+echo 'ACTION=="add", SUBSYSTEM=="platform", KERNEL=="vhci_hcd.0", RUN+="/bin/sh -c '"'"'chgrp freerdp-usb /sys%p/attach /sys%p/detach && chmod g+w /sys%p/attach /sys%p/detach'"'"'"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-host.rules
+sudo modprobe vhci-hcd
+sudo udevadm trigger --subsystem-match=platform --sysname-match=vhci_hcd.0 --action=add
+```
+
+```
+# as the server's user, in ~/.config/freerdp/shadow/shadow.conf
+FREERDP_SHADOW_USB=on
+FREERDP_SHADOW_USB_ALLOW=0781:5581, 046d:c52b
+```
+
+只接收 `FREERDP_SHADOW_USB_ALLOW` 里列出的设备（每个是 `vid:pid`，各四位十六进制，用逗号分隔）；没有“全部”这个选项。仅查看的连接没有 USB。摄像头和声音设备暂时还不能这样使用。服务器环境里的同名变量优先于这个文件。
 
 ## 构建内容
 
