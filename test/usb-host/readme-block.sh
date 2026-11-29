@@ -12,8 +12,8 @@
 #
 # When the files are not the group's (round 46260965726: they stayed root:root --w-------), the
 # udev diagnostics follow (what udevadm test makes of the device, udevd's journal), then the
-# README's by-hand fallback (the caution line after the block, its `sudo chgrp ...` command, as
-# written), checked the same way. Last, as the server's user in the group (sg, not root): a
+# README's by-hand fallback, when it has one (a caution line after the block with a `sudo chgrp ...`
+# command; round 46267472389 passed by the rule, so none since), run as written and checked the same way. Last, as the server's user in the group (sg, not root): a
 # virtual USB device (usbip-device.py) is plugged in through vhci-hcd's attach file and must
 # appear, then unplugged through detach and must go: what the server does for a client's device.
 #

@@ -170,8 +170,6 @@ sudo modprobe vhci-hcd
 sudo udevadm trigger --subsystem-match=platform --sysname-match=vhci_hcd.0 --action=add
 ```
 
-⚠️ In our automatic test the last step didn't take effect yet: `attach` and `detach` stayed writable by root only. Check with `ls -l /sys/devices/platform/vhci_hcd.0/attach`. If the group isn't `freerdp-usb`, give the access by hand, once per restart: `sudo chgrp freerdp-usb /sys/devices/platform/vhci_hcd.0/{attach,detach} && sudo chmod g+w /sys/devices/platform/vhci_hcd.0/{attach,detach}`.
-
 ```
 # as the server's user, in ~/.config/freerdp/shadow/shadow.conf
 FREERDP_SHADOW_USB=on

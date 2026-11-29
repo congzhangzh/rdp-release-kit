@@ -13,6 +13,13 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-29
 
+- **USB on the Linux server: the caution line comes out again** (release manager; freerdp-comp-usb-g1; the product
+  owner's words): the caution line after the block and its by-hand `chgrp`/`chmod` are removed (README ×4). Nothing
+  that is built changes.
+  - *Tested*: the README's "USB on the Linux server" block, as written, gives the server's user the vhci-hcd attach
+    and detach files (an x86_64 VM with udevd, round 46267472389), and a virtual USB device was attached and detached
+    as that user. The missing piece was `udevadm control --reload`. **Not yet tried with a real device** through the
+    server: Boss Cong's test.
 - **USB on the Linux server: the README's block reloads udev's rules, a caution line, and a deeper test**
   (release manager; freerdp-comp-usb-g1; the product owner's words for the caution): round 46260965726 ran the
   block as written, and vhci-hcd's `attach` and `detach` stayed `root:root --w-------`: the rule never ran. Most
