@@ -553,7 +553,15 @@ jobs:
           security create-keychain -p "$KCPW" "$KC"
           security set-keychain-settings -lut 3600 "$KC"
           security unlock-keychain -p "$KCPW" "$KC"
-          security import "$P12" -k "$KC" -f pkcs12 -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign > /dev/null
+          [ -s "$P12" ] || { echo "::error::MACOS_CERT_P12_BASE64 decodes to nothing: set it again from the .p12 (base64)"; exit 1; }
+          # a .p12 exported with an empty password takes an empty MACOS_CERT_PASSWORD; a mismatch
+          # stops here, before anything is signed
+          if ! security import "$P12" -k "$KC" -f pkcs12 -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign > "$RUNNER_TEMP/mac-sign-import.log" 2>&1; then
+            echo "::error::the .p12 does not open with MACOS_CERT_PASSWORD (security import: $(head -c 200 "$RUNNER_TEMP/mac-sign-import.log" | tr '\n' ' ')). Export the .p12 again with a password and set both secrets again"
+            rm -f "$RUNNER_TEMP/mac-sign-import.log"
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/mac-sign-import.log"
           rm -f "$P12"
           # the intermediate the certificate is issued by, in case the image lacks it (public; an
           # intermediate adds no trust of its own: the chain must still end at Apple's root)
