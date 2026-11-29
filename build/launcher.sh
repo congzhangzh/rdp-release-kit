@@ -16,8 +16,9 @@
 # it (freerdp-tk, freerdp-tk.cmd, freerdp-tk.command): it prints the rename
 # line and starts rdp-kit-client with RDP_KIT_CLIENT_STARTED_AS=freerdp-tk,
 # so the window logs the notice once per user, as the PyPI alias does (both
-# retired later, with that alias). Adds the MANIFEST lines in
-# LAUNCHER_MANIFEST.
+# retired later, with that alias). On macOS also "RDP Kit Client.app"
+# (add_launcher_app, below), which Finder opens on a double-click. Adds the
+# MANIFEST lines in LAUNCHER_MANIFEST.
 
 add_launcher() {
     local pkg=$1 os=$2 arch=$3 py=python_$2_$3 src tk label
@@ -103,6 +104,7 @@ EOF
             # shellcheck disable=SC2016
             printf '#!/bin/sh\nexec "$(dirname "$0")/freerdp-tk" "$@"\n' > "$pkg/freerdp-tk.command"
             chmod +x "$pkg/rdp-kit-client.command" "$pkg/freerdp-tk.command"
+            add_launcher_app "$pkg" "$arch" "${VERSION[rdp_kit_client]}" || return 1
             cat >> "$pkg/README.txt" << 'EOF'
 
 In Finder, double-click rdp-kit-client.command. The programs are not notarized:
@@ -117,6 +119,41 @@ EOF
     LAUNCHER_MANIFEST=$(printf '  %-9s %-8s %s\n' rdp_kit_client "${VERSION[rdp_kit_client]}" "${SHA[rdp_kit_client]}"
         printf '  %-9s %-8s %s\n' python "${VERSION[$py]}" "${SHA[$py]}"
         [ -z "$TK_DEPS" ] || printf '  rdp_kit_client needs (its uv.lock): %s\n' "$TK_DEPS")
+}
+
+# add_launcher_app <package dir> <arch> <version> (macOS): "RDP Kit Client.app"
+# beside the start scripts, which Finder opens on a double-click. Its main
+# executable (build/macos/rdp-kit-client-app.c, compiled here) starts the
+# folder's Python with rdp-kit-client as the start script does, and stays the
+# process macOS holds responsible: the camera and microphone prompts of the
+# client it starts name RDP Kit Client and show its strings (the product
+# owner's words, by build/macos/make-strings.py: kit-client-Info.plist and
+# kit-client-lproj/, checked by check-bundle-strings.py). Signed ad hoc with
+# the client's entitlements, as FreeRDP.app; the release signs it again
+# (build/macos/sign.sh, entitlements.map). <version>: the rdp_kit_client pin.
+# The probe (test/mac-hardened.sh) adds it to a released archive the same way.
+add_launcher_app() {
+    local pkg=$1 arch=$2 version=$3 app id min=12.0 f
+    app="$pkg/RDP Kit Client.app"
+    id=$(plutil -extract CFBundleIdentifier raw -o - "$KIT/build/macos/kit-client-Info.plist") || return 1
+    rm -rf "$app"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+    "${CC:-/usr/bin/clang}" -arch "$arch" -mmacosx-version-min=$min -O2 -Wall -Wextra -Werror \
+        -o "$app/Contents/MacOS/rdp-kit-client" "$KIT/build/macos/rdp-kit-client-app.c" \
+        -framework CoreFoundation || return 1
+    sed "s/@VERSION@/$version/g; s/@MACOS_MIN@/$min/" "$KIT/build/macos/kit-client-Info.plist" \
+        > "$app/Contents/Info.plist"
+    cp -R "$KIT"/build/macos/kit-client-lproj/*.lproj "$app/Contents/Resources/"
+    for f in "$app/Contents/Info.plist" "$app"/Contents/Resources/*.lproj/*.strings; do
+        plutil -lint "$f" > /dev/null || return 1
+    done
+    python3 -I "$KIT/build/macos/check-bundle-strings.py" "$KIT/build/macos/expected-strings.txt" \
+        kit-client "$app" > /dev/null || return 1
+    codesign --force --sign - --identifier "$id" --entitlements "$KIT/build/macos/client.entitlements" \
+        "$app" || return 1
+    codesign --verify --strict --deep "$app" || return 1
+    "$KIT/build/check-macos.sh" "$app/Contents/MacOS/rdp-kit-client" "$min" > /dev/null || return 1
+    echo "launcher: RDP Kit Client.app ($id $version, $arch)"
 }
 
 # add_tk_deps <package dir> <os> <arch> <rdp-kit-client source> <its Python source>:

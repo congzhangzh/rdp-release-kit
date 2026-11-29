@@ -1,0 +1,3 @@
+/* RDP Kit Client.app, ja (made by build/macos/make-strings.py) */
+"NSCameraUsageDescription" = "接続中、RDP Kit Client はカメラをリモート コンピューターと共有します。";
+"NSMicrophoneUsageDescription" = "接続中、RDP Kit Client はマイクの音声をリモート コンピューターに送信します。";

@@ -1,0 +1,3 @@
+/* RDP Kit Client.app, en (made by build/macos/make-strings.py) */
+"AlertTitle" = "RDP Kit Client can't start";
+"AlertText" = "Keep RDP Kit Client in its folder, next to python, lib and bin. Move the whole folder, for example to Applications, then open it from there.";
