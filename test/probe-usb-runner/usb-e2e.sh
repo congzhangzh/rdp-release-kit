@@ -15,9 +15,13 @@
 #     uaccess gives the ACL to the user of the seat's active local session, and a runner has none,
 #     so an empty ACL here says nothing against the rule; the tags say whether it matched.
 #  2. the session: the client connects to 127.0.0.1:13389 with /usb:id:1d6b:0104, urbdrc at DEBUG.
-#  3. PASS when guest-report.ps1 posts a present device whose id names VID_1D6B&PID_0104 within
-#     3 minutes. The device's own log (usbip-device.log) shows the requests that reached it: after
-#     the redirect, Windows'.
+#  3. seen: guest-report.ps1 posts a present device whose id names VID_1D6B&PID_0104 (probe v10
+#     passed this, with no driver: Status Error, no transfers). used (v11, the product owner's
+#     condition for "preview"): Windows' own HID driver has it (a line "OK <class> <name> ...
+#     VID_1D6B&PID_0104"), and data moved: a program inside Windows read the device's "KIT" report
+#     (guest-report's "hid" line: 4B-49-54) and the device sent interrupt reports after the client
+#     started (usbip-device.log). 4 minutes. The device's own log shows the requests that reached
+#     it: after the redirect, Windows'.
 # A FAIL in 3 with 1 and the channel up is a fact about this Windows (RemoteFX USB redirection
 # on 26H2 is reported broken by users since 24H2, not by Microsoft): the result line says so.
 set -Eeuo pipefail
@@ -110,25 +114,39 @@ xvfb-run -a "$CLIENT" /v:127.0.0.1:13389 /u:"$KIT_USB_USER" /p:"$KIT_USB_PASS" /
 client_pid=$!
 fact "client: started"
 
-# 3. the device inside Windows
-found=""
-for _ in $(seq 1 36); do
+# 3. the device inside Windows: seen, then used
+found="" driver="" hidread=""
+for _ in $(seq 1 48); do
     sleep 5
     kill -0 $client_pid 2> /dev/null || { fact "client: exited ($(grep -a '\[ERROR\]' "$OUT/client.log" | head -1 || tail -1 "$OUT/client.log"))"; break; }
-    if grep -q -i 'VID_1D6B&PID_0104' "$OUT/guest/pnp.txt" 2> /dev/null; then
-        found=$(grep -i 'VID_1D6B&PID_0104' "$OUT/guest/pnp.txt" | head -3 | tr -s ' ' | tr '\n' ';')
-        break
-    fi
+    pnp="$OUT/guest/pnp.txt"
+    [ -s "$pnp" ] || continue
+    found=$(grep -a -i 'VID_1D6B&PID_0104' "$pnp" | head -4 | tr -s ' ' | tr '\n' ';' || true)
+    driver=$(grep -a -i -E '^OK +[A-Za-z]+ .*VID_1D6B&PID_0104' "$pnp" | head -2 | tr -s ' ' | tr '\n' ';' || true)
+    hidread=$(grep -a -m1 '^hid: ' "$pnp" || true)
+    [[ -n $driver && $hidread == *"read 00-4B-49-54"* ]] && break
 done
-sleep 5  # one more report, and the device's requests after the redirect
+sleep 5  # the device's requests after the redirect
 after=$(wc -l < "$OUT/usbip-device.log")
-fact "device: $((after - before)) log lines after the client started"
+fact "device: $((after - before)) log lines after the client started; interrupt reports: $(tail -n +"$((before + 1))" "$OUT/usbip-device.log" | grep -a -c 'interrupt in #' || true) logged ($(grep -a 'interrupt in #' "$OUT/usbip-device.log" | tail -1 | cut -d' ' -f2-))"
+fact "guest: ${hidread:-no hid line}"
 grep -c -i "urbdrc" "$OUT/client.log" > /dev/null &&
     fact "client: urbdrc lines $(grep -c -i urbdrc "$OUT/client.log"); dynamic channels: $(grep -o -i 'URBDRC[A-Z_]*' "$OUT/client.log" | sort -u | tr '\n' ' ')"
 if [ -n "$found" ]; then
     check PASS windows "a present device in Windows: $found"
 else
-    check FAIL windows "no VID_1D6B&PID_0104 in Windows' devices within 3 minutes (guest/pnp.txt). A Windows fact if the device and urbdrc's channel were up: RemoteFX USB redirection on Windows 11 26H2 is untested"
+    check FAIL windows "no VID_1D6B&PID_0104 in Windows' devices within 4 minutes (guest/pnp.txt). A Windows fact if the device and urbdrc's channel were up: RemoteFX USB redirection on Windows 11 26H2 is untested"
+fi
+if [ -n "$driver" ]; then
+    check PASS driver "Windows' own driver has it: $driver"
+else
+    check FAIL driver "no VID_1D6B&PID_0104 with Status OK and a class (guest/pnp.txt)"
+fi
+reports=$(tail -n +"$((before + 1))" "$OUT/usbip-device.log" | grep -a -c 'interrupt in #' || true)
+if [[ $hidread == *"read 00-4B-49-54"* && $hidread == *"get 00-4B-49-54"* && $reports -gt 0 ]]; then
+    check PASS data "read inside Windows through hid.dll: ${hidread#hid: }; the device sent interrupt reports after the client started"
+else
+    check FAIL data "no KIT report read inside Windows, or no interrupt report after the client started: ${hidread:-no hid line}; $reports interrupt lines"
 fi
 kill $client_pid 2> /dev/null || true
 grep -q '^FAIL' "$OUT/checks.txt" && exit 1

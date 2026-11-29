@@ -7,10 +7,11 @@
 #    own autounattend.xml (test/probe-usb-runner/windows-vm.sh). Licence: Microsoft's evaluation
 #    licence, evaluation use only; the ISO is never redistributed, published or uploaded.
 #  - the device: test/probe-usb-runner/usbip-device.py, a USB/IP server on 127.0.0.1 serving a
-#    vendor-specific device 1d6b:0104, attached through vhci-hcd (no usbip tools).
+#    device 1d6b:0104 (a vendor-page HID since v11), attached through vhci-hcd (no usbip tools).
 #  - the client: Ubuntu 24.04's own xfreerdp3 (freerdp3-x11) with /usb:id:1d6b:0104, as root; the
 #    kit's client takes its place once kit-usb-phase1 (urbdrc + static libusb) is in.
-#  - pass: Windows lists a present device VID_1D6B&PID_0104 (test/probe-usb-runner/usb-e2e.sh).
+#  - pass: Windows lists a present device VID_1D6B&PID_0104 (test/probe-usb-runner/usb-e2e.sh);
+#    since v11 also with its own driver, and data read inside Windows.
 # The ISO (7.66 GiB) is downloaded each run: the repository's Actions cache is at its 10 GiB
 # limit, and the entry would evict the kit's own caches. The cache step stays, off (CACHE_ISO).
 # v5 (after v2's run 46200292843: ISO 866 s, the install and the first sign-in fine at 22 min,
@@ -35,6 +36,12 @@
 # v10 (after v9's run 46229717495: the groups held, the client signed in, but OOBE still had the
 # console as defaultuser0, fetching updates: LOGON_MSG_BUMP_OPTIONS, logged off in 33 s, no URBDRC
 # channel): windows-vm.sh also waits for the report's "setup" line, OOBE done and defaultuser0 gone.
+# v11 (after v10's run 46231831503, the first end to end: Windows listed USB\VID_1D6B&PID_0104 under
+# the session's Remote Desktop USB Hub, but with Status Error, no driver for a vendor-specific
+# device, and no transfer reached it): the device is a HID on a vendor-defined page with an
+# interrupt IN endpoint, so Windows' own HID driver binds; usb-e2e.sh also asks for Status OK with
+# a class ("driver") and for a "KIT" report read inside Windows through hid.dll plus interrupt
+# reports after the client started ("data"), the product owner's "seen and used".
 name: probe-usb-runner
 
 on:
