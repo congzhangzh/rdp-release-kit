@@ -13,6 +13,17 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-29
 
+- **FreeRDP 20261129.5: logging in with one picked monitor, and the session manager on a Unix socket** (release
+  manager; freerdp-comp-shadow-g8): FreeRDP release-20261129.5 (integration-all-next74 = release-20261129.4 + 3
+  commits). (1) A client given `/multimon` with exactly one monitor (rdp-kit-client adds it whenever a monitor is
+  picked) sent the Client Monitor Extended Data without the Client Monitor Data, which it writes only for two or more;
+  [MS-RDPBCGR] says their counts must match, and every FreeRDP server refused the login ("monitorCount 1 != expected
+  0"). The client now sends the extended block only with the monitor block; the server skips one that comes alone,
+  with a warning, so clients already installed can log in too. Old upstream code (master has it); in the upstream
+  ledger. (2) `freerdp-shadow-sesman --socket <path> --socket-group <group>`: a Unix socket (0660 root:<group>) in
+  place of `--bind`/`--port`; the unit keeps 127.0.0.1:3388 and gets `RuntimeDirectory=freerdp-sesman` (0755) for
+  the socket's folder, with the socket form in its comment (rdp-kit-server's `install --socket` writes it).
+
 - **USB on the Linux server: the caution line comes out again** (release manager; freerdp-comp-usb-g1; the product
   owner's words): the caution line after the block and its by-hand `chgrp`/`chmod` are removed (README ×4). Nothing
   that is built changes.

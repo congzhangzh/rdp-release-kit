@@ -25,6 +25,17 @@ After=network.target systemd-logind.service
 # login (which the shadow server asks for once GNOME is up); --headless-size
 # its monitor (1920x1080)
 ExecStart=/opt/freerdp-host/bin/freerdp-shadow-sesman --bind 127.0.0.1 --port 3388 --headless-group freerdp-headless --shadow /opt/freerdp-host/bin/freerdp-shadow-cli -- /gfx-av1 /gfx-av2
+# A Unix socket instead of 127.0.0.1:3388 (only root and one group may connect):
+# replace "--bind 127.0.0.1 --port 3388" with "--socket
+# /run/freerdp-sesman/sesman.socket --socket-group freerdp-sesman" (rdp-kit-server
+# install --socket does it), then a client comes in with
+# ssh -L 13388:/run/freerdp-sesman/sesman.socket <user>@<this computer>. The socket
+# is 0660 root:<group>; its folder below is 0755 so the group's users reach it.
+# systemd makes the folder at start and removes it at stop; the session manager
+# also keeps its headless sessions' autostart files there and writes them again
+# at each start, so nothing is lost
+RuntimeDirectory=freerdp-sesman
+RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=5
 
