@@ -2,7 +2,7 @@
 # B3b on the macOS host (FreeRDP feature-client-gfx-default-order: a client that names no codec
 # prefers HEVC 4:2:0, then AV1, then AV2; /gfx: names the codecs in the order preferred; the
 # shadow follows the client's order), with the kit's own macOS client. Two servers:
-#  - plist: build/macos/org.freerdp.shadow.plist's arguments, now with /gfx-hevc:i420 (VideoToolbox);
+#  - plist: build/macos/io.github.congzhangzh.freerdp-shadow.plist's arguments, now with /gfx-hevc:i420 (VideoToolbox);
 #  - nohevc: the same without HEVC (the Mac host before B3b, and every host without an HEVC encoder).
 # Sessions, each CHECKED (holds 20 s, the caps set confirmed, at least 30 frames of its codec):
 #  plist  default (no codec option)          -> 11.x HEVC_ENABLE, HEVC420 frames
@@ -22,7 +22,7 @@ mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 SERVER="$HOSTDIR/FreeRDP-Shadow.app/Contents/MacOS/freerdp-shadow-cli"
 CLIENT="$CLIENTDIR/bin/sdl-freerdp"
-# the plist's arguments, without its address and port (build/macos/org.freerdp.shadow.plist)
+# the plist's arguments, without its address and port (build/macos/io.github.congzhangzh.freerdp-shadow.plist)
 PLIST_ARGS="/sec:tls /gfx-av1 /gfx-av2 -gfx-avc444 /gfx-hevc:i420"
 # and the Mac host before B3b, HEVC off
 NOHEVC_ARGS="/sec:tls /gfx-av1 /gfx-av2 -gfx-avc444"
