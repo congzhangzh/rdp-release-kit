@@ -767,6 +767,10 @@ jobs:
               r=accepted || r=rejected
             echo "INFO  ${s#"$WORK"/} (a script, unsigned): Gatekeeper $r for a double-click"
           done
+          # Nothing in the INFO check below may end the step: the step's shell is bash -e, and with
+          # pipefail a grep that finds no "translocated" line ended it with exit 1 and no INFO line
+          # (round 46254458627). Only the [ $fails = 0 ] at the end decides
+          set +e
           # INFO (not blocking yet): RDP Kit Client.app opened the way a user opens a fresh download:
           # LaunchServices (open) on the quarantined copy, never moved by Finder, so macOS may translocate
           # it to a random read-only copy. Which folder its launcher uses (its "archive folder" line, on
