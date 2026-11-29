@@ -526,8 +526,9 @@ jobs:
           build/newest-artifact.sh sdl3-freerdp-macos-arm64 "$WORK/in"
           build/newest-artifact.sh freerdp-host-macos-arm64 "$WORK/in"
           ls -l "$WORK/in"
-          [ "$(ls "$WORK"/in/sdl3-freerdp-*-macos-*.tar.xz | wc -l)" = 1 ]
-          [ "$(ls "$WORK"/in/freerdp-host-*-macos-*.zip | wc -l)" = 1 ]
+          # macOS wc pads its count with spaces: compare as numbers
+          [ "$(ls "$WORK"/in/sdl3-freerdp-*-macos-*.tar.xz | wc -l)" -eq 1 ]
+          [ "$(ls "$WORK"/in/freerdp-host-*-macos-*.zip | wc -l)" -eq 1 ]
           mkdir -p "$WORK/tree" "$WORK/log" "$WORK/out"
           tar -C "$WORK/tree" -xf "$WORK"/in/sdl3-freerdp-*-macos-*.tar.xz
           ditto -x -k "$WORK"/in/freerdp-host-*-macos-*.zip "$WORK/tree"
