@@ -123,7 +123,7 @@ FreeRDP Shadowを許可し、再起動してください: `launchctl kickstart -
 拒否します。`launchctl bootout gui/$(id -u)/io.github.congzhangzh.freerdp-shadow` で止められます)。
 どちらも私たちのDeveloper IDで署名され、Appleの公証を受けています。署名のない以前のリリースから更新すると、署名とともにサーバーの名前が変わったため、2つの許可をもう一度求めます。古いFreeRDP Shadowの項目を削除し(マイナスボタン)、新しいものを許可してください。同じ署名の以降の更新では、許可が保持されるはずです。
 
-以前のリリースのLaunchAgentをすでに使っていますか？古い名前のまま動き続けます。新しい名前に移すには、古いものを止めて削除してから、上の`cp`と`bootstrap`の行を実行します：`launchctl bootout gui/$(id -u)/org.freerdp.shadow`、`rm ~/Library/LaunchAgents/org.freerdp.shadow.plist`。
+以前のリリースのLaunchAgentをすでに使っていますか？古い名前のまま動き続けます。新しい名前に移すには、古いものを止めて削除してから、上の`cp`と`bootstrap`の行を実行します: `launchctl bootout gui/$(id -u)/org.freerdp.shadow`、`rm ~/Library/LaunchAgents/org.freerdp.shadow.plist`。
 
 各アーカイブの `README.txt` に、そのプラットフォームについてのすべてが書かれています。ログ、オプション、削除方法などです。
 
