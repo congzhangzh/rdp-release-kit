@@ -15,7 +15,7 @@
  * It prints the capture format (VIDIOC_G_FMT), then how many frames it read and how each read
  * ended; exit 0 when it read them all, 1 otherwise.
  *
- * Copyright 2026 Cong Zhang <congzhangzh@gmail.com>
+ * Copyright 2026 Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
  * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>

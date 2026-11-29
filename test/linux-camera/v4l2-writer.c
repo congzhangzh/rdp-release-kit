@@ -12,7 +12,7 @@
  * then writes a frame every 1/fps s until it is killed, and says so on stdout: the format the
  * device took, the first frame, then every 300th.
  *
- * Copyright 2026 Cong Zhang <congzhangzh@gmail.com>
+ * Copyright 2026 Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
  * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>

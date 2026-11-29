@@ -2,7 +2,7 @@
  * mf-camera-reader: the CI's camera app, run inside the RDP session (camera redirection test of
  * FreeRDP's rdpecam client, sys:mf). A test tool, never shipped; Apache-2.0.
  *
- * Copyright 2026 Cong Zhang <congzhangzh@gmail.com>
+ * Copyright 2026 Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
  *
  *   mf-camera-reader camera [--match <text>] [--frames N] [--min-seconds S] [--wait S]
  *                           [--timeout S] [--log <file>] [--only-user <name>]

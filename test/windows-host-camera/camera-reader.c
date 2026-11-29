@@ -10,7 +10,7 @@
  * frame (a black frame is 16). The first and last frames go to <out dir>\first.nv12, last.nv12.
  * Exit code 0 with frames, 2 without the device, 3 without frames, 1 on an error.
  *
- * Copyright 2026 Cong Zhang <congzhangzh@gmail.com>
+ * Copyright 2026 Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
