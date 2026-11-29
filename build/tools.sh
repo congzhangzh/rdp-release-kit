@@ -40,8 +40,21 @@ esac
 echo "== build tools for $KIND ($PRETTY_NAME)"
 if [ $FAMILY = deb ]; then
     export DEBIAN_FRONTEND=noninteractive
-    apt-get update -qq
-    apt-get install -y -qq --no-install-recommends "${PACKAGES[@]}" > /dev/null
+    # a mirror that is slow or half-synced fails a round otherwise (rounds 46240810508 and
+    # 46242184783: exit 100 twice on the Ubuntu builders, with no message in the log): retry
+    # each download, and on a failure show apt's own last lines
+    APT_RETRY=(-o Acquire::Retries=5 -o Acquire::http::Timeout=60)
+    for try in 1 2 3; do
+        if apt-get "${APT_RETRY[@]}" update -qq > /tmp/apt.log 2>&1 &&
+            apt-get "${APT_RETRY[@]}" install -y -qq --no-install-recommends "${PACKAGES[@]}" >> /tmp/apt.log 2>&1; then
+            break
+        fi
+        echo "tools.sh: apt failed (try $try of 3):" >&2
+        tail -25 /tmp/apt.log >&2
+        [ "$try" = 3 ] && exit 100
+        sleep 30
+    done
+    rm -f /tmp/apt.log
     rm -rf /var/lib/apt/lists/*
 else
     dnf -y -q install "${PACKAGES[@]}" > /dev/null
