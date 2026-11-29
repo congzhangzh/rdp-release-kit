@@ -48,6 +48,9 @@ for d in /sys/bus/usb/devices/*; do
         SIDE_A=$(readlink -f "$d")
 done
 fact "the client's device in sysfs: ${SIDE_A:-not found}"
+# the client names that one device by its bus address, not by id: on one machine the host's copy
+# is a 1d6b:0104 too, and /usb:id took it back in a loop (run 46246183385). Not run since.
+ADDR=$(printf '%x:%x' "$(cat "$SIDE_A/busnum")" "$(cat "$SIDE_A/devnum")")
 
 # two X servers: the host's desktop and the client's window
 Xvfb :1 -noreset -screen 0 1280x800x24 > "$OUT/xvfb-host.log" 2>&1 &
@@ -65,7 +68,7 @@ server() { # <allow list> <log name>
     return 1
 }
 client() { # <log name>
-    sudo DISPLAY=:99 "$CLIENT" /v:127.0.0.1:3390 /u:usb /p:usb /cert:ignore /usb:id:1d6b:0104 /sec:tls \
+    sudo DISPLAY=:99 "$CLIENT" /v:127.0.0.1:3390 /u:usb /p:usb /cert:ignore "/usb:addr:$ADDR" /sec:tls \
         /log-level:INFO "/log-filters:com.freerdp.channels.urbdrc.client:DEBUG" 2>&1 |
         tee "$OUT/$1" > /dev/null &
 }

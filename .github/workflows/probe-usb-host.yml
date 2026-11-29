@@ -6,6 +6,8 @@
 # side on for this probe. The client: the kit's USB test client of probe-usb-client run
 # 46237660663 (urbdrc and libusb inside), downloaded. One CI try (the owner's rule of 11-29),
 # then his local test.
+# Since run 46246183385 (the last test try: seen, unplugged, refused; used blocked by a one-machine loop):
+# a build only, for his own test: the host for x86_64 and aarch64, kept 90 days; no test runs.
 name: probe-usb-host
 
 on:
@@ -14,15 +16,18 @@ on:
 
 permissions:
   contents: read
-  actions: read # the test client of another run
 
 env:
   FREERDP_SHA: 34980ce146183ec4d803fabbd75928973b00a3db
   FREERDP_VERSION: 20261129.3-usbhost2
 
 jobs:
-  usb-host:
-    runs-on: ubuntu-24.04
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -44,10 +49,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/rdp-release-kit/ccache
-          key: ccache-linux-host-X64-usbhost-${{ github.sha }}
+          key: ccache-linux-host-${{ runner.arch }}-usbhost-${{ github.sha }}
           restore-keys: |
-            ccache-linux-host-X64-
-            ccache-linux-X64-
+            ccache-linux-host-${{ runner.arch }}-
+            ccache-linux-${{ runner.arch }}-
 
       - name: Build the host (as the release, USB server side on)
         env:
@@ -57,41 +62,16 @@ jobs:
 
       - name: The host has the USB bridge
         run: |
-          mkdir -p dl/host/pkg
-          tar -C dl/host/pkg --strip-components=1 -xJf "$(ls dist/freerdp-host-*-linux-x86_64*.tar.xz | head -1)"
-          grep -a -c -F "com.freerdp.server.shadow.usb" dl/host/pkg/bin/freerdp-shadow-cli
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: usb-test-client-linux-x86_64
-          path: dl/client
-          run-id: 46237660663
-          github-token: ${{ github.token }}
-
-      - name: Packages, and the client unpacked
-        run: |
-          sudo apt-get -q update
-          sudo apt-get -q -y install --no-install-recommends xvfb usbutils libx11-6 libxext6 libxfixes3 \
-              libxinerama1 libxtst6 libpulse0 libxcursor1 libxi6 libxrandr2 libxss1 libxkbcommon0 \
-              libpam0g libsystemd0 libpipewire-0.3-0t64 libxdamage1
-          mkdir -p dl/client/pkg
-          tar -C dl/client/pkg --strip-components=1 -xJf "$(ls dl/client/*.tar.xz)"
-
-      - name: Device self-test (protocol, no kernel)
-        run: PYTHONUTF8=1 python3 -I -X warn_default_encoding -W error::EncodingWarning test/usb-host/usbip-device.py selftest
-
-      - name: A client's USB device in our Linux host (seen, used, unplugged, refused)
-        timeout-minutes: 10
-        run: test/usb-host/usb-host-e2e.sh dl/host/pkg dl/client/pkg/bin/sdl-freerdp out
-
-      - name: Result
-        if: always()
-        run: |
-          { echo '```'; cat out/checks.txt out/host.txt 2> /dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          mkdir -p pkg
+          tar -C pkg --strip-components=1 -xJf "$(ls dist/freerdp-host-*.tar.xz | head -1)"
+          { echo '```'
+            grep -a -c -F "com.freerdp.server.shadow.usb" pkg/bin/freerdp-shadow-cli | sed 's/^/USB bridge log tags in freerdp-shadow-cli: /'
+            ls dist/
+            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
-        if: always()
         with:
-          name: probe-usb-host
-          path: out
-          retention-days: 7
+          name: usb-test-host-linux-${{ runner.arch == 'ARM64' && 'aarch64' || 'x86_64' }}
+          path: dist/freerdp-host-*.tar.xz
+          if-no-files-found: error
+          retention-days: 90
