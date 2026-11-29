@@ -706,6 +706,7 @@ jobs:
       # keyring (build/launcher.sh's check_launcher)
       - name: Check the signed code, also quarantined
         if: vars.MACOS_SIGNING == 'on'
+        timeout-minutes: 15
         run: |
           set -uo pipefail
           for f in "$RUNNER_TEMP/mac-sign.keychain-db" "$RUNNER_TEMP/mac-sign.p12" "$RUNNER_TEMP/mac-sign-api-key.p8"; do
@@ -770,12 +771,17 @@ jobs:
           # LaunchServices (open) on the quarantined copy, never moved by Finder, so macOS may translocate
           # it to a random read-only copy. Which folder its launcher uses (its "archive folder" line, on
           # stderr and in the unified log) and whether it said "translocated". Then it is ended (SIGTERM
-          # to the launcher ends its Python too). No line in 30 s is reported, e.g. a Gatekeeper prompt
+          # to the launcher ends its Python too). No line in 30 s is reported, e.g. a Gatekeeper prompt.
+          # Round 46246731855 hung here (over 84 min; 9 s in the round before this block), most likely
+          # open waiting on a first-open prompt nobody answers (not yet seen): open and log show each
+          # get a time limit, open's exit 142 (SIGALRM) is reported as "blocked", and the step 15 min
           app="${client%/}/RDP Kit Client.app"
           : > "$L/app-open.err"
-          open -n --stderr "$L/app-open.err" "$app" > "$L/app-open.out" 2>&1 || echo "open: exit $?" >> "$L/app-open.out"
+          with_timeout 40 open -n --stderr "$L/app-open.err" "$app" > "$L/app-open.out" 2>&1 ||
+            { rc=$?; [ "$rc" = 142 ] && echo "open: blocked for 40 s (a prompt?)" >> "$L/app-open.out" ||
+              echo "open: exit $rc" >> "$L/app-open.out"; }
           for _ in $(seq 1 30); do grep -q 'archive folder' "$L/app-open.err" && break; sleep 1; done
-          log show --last 3m --style compact \
+          with_timeout 60 log show --last 3m --style compact \
             --predicate 'subsystem == "io.github.congzhangzh.rdp-kit-client"' > "$L/app-open.log" 2> /dev/null || true
           folder=$(sed -n 's/.*archive folder \(.*\)$/\1/p' "$L/app-open.err" "$L/app-open.log" | head -1)
           tl=$(grep -h -o 'translocated[^"]*' "$L/app-open.err" "$L/app-open.log" | head -1)
