@@ -1,0 +1,3 @@
+/* RDP Kit Client.app, fr (made by build/macos/make-strings.py) */
+"NSCameraUsageDescription" = "RDP Kit Client partage votre caméra avec l’ordinateur distant pendant la connexion.";
+"NSMicrophoneUsageDescription" = "RDP Kit Client envoie le son de votre micro à l’ordinateur distant pendant la connexion.";
