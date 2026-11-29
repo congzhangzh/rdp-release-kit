@@ -22,9 +22,11 @@ case $KIND in
     windows)
         # make, and a native C compiler (gcc, libc6-dev): FFmpeg's own build (the client's LGPL
         # decoders, build-windows-client.sh) compiles helper programs for the build machine;
-        # without one its configure stops: "Host compiler lacks C11 support" (run 46025115343)
+        # without one its configure stops: "Host compiler lacks C11 support" (run 46025115343).
+        # bzip2: libusb's release is a .tar.bz2 only, and tar runs bzip2 to unpack it (without it
+        # both Windows builds stopped at unpack libusb, round 46318171306)
         PACKAGES=(cmake ninja-build meson nasm pkg-config python3 zip file curl git gnupg
-                  xz-utils ca-certificates ccache rsync make gcc libc6-dev) ;;
+                  xz-utils bzip2 ca-certificates ccache rsync make gcc libc6-dev) ;;
     wasm)
         PACKAGES=(ninja-build meson pkg-config zip ccache rsync) ;;
     xrdp)
