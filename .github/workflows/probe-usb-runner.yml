@@ -28,6 +28,10 @@
 # README's udev rule tagged the device on trigger and replug; the client came 13 s after "ready",
 # before the report task's first report, and NLA said access denied, 0x5): windows-vm.sh waits for
 # the report task's account line (Users, Administrators, Remote Desktop Users) before the client.
+# v9 (after v8's run 46227326824: the report task ran every 5 s, but each group add failed, "Member
+# KITUSB\kitusb was not found in group", as Shell-Setup's had, 0x8007056b): the computer is KITVM,
+# no longer the account's own name, windows-vm.sh refuses the two alike, and a failed add reports
+# the SID the name resolves to.
 name: probe-usb-runner
 
 on:

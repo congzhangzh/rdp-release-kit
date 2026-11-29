@@ -60,6 +60,11 @@ text = open(os.path.join(src, "autounattend.xml"), encoding="utf-8").read()
 fill("autounattend.xml", text.replace("@USER@", escape(user)).replace("@PASSWORD@", escape(password)))
 import xml.etree.ElementTree as ET
 ns = {"u": "urn:schemas-microsoft-com:unattend"}
+# a local account named like the computer: a lookup of the name finds the computer, and every group
+# add fails (probe v8: KITUSB and kitusb, "member not found", 0x8007056b in Shell-Setup too)
+for name in ET.parse(os.path.join(dst, "autounattend.xml")).iterfind(".//u:ComputerName", ns):
+    if name.text.strip().lower() == user.lower():
+        sys.exit(f"autounattend.xml: the account's name is the computer's ({name.text.strip()})")
 for path in ET.parse(os.path.join(dst, "autounattend.xml")).iterfind(".//u:RunSynchronousCommand/u:Path", ns):
     if len(path.text) > 259:
         sys.exit(f"autounattend.xml: a RunSynchronous Path of {len(path.text)} characters (Setup takes 259): {path.text[:60]}")

@@ -22,6 +22,11 @@ while ($true) {
                 $in += $groups[$sid]
             }
             $account = "account ${user}: $($in -join ', ')"
+            if ($in -match 'failed') {
+                # which SID the name resolves to, beside the account's own (probe v8: the computer's name)
+                try { $looked = ([Security.Principal.NTAccount]$user).Translate([Security.Principal.SecurityIdentifier]).Value } catch { $looked = $_.Exception.Message }
+                $account += "`naccount lookup: $user -> $looked; the account's SID $((Get-LocalUser -Name $user).SID.Value); computer $env:COMPUTERNAME"
+            }
         }
         $sessions = (qwinsta 2>&1 | Out-String)
         $usb = Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue |
