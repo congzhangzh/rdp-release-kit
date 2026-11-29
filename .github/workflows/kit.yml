@@ -766,6 +766,30 @@ jobs:
               r=accepted || r=rejected
             echo "INFO  ${s#"$WORK"/} (a script, unsigned): Gatekeeper $r for a double-click"
           done
+          # INFO (not blocking yet): RDP Kit Client.app opened the way a user opens a fresh download:
+          # LaunchServices (open) on the quarantined copy, never moved by Finder, so macOS may translocate
+          # it to a random read-only copy. Which folder its launcher uses (its "archive folder" line, on
+          # stderr and in the unified log) and whether it said "translocated". Then it is ended (SIGTERM
+          # to the launcher ends its Python too). No line in 30 s is reported, e.g. a Gatekeeper prompt
+          app="${client%/}/RDP Kit Client.app"
+          : > "$L/app-open.err"
+          open -n --stderr "$L/app-open.err" "$app" > "$L/app-open.out" 2>&1 || echo "open: exit $?" >> "$L/app-open.out"
+          for _ in $(seq 1 30); do grep -q 'archive folder' "$L/app-open.err" && break; sleep 1; done
+          log show --last 3m --style compact \
+            --predicate 'subsystem == "io.github.congzhangzh.rdp-kit-client"' > "$L/app-open.log" 2> /dev/null || true
+          folder=$(sed -n 's/.*archive folder \(.*\)$/\1/p' "$L/app-open.err" "$L/app-open.log" | head -1)
+          tl=$(grep -h -o 'translocated[^"]*' "$L/app-open.err" "$L/app-open.log" | head -1)
+          if [ -z "$folder" ]; then
+            r="no archive folder line in 30 s (open: $(head -c 200 "$L/app-open.out" | tr '\n' ' '); stderr: $(tail -c 200 "$L/app-open.err" | tr '\n' ' '))"
+          elif [ "$folder" = "${client%/}" ]; then
+            r="its archive folder is the real one"
+          else
+            r="its archive folder is ANOTHER one: $folder"
+          fi
+          echo "INFO  quarantined RDP Kit Client.app through open: $r; ${tl:-no translocated line (not translocated)}"
+          pkill -TERM -f 'RDP Kit Client.app/Contents/MacOS/rdp-kit-client' 2> /dev/null || true
+          sleep 3
+          pkill -KILL -f 'RDP Kit Client.app/Contents/MacOS/rdp-kit-client' 2> /dev/null || true
           echo "$fails failed"
           [ $fails = 0 ]
 
@@ -1837,7 +1861,20 @@ jobs:
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
+          # mac-sign's archives went in (set only when it signed and notarized them): the macOS row
+          # follows what this release really ships, not the switch alone (the product owner)
+          MAC_SIGNED: ${{ needs.mac-sign.outputs.artifact }}
         run: |
+          if [ -n "$MAC_SIGNED" ]; then
+            mac_start="unpack, then double-click \`RDP Kit Client.app\` (keep it in its folder); or, from Terminal, \`./rdp-kit-client.command\` or \`bin/sdl-freerdp /v:server /u:user\`. Signed and notarized by Apple."
+          else
+            mac_start="unpack, then double-click \`rdp-kit-client.command\` (the old \`freerdp-tk.command\` still works; or \`bin/sdl-freerdp /v:server /u:user\`); downloaded with a browser, clear macOS's quarantine first: \`xattr -dr com.apple.quarantine sdl3-freerdp-*\` (not notarized)"
+          fi
+          if [ -n "$MAC_SIGNED" ]; then
+            mac_host_sign="signed with our Developer ID and notarized; the first update from an older release asks once more for the two permissions"
+          else
+            mac_host_sign="signed ad hoc, not notarized: downloaded with a browser, clear macOS's quarantine first (\`xattr -dr com.apple.quarantine FreeRDP-Shadow.app\`)"
+          fi
           freerdp=$(awk '$1 == "freerdp" { print $2 }' sources.lock)
           freerdp_commit=$(awk '$1 == "freerdp" { print $4 }' sources.lock)
           host=$(cd upload && ls freerdp-host-*-windows-x86_64.zip)
@@ -1923,9 +1960,9 @@ jobs:
           | Linux ARM64 | \`sdl3-freerdp-$tag-linux-aarch64.tar.xz\` | the same |
           | Windows x86_64 | \`sdl3-freerdp-$tag-windows-x86_64.zip\` | unzip, then double-click \`rdp-kit-client.cmd\` (the old \`freerdp-tk.cmd\` still works; or \`sdl-freerdp.exe /v:server /u:user\`) |
           | Windows ARM64 | \`sdl3-freerdp-$tag-windows-aarch64.zip\` | the same |
-          | macOS Apple Silicon | \`sdl3-freerdp-$tag-macos-arm64.tar.xz\` | unpack, then double-click \`rdp-kit-client.command\` (the old \`freerdp-tk.command\` still works; or \`bin/sdl-freerdp /v:server /u:user\`); downloaded with a browser, clear macOS's quarantine first: \`xattr -dr com.apple.quarantine sdl3-freerdp-*\` (not notarized) |
+          | macOS Apple Silicon | \`sdl3-freerdp-$tag-macos-arm64.tar.xz\` | $mac_start |
           | xrdp server | see Install xrdp below | |
-          | macOS host Apple Silicon | \`$(cd upload && ls freerdp-host-*-macos-arm64.zip)\` | share a Mac's own screen, the login window included (H.265 from VideoToolbox in hardware, AV1, and AV2 for a client that asks for it first, its sound): unzip, then \`sudo bash ./install-daemon.sh\` (a root LaunchDaemon on 127.0.0.1:3388, its agent at the login window and in each session), then allow Screen & System Audio Recording and Accessibility for \`freerdp-shadow-agent\`; without root, the LaunchAgent app (\`io.github.congzhangzh.freerdp-shadow.plist\`) as before (README.txt; signed with our Developer ID and notarized; the first update from an older release asks once more for the two permissions; CI installs the daemon mode, the grants and the login window are not testable there) |
+          | macOS host Apple Silicon | \`$(cd upload && ls freerdp-host-*-macos-arm64.zip)\` | share a Mac's own screen, the login window included (H.265 from VideoToolbox in hardware, AV1, and AV2 for a client that asks for it first, its sound): unzip, then \`sudo bash ./install-daemon.sh\` (a root LaunchDaemon on 127.0.0.1:3388, its agent at the login window and in each session), then allow Screen & System Audio Recording and Accessibility for \`freerdp-shadow-agent\`; without root, the LaunchAgent app (\`io.github.congzhangzh.freerdp-shadow.plist\`) as before (README.txt; $mac_host_sign; CI installs the daemon mode, the grants and the login window are not testable there) |
           | Windows host x86_64 | \`$host\` | share a Windows PC's own screen (logon and lock screens included, AV2 and AV1, its sound): unzip, then in an administrator's PowerShell \`.\\freerdp-shadow-service.exe install --allow-sas -- /bind-address:127.0.0.1 /port:3388 /gfx-av1 /gfx-av2 -gfx-avc444\` (AV1 only: leave out \`/gfx-av2\`; README.txt) |
           | Windows host ARM64 | \`$host_arm\` | the same, on Windows 11 on ARM (Snapdragon PCs) |
           | Linux host x86_64 | \`$linux_host\` | share a Linux desktop's own screen (AV2 and AV1, its sound). First way, the session manager (GNOME 45 or newer, on Wayland or X11): as root, unpack it in \`/opt\` as \`/opt/freerdp-host\` (owned by root), copy its \`freerdp-shadow-sesman.service\` to \`/etc/systemd/system/\`, then \`sudo systemctl daemon-reload && sudo systemctl enable --now freerdp-shadow-sesman.service\`: one port, 127.0.0.1:3388, each connection to the GNOME session of the user it names (a headless one for the group \`freerdp-headless\`). Without root, and for other X11 desktops: the user unit, the folder in \`~/.local/opt/freerdp-host\` and its \`freerdp-shadow.service\` in \`~/.config/systemd/user/\`, then \`systemctl --user daemon-reload && systemctl --user enable --now freerdp-shadow.service\`. Install one or the other: both take 3388. Keep it on 127.0.0.1 and reach it over SSH (\`ssh -L 13388:127.0.0.1:3388 user@server\`); the login is the account whose session it is (README.txt) |

@@ -11,9 +11,9 @@
 **[最新发布版](https://github.com/congzhangzh/rdp-release-kit/releases/latest)**：
 通过了全部测试的最新构建，以日期命名（`20261025.1`）。
 解压适合你平台的客户端，然后启动 `rdp-kit-client`（Windows：双击 `rdp-kit-client.cmd`；
-macOS：`rdp-kit-client.command`，需先清除下载文件的隔离属性，见下文），即 RDP Kit Client，一个用来保存和打开连接的窗口；
+macOS：双击解压后文件夹里的 `RDP Kit Client.app`，并让它留在那个文件夹里；macOS 会问一次是否打开从互联网下载的应用），即 RDP Kit Client，一个用来保存和打开连接的窗口；
 它自带 Python 和 Tk，无需安装任何东西。旧名 `freerdp-tk`（`freerdp-tk.cmd`、`freerdp-tk.command`）仍然可用：
-它会提示新名字，然后启动 `rdp-kit-client`。也可以直接运行客户端：
+它会提示新名字，然后启动 `rdp-kit-client`。在 macOS 上，请在终端里运行 `.command` 文件：双击它们会被拒绝。也可以直接运行客户端：
 `bin/sdl-freerdp /v:server /u:user`（Windows：`sdl-freerdp.exe`）。
 发布说明中有每个平台的表格、校验和，以及如何验证文件来源。
 
@@ -105,7 +105,6 @@ sudo bash ./install-daemon.sh
 
 ```sh
 cp -R FreeRDP-Shadow.app /Applications/
-xattr -dr com.apple.quarantine /Applications/FreeRDP-Shadow.app
 cp io.github.congzhangzh.freerdp-shadow.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.congzhangzh.freerdp-shadow.plist
 ```

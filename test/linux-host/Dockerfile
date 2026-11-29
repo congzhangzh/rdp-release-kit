@@ -25,6 +25,6 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && rm -rf /var/lib/apt/lists/*
 # what a container has no use for, and what would fail in one
 RUN systemctl mask systemd-udev-trigger.service systemd-networkd.service \
-        systemd-resolved.service systemd-firstboot.service > /dev/null 2>&1; \
+        systemd-resolved.service systemd-firstboot.service upower.service > /dev/null 2>&1; \
     useradd -m -u 1000 -s /bin/bash tester
 CMD ["/usr/lib/systemd/systemd"]

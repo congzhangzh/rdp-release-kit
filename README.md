@@ -13,11 +13,11 @@ no upstream source.
 **[The latest release](https://github.com/congzhangzh/rdp-release-kit/releases/latest)**:
 the newest build that passed every test, named by its date (`20261025.1`).
 Unpack the client for your platform and start `rdp-kit-client` (Windows:
-double-click `rdp-kit-client.cmd`; macOS: `rdp-kit-client.command`, after clearing
-the download's quarantine, see below): RDP Kit Client, a window to save and open
+double-click `rdp-kit-client.cmd`; macOS: double-click `RDP Kit Client.app` in the unpacked
+folder, and keep it there; macOS asks once whether to open an app downloaded from the internet): RDP Kit Client, a window to save and open
 connections; it brings its own Python and Tk, nothing to install. Its old name,
 `freerdp-tk` (`freerdp-tk.cmd`, `freerdp-tk.command`), still works: it says so and
-starts `rdp-kit-client`. Or run the client
+starts `rdp-kit-client`. On macOS, open the `.command` files from Terminal: a double-click on them is refused. Or run the client
 directly: `bin/sdl-freerdp /v:server /u:user` (Windows: `sdl-freerdp.exe`).
 The release notes have a table per platform, the checksums and how to
 verify a file's origin.
@@ -111,7 +111,6 @@ Without root, for your own session only: the LaunchAgent app.
 
 ```sh
 cp -R FreeRDP-Shadow.app /Applications/
-xattr -dr com.apple.quarantine /Applications/FreeRDP-Shadow.app
 cp io.github.congzhangzh.freerdp-shadow.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.congzhangzh.freerdp-shadow.plist
 ```
@@ -182,7 +181,7 @@ are made for.
 | Linux, no display | RDP Kit Client's window | Tk draws through X11 (on a Wayland desktop through XWayland), so it needs a desktop session. The client itself still runs from a terminal with `/v:`. |
 | Linux on Arch, ARM64 | not tested | Arch publishes x86_64 images only, so the smoke test runs Arch on x86_64 alone. |
 | Windows 7, 8, 8.1; 32-bit x86 | not supported; not built | The client uses the Universal C Runtime that is part of Windows 10 and later (llvm-mingw's UCRT target), and the bundled CPython 3.13 is built for Windows 10 and later. 32-bit Windows is not built. |
-| macOS, a browser download | starts only after `xattr -dr com.apple.quarantine <folder>` | The client and its Python are signed ad hoc, not notarized by Apple (that needs a paid developer account), so Gatekeeper refuses a quarantined download. |
+| macOS, double-clicking `rdp-kit-client.command` (or `freerdp-tk.command`) from a browser download | refused: "no usable signature" | A script can't carry a signature inside a .tar.xz, so Gatekeeper won't open it by a double-click. Double-click `RDP Kit Client.app` instead, or run the script from Terminal. Everything else in the macOS archives is signed with our Developer ID and notarized by Apple. |
 | macOS 11 and older | not supported | The client is built for macOS 12 (`MACOSX_DEPLOYMENT_TARGET`), the oldest release with security updates until 2024 that every Apple Silicon Mac and Intel Macs from 2015 run. |
 | xrdp packages | RHEL/Alma/Rocky, openSUSE; releases older than those listed | Not built (the kit's lists, `distros.list` and `deps/`, cover Debian, Ubuntu and Fedora); EPEL has an xrdp for RHEL's family. xorgxrdp is an Xorg driver that must match its Xorg server exactly, so each release gets its own build. |
 | xrdp packages | Debian 12 | Not built since the kit builds one xrdp, ours: its GNOME backend uses Mutter's remote desktop API of GNOME 46 and newer, and Debian 12 has GNOME 43. |

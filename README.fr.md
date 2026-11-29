@@ -13,11 +13,11 @@ ni au projet xrdp, et il ne modifie aucun code source amont.
 **[La dernière version](https://github.com/congzhangzh/rdp-release-kit/releases/latest)** :
 la build la plus récente à avoir réussi tous les tests, nommée d'après sa date (`20261025.1`).
 Décompressez le client pour votre plateforme et lancez `rdp-kit-client` (Windows :
-double-cliquez sur `rdp-kit-client.cmd` ; macOS : `rdp-kit-client.command`, après avoir levé
-la quarantaine du téléchargement, voir plus bas) : RDP Kit Client, une fenêtre pour enregistrer et ouvrir des
+double-cliquez sur `rdp-kit-client.cmd` ; macOS : double-cliquez sur `RDP Kit Client.app` dans le dossier
+décompressé, et laissez-la dans ce dossier ; macOS demande une fois s'il faut ouvrir une app téléchargée sur Internet) : RDP Kit Client, une fenêtre pour enregistrer et ouvrir des
 connexions ; il embarque son propre Python et Tk, rien à installer. Son ancien nom,
 `freerdp-tk` (`freerdp-tk.cmd`, `freerdp-tk.command`), fonctionne toujours : il le signale, puis
-lance `rdp-kit-client`. Vous pouvez aussi lancer
+lance `rdp-kit-client`. Sur macOS, lancez les fichiers `.command` depuis le Terminal : un double-clic sur eux est refusé. Vous pouvez aussi lancer
 directement le client : `bin/sdl-freerdp /v:server /u:user` (Windows : `sdl-freerdp.exe`).
 Les notes de version contiennent un tableau par plateforme, les sommes de contrôle et la façon de
 vérifier l'origine d'un fichier.
@@ -112,7 +112,6 @@ Sans root, pour votre propre session seulement : l'app LaunchAgent.
 
 ```sh
 cp -R FreeRDP-Shadow.app /Applications/
-xattr -dr com.apple.quarantine /Applications/FreeRDP-Shadow.app
 cp io.github.congzhangzh.freerdp-shadow.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.congzhangzh.freerdp-shadow.plist
 ```

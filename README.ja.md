@@ -13,11 +13,11 @@
 **[最新リリース](https://github.com/congzhangzh/rdp-release-kit/releases/latest)**:
 すべてのテストに合格した最新のビルドで、日付が名前になっています(`20261025.1`)。
 お使いのプラットフォーム用のクライアントを展開し、`rdp-kit-client` を起動してください
-(Windows: `rdp-kit-client.cmd` をダブルクリック。macOS: `rdp-kit-client.command`。
-ダウンロードしたファイルの隔離属性を解除してから実行します。下記参照)。RDP Kit Clientは接続の保存と
+(Windows: `rdp-kit-client.cmd` をダブルクリック。macOS: 展開したフォルダーの `RDP Kit Client.app` をダブルクリックします。
+アプリはそのフォルダーに置いたままにしてください。インターネットからダウンロードしたアプリを開くか、macOSが一度だけ確認します)。RDP Kit Clientは接続の保存と
 オープンを行うウィンドウです。Python と Tk は同梱されているため、別途インストールするものはありません。
 旧名の `freerdp-tk`(`freerdp-tk.cmd`、`freerdp-tk.command`)も引き続き使えます。新しい名前を知らせてから
-`rdp-kit-client` を起動します。
+`rdp-kit-client` を起動します。macOSでは、`.command`ファイルはターミナルから実行してください。ダブルクリックでは開けません。
 クライアントを直接実行することもできます:
 `bin/sdl-freerdp /v:server /u:user`(Windows: `sdl-freerdp.exe`)。
 リリースノートには、プラットフォームごとの表、チェックサム、ファイルの出所を確認する方法が載っています。
@@ -111,7 +111,6 @@ rootなしで、自分のセッションだけを共有する場合: LaunchAgent
 
 ```sh
 cp -R FreeRDP-Shadow.app /Applications/
-xattr -dr com.apple.quarantine /Applications/FreeRDP-Shadow.app
 cp io.github.congzhangzh.freerdp-shadow.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.congzhangzh.freerdp-shadow.plist
 ```
