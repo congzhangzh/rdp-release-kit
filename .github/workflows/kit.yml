@@ -477,6 +477,272 @@ jobs:
           path: out
           retention-days: 7
 
+  # B5a: the macOS client and host, signed with the kit's Developer ID and notarized by Apple,
+  # for the release. The build jobs above stay ad hoc, so pull requests and probes need no
+  # secret. This job alone takes the secrets of the GitHub environment macos-signing (its
+  # deployment branch policy: main), and only where the release itself runs: main's own pushes
+  # and runs started by hand on main (a run the release would not publish never signs).
+  # Inside out with build/macos/sign.sh and build/macos/entitlements.map (probe-mac-hardened.yml
+  # runs the same script ad hoc, before any secret); each archive notarized (notarytool, an App
+  # Store Connect API key), its apps stapled; only once every key is gone does the signed code
+  # run: Gatekeeper on a quarantined copy, the client, the bundled Python with Tk and keyring.
+  # The archives keep their names; the release swaps them in (outputs.artifact).
+  mac-sign:
+    needs: [releases, macos, mac-host]
+    if: >-
+      needs.releases.outputs.scope == 'all' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: macos-15
+    environment: macos-signing
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read   # build/newest-artifact.sh
+    outputs:
+      artifact: ${{ steps.pack.outputs.artifact }}
+      client: ${{ steps.pack.outputs.client }}
+      host: ${{ steps.pack.outputs.host }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # each build job's newest attempt (after a rerun a name has one artifact per attempt)
+      - name: The ad hoc archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          WORK=$RUNNER_TEMP/mac-sign
+          echo "WORK=$WORK" >> "$GITHUB_ENV"
+          build/newest-artifact.sh sdl3-freerdp-macos-arm64 "$WORK/in"
+          build/newest-artifact.sh freerdp-host-macos-arm64 "$WORK/in"
+          ls -l "$WORK/in"
+          [ "$(ls "$WORK"/in/sdl3-freerdp-*-macos-*.tar.xz | wc -l)" = 1 ]
+          [ "$(ls "$WORK"/in/freerdp-host-*-macos-*.zip | wc -l)" = 1 ]
+          mkdir -p "$WORK/tree" "$WORK/log" "$WORK/out"
+          tar -C "$WORK/tree" -xf "$WORK"/in/sdl3-freerdp-*-macos-*.tar.xz
+          ditto -x -k "$WORK"/in/freerdp-host-*-macos-*.zip "$WORK/tree"
+          ls "$WORK/tree"
+
+      # The certificate goes into a keychain of this job's own (its password random, made here and
+      # never written down) with Apple's public Developer ID intermediate, both archives are
+      # signed, and the keychain and the .p12 are gone before the step ends, also on a failure.
+      # The identity is the one Developer ID Application certificate of APPLE_TEAM_ID, by its
+      # SHA-1; its name is not printed
+      - name: Sign (Developer ID, hardened runtime)
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          KC=$RUNNER_TEMP/mac-sign.keychain-db
+          P12=$RUNNER_TEMP/mac-sign.p12
+          CA=$RUNNER_TEMP/mac-sign-DeveloperIDG2CA.cer
+          KCPW=$(openssl rand -hex 32)
+          echo "::add-mask::$KCPW"
+          OLD=$(security list-keychains -d user | tr -d '"' | tr '\n' ' ')
+          cleanup() {
+            # shellcheck disable=SC2086 # the user's keychains, one word each
+            security list-keychains -d user -s $OLD || true
+            security delete-keychain "$KC" 2> /dev/null || true
+            rm -f "$P12" "$CA"
+          }
+          trap cleanup EXIT
+          (umask 077 && printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$P12")
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          security import "$P12" -k "$KC" -f pkcs12 -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign > /dev/null
+          rm -f "$P12"
+          # the intermediate the certificate is issued by, in case the image lacks it (public; an
+          # intermediate adds no trust of its own: the chain must still end at Apple's root)
+          if curl -fsSL --retry 3 -o "$CA" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer; then
+            security import "$CA" -k "$KC" > /dev/null 2>&1 || true
+          fi
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCPW" "$KC" > /dev/null
+          # shellcheck disable=SC2086
+          security list-keychains -d user -s "$KC" $OLD
+          ids=$(security find-identity -v -p codesigning "$KC" |
+            awk -v team="($APPLE_TEAM_ID)\"" '/"Developer ID Application: / && index($0, team) { print $2 }')
+          [ "$(printf '%s\n' "$ids" | grep -c .)" = 1 ] ||
+            { echo "the .p12 holds no single valid Developer ID Application identity of APPLE_TEAM_ID"; exit 1; }
+          SIGN_TEAM_ID=$APPLE_TEAM_ID SIGN_REPORT=$WORK/log/sign-report.tsv \
+            build/macos/sign.sh "$ids" build/macos "$WORK/tree"
+
+      # Each archive's folder as a zip to Apple's notary service (it checks every Mach-O inside,
+      # the loose ones too); its answer and log kept, Accepted or not. The apps are then stapled:
+      # a tar.xz or zip cannot carry a ticket, the apps inside can; a loose program (the Python,
+      # winpr-hash) is found by Gatekeeper's online ticket lookup instead. The .p8 is gone at the
+      # step's end, also on a failure
+      - name: Notarize and staple
+        env:
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          P8=$RUNNER_TEMP/mac-sign-api-key.p8
+          trap 'rm -f "$P8"' EXIT
+          (umask 077 && printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$P8")
+          KEY=(--key "$P8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID")
+          mkdir -p "$WORK/notary"
+          fails=0
+          for d in "$WORK"/tree/*/; do
+            name=$(basename "$d")
+            (cd "$WORK/tree" && ditto -c -k --keepParent "$name" "$WORK/notary/$name.zip")
+            xcrun notarytool submit "$WORK/notary/$name.zip" "${KEY[@]}" --wait --timeout 45m \
+              --output-format json > "$WORK/log/$name.notary.json" || true
+            id=$(jq -r '.id // empty' "$WORK/log/$name.notary.json" 2> /dev/null || true)
+            status=$(jq -r '.status // empty' "$WORK/log/$name.notary.json" 2> /dev/null || true)
+            if [ -n "$id" ]; then
+              xcrun notarytool log "$id" "${KEY[@]}" "$WORK/log/$name.notary-log.json" || true
+            fi
+            echo "$name: notarization ${status:-no answer} (submission ${id:-none})"
+            if [ "$status" != Accepted ]; then
+              cat "$WORK/log/$name.notary.json" "$WORK/log/$name.notary-log.json" 2> /dev/null || true
+              fails=$((fails + 1))
+            fi
+          done
+          rm -f "$P8"
+          [ $fails = 0 ]
+          # the ticket can take a moment to reach what stapler reads
+          for app in "$WORK"/tree/*/*.app; do
+            for try in 1 2 3 4 5 6; do
+              xcrun stapler staple "$app" && break
+              [ $try != 6 ] || exit 1
+              sleep 30
+            done
+            xcrun stapler validate "$app"
+          done
+
+      # From here on no key is on the runner, so the signed code may run. Each app: its signature,
+      # Gatekeeper's verdict (spctl: "Notarized Developer ID"), the stapled ticket; then a copy of
+      # the whole tree with the quarantine a browser's download gets, which Gatekeeper must accept
+      # as it is: the apps, the client through bin/sdl-freerdp, the bundled Python loading Tk and
+      # keyring (build/launcher.sh's check_launcher)
+      - name: Check the signed code, also quarantined
+        run: |
+          set -uo pipefail
+          for f in "$RUNNER_TEMP/mac-sign.keychain-db" "$RUNNER_TEMP/mac-sign.p12" "$RUNNER_TEMP/mac-sign-api-key.p8"; do
+            [ ! -e "$f" ] || { echo "a key file is still here: $f"; exit 1; }
+          done
+          fails=0
+          check() { if [ "$2" = 1 ]; then echo "PASS  $1"; else echo "FAIL  $1"; fails=$((fails + 1)); fi; }
+          # with_timeout <s> <command...>: a blocked start must not hang the job
+          with_timeout() { perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$@"; }
+          L=$WORK/log
+          Q=$WORK/quarantined
+          ditto "$WORK/tree" "$Q"
+          q="0081;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)"
+          find "$Q" ! -type l -exec xattr -w com.apple.quarantine "$q" {} +
+          for tree in "$WORK/tree" "$Q"; do
+            for app in "$tree"/*/*.app; do
+              n=${app#"$WORK"/}
+              codesign --verify --deep --strict -vv "$app" > "$L/verify.txt" 2>&1 && ok=1 || ok=0
+              check "$n: codesign --verify --deep --strict" "$ok"
+              spctl --assess --type execute -vv "$app" > "$L/spctl.txt" 2>&1 && ok=1 || ok=0
+              cat "$L/spctl.txt" >> "$L/spctl-all.txt"
+              grep -q "source=Notarized Developer ID" "$L/spctl.txt" || ok=0
+              check "$n: spctl accepts it (Notarized Developer ID)" "$ok"
+              xcrun stapler validate "$app" > /dev/null 2>&1 && ok=1 || ok=0
+              check "$n: the ticket is stapled" "$ok"
+            done
+          done
+          client=$(ls -d "$Q"/sdl3-freerdp-*/)
+          host=$(ls -d "$Q"/freerdp-host-*/)
+          with_timeout 60 "$client/bin/sdl-freerdp" --version > "$L/version.txt" 2>&1 && ok=1 || ok=0
+          head -1 "$L/version.txt"
+          check "quarantined: bin/sdl-freerdp --version" "$ok"
+          with_timeout 60 "$client/bin/sdl-freerdp" /buildconfig 2> /dev/null | tr ' ' '\n' > "$L/buildconfig.txt"
+          grep -q -x "CHANNEL_RDPECAM_CLIENT=ON" "$L/buildconfig.txt" && ok=1 || ok=0
+          check "quarantined: bin/sdl-freerdp /buildconfig (the camera channel)" "$ok"
+          # shellcheck source=build/launcher.sh
+          (. build/launcher.sh && check_launcher "$client") > "$L/launcher.txt" 2>&1 && ok=1 || ok=0
+          cat "$L/launcher.txt"
+          check "quarantined: the bundled Python imports Tk, rdp_kit_client and keyring" "$ok"
+          codesign -d --entitlements - --xml "$client/FreeRDP.app" > "$L/client-entitlements.plist" 2> /dev/null
+          grep -q com.apple.security.device.camera "$L/client-entitlements.plist" &&
+            grep -q com.apple.security.device.audio-input "$L/client-entitlements.plist" && ok=1 || ok=0
+          check "FreeRDP.app has the camera and microphone entitlements" "$ok"
+          # INFO only: the loose programs (no ticket can be stapled to them) by Apple's online
+          # lookup, Apple's own pre-flight check of each app, and Gatekeeper's verdict on the
+          # unsigned start scripts a user double-clicks
+          for f in "$client/python/bin/python3" "$host/winpr-hash"; do
+            codesign --verify -R=notarized --check-notarization -vv "$f" >> "$L/notarized-loose.txt" 2>&1 && r=yes || r=no
+            echo "INFO  ${f#"$WORK"/}: notarized, by the online lookup: $r"
+          done
+          for app in "$Q"/*/*.app; do
+            syspolicy_check distribution "$app" >> "$L/syspolicy_check.txt" 2>&1 ||
+              echo "INFO  syspolicy_check distribution has findings for ${app#"$WORK"/} (log/syspolicy_check.txt)"
+          done
+          for s in "$client/rdp-kit-client.command" "$client/bin/sdl-freerdp"; do
+            spctl --assess --type open --context context:primary-signature -vv "$s" >> "$L/spctl-scripts.txt" 2>&1 &&
+              r=accepted || r=rejected
+            echo "INFO  ${s#"$WORK"/} (a script, unsigned): Gatekeeper $r for a double-click"
+          done
+          echo "$fails failed"
+          [ $fails = 0 ]
+
+      # the release's host test, now on the signed and quarantined copy: the hardened runtime with
+      # ScreenCaptureKit, the input and the encoders. Not blocking, as mac-host-test is not
+      - name: The signed host with the signed client (test/mac-host.sh)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 20
+        run: >
+          test/mac-host.sh "$(ls -d "$WORK"/quarantined/freerdp-host-*/)"
+          "$(ls -d "$WORK"/quarantined/sdl3-freerdp-*/)" "$WORK/log/mac-host"
+
+      # the archives again, as the build made them (build-macos-client.sh), with the same names;
+      # their file lists may differ only by the stapled tickets (<app>/Contents/CodeResources)
+      - name: Pack
+        id: pack
+        run: |
+          set -euo pipefail
+          xattr -cr "$WORK/tree"
+          client=$(basename "$WORK"/in/sdl3-freerdp-*-macos-*.tar.xz)
+          host=$(basename "$WORK"/in/freerdp-host-*-macos-*.zip)
+          COPYFILE_DISABLE=1 /usr/bin/tar -cJf "$WORK/out/$client" --no-mac-metadata --uid 0 --gid 0 \
+            -C "$WORK/tree" "${client%.tar.xz}"
+          (cd "$WORK/tree" && ditto -c -k --keepParent "${host%.zip}" "$WORK/out/$host")
+          tar -tf "$WORK/in/$client" | sort > "$WORK/log/client.before"
+          tar -tf "$WORK/out/$client" | sort > "$WORK/log/client.after"
+          zipinfo -1 "$WORK/in/$host" | grep -v -e '^__MACOSX/' -e '/\._' | sort > "$WORK/log/host.before"
+          zipinfo -1 "$WORK/out/$host" | grep -v -e '^__MACOSX/' -e '/\._' | sort > "$WORK/log/host.after"
+          for a in client host; do
+            gone=$(comm -23 "$WORK/log/$a.before" "$WORK/log/$a.after")
+            new=$(comm -13 "$WORK/log/$a.before" "$WORK/log/$a.after" | grep -v '\.app/Contents/CodeResources$' || true)
+            [ -z "$gone$new" ] || { echo "$a: the signed archive's files differ: gone [$gone] new [$new]"; exit 1; }
+          done
+          (cd "$WORK/out" && shasum -a 256 -- * | tee "$WORK/log/SHA256SUMS.signed")
+          {
+            echo "artifact=mac-signed"
+            echo "client=$client"
+            echo "host=$host"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac-signed
+          path: ${{ runner.temp }}/mac-sign/out/*
+          if-no-files-found: error
+          retention-days: 3
+      # the signing report, notarytool's answers and logs, the checks (no key, no password)
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-sign-log
+          path: ${{ runner.temp }}/mac-sign/log
+          retention-days: 7
+
+      # whatever happened above: no keychain, certificate or API key left on the runner
+      - name: Remove the keys
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/mac-sign.keychain-db" 2> /dev/null || true
+          rm -f "$RUNNER_TEMP/mac-sign.p12" "$RUNNER_TEMP/mac-sign-api-key.p8" "$RUNNER_TEMP/mac-sign-DeveloperIDG2CA.cer"
+
   # The Linux host: FreeRDP's shadow server for GNOME (Mutter, Wayland or X11) and
   # other X11 desktops in one binary (build.sh with HOST=1, freerdp_linux_host),
   # x86_64 and aarch64, each natively on its own runner as the clients are. Tested
@@ -1294,7 +1560,7 @@ jobs:
   # download (docs/RELEASE.md, "Products and channels")
   release:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: [build, windows, windows-hevc, windows-camera, macos, mac-host, mac-host-test, linux-host, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, xrdp, mutter, wasm, demo, windows-host]
+    needs: [build, windows, windows-hevc, windows-camera, macos, mac-host, mac-host-test, mac-sign, linux-host, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, xrdp, mutter, wasm, demo, windows-host]
     runs-on: ubuntu-24.04
     # one at a time across commits: each counts N from the releases before it,
     # so two pushes close together get .1 and .2, not both .1 (the second
@@ -1334,6 +1600,23 @@ jobs:
           pattern: freerdp-host-macos-*
           path: dist
           merge-multiple: true
+      # B5a: the macOS client and host as mac-sign signed and notarized them, in place of the
+      # build jobs' ad hoc archives: the same names, all of them, or the release stops (the
+      # checksums below, SHA256SUMS, are made from these)
+      - name: The macOS archives, signed and notarized (mac-sign)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.mac-sign.outputs.artifact }}
+        run: |
+          build/newest-artifact.sh "$ARTIFACT" mac-signed
+          adhoc=$(cd dist && ls sdl3-freerdp-*-macos-*.tar.xz freerdp-host-*-macos-*.zip | sort)
+          signed=$(cd mac-signed && ls | sort)
+          if [ -z "$adhoc" ] || [ "$adhoc" != "$signed" ]; then
+            echo "mac-sign's archives [$signed] are not the build's [$adhoc]"
+            exit 1
+          fi
+          for f in $signed; do cp "mac-signed/$f" "dist/$f"; done
+          (cd mac-signed && sha256sum -- *)
       # the videos, each from its job's newest attempt: after `gh run rerun --failed` a name
       # has one artifact per attempt, and download-artifact by name took the first one
       # (20261103.11 lost the rerun's KDE video); build/newest-artifact.sh takes the newest.
