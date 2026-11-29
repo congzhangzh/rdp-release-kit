@@ -507,6 +507,7 @@ jobs:
       actions: read   # build/newest-artifact.sh
     outputs:
       artifact: ${{ steps.pack.outputs.artifact }}
+      secrets: ${{ steps.precheck.outputs.ready }}
       client: ${{ steps.pack.outputs.client }}
       host: ${{ steps.pack.outputs.host }}
     steps:
@@ -522,6 +523,41 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # Every round, signing on or off: what the six secrets hold, by length and kind only (never
+      # a value): each one set or EMPTY and of the right form, the .p12's identities by kind and
+      # team, whether Apple's notary service takes the API key; the last line "ready: yes" or
+      # "ready: no (fix: ...)". In the step summary and mac-sign-log. With MACOS_SIGNING on, "ready:
+      # no" stops here, before a runner minute goes to signing
+      - name: The signing secrets, checked (build/macos/secrets-precheck.sh)
+        id: precheck
+        env:
+          MACOS_SIGNING: ${{ vars.MACOS_SIGNING }}
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mac-sign/log"
+          R=$RUNNER_TEMP/mac-sign/log/secrets-precheck.txt
+          build/macos/secrets-precheck.sh "$R"
+          ready=$(tail -1 "$R")
+          {
+            echo "### macOS signing: MACOS_SIGNING=${MACOS_SIGNING:-unset}, $ready"
+            echo '```'
+            cat "$R"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          if [ "$MACOS_SIGNING" = on ] && [ "$ready" != "ready: yes" ]; then
+            echo "::error::MACOS_SIGNING is on but the signing secrets are not $ready"
+            exit 1
+          elif [ "$ready" != "ready: yes" ]; then
+            echo "::notice::macOS signing secrets $ready"
+          fi
 
       # each build job's newest attempt (after a rerun a name has one artifact per attempt)
       - name: The ad hoc archives
