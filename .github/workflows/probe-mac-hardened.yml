@@ -1,0 +1,51 @@
+# Probe (branch probe-mac-hardened only; publishes nothing, no secrets, uploads logs): B5a's
+# hardened runtime before any Developer ID is used. The macOS client and host as the kit's newest
+# release ships them (its assets, checked against its SHA256SUMS), signed again AD HOC but with
+# --options runtime and the release's entitlements, by build/macos/sign.sh: the same script and
+# map kit.yml's mac-sign runs with the Developer ID, so the probe walks the release's signing
+# path. Then the macOS checks that matter (test/mac-hardened.sh): the client's shim and camera
+# channel, the bundled Python with Tk and keyring, the host with the client (AV1, AV2, frames),
+# the daemon mode. What it cannot show (only mac-sign's first run on main can): library
+# validation with a Team ID, notarization, Gatekeeper on a quarantined download, stapling.
+name: probe-mac-hardened
+
+on:
+  push:
+    branches: [probe-mac-hardened]
+
+permissions:
+  contents: read
+
+jobs:
+  hardened:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The newest release's macOS client and host
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          echo "kit release $tag" | tee release.txt
+          mkdir dl
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D dl -p SHA256SUMS \
+            -p 'sdl3-freerdp-*-macos-arm64.tar.xz' -p 'freerdp-host-*-macos-arm64.zip'
+          (cd dl && grep -E ' (sdl3-freerdp-.*-macos-arm64\.tar\.xz|freerdp-host-.*-macos-arm64\.zip)$' SHA256SUMS |
+            shasum -a 256 -c -)
+          ls -l dl
+      - name: Hardened runtime, ad hoc (test/mac-hardened.sh)
+        run: >
+          test/mac-hardened.sh "$(ls dl/sdl3-freerdp-*-macos-arm64.tar.xz)"
+          "$(ls dl/freerdp-host-*-macos-arm64.zip)" out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-mac-hardened
+          path: |
+            out
+            !out/work
+            release.txt
+          retention-days: 7

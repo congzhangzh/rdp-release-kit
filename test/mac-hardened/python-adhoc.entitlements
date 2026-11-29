@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The probe's ad hoc Python only (test/mac-hardened/entitlements.map): library validation off,
+     which ad hoc code needs to load its own libraries under the hardened runtime. Never in a
+     release (build/macos/entitlements.map gives the Python none). -->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>

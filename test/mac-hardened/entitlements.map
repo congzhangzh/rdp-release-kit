@@ -1,0 +1,10 @@
+# The probe's second map (test/mac-hardened.sh, the "lv" tree): the release's map
+# (build/macos/entitlements.map) plus one line that only an ad hoc signature needs. Ad hoc code has
+# no Team ID, and the hardened runtime's library validation lets a process with no Team ID load
+# only macOS's own libraries: the bundled Python's libpython and its .so modules are refused,
+# ad hoc, whatever else is right. With the Developer ID they carry the same Team ID as the Python
+# and load without it. So this tree takes library validation out of the way, to show whether
+# anything ELSE in the hardened runtime stops the Python (executable memory for ctypes, Tk).
+# Never used for the release.
+*/python/bin/python3* python-adhoc.entitlements
+*/FreeRDP.app ../../build/macos/client.entitlements
