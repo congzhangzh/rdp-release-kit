@@ -114,7 +114,7 @@ fact "client: started"
 found=""
 for _ in $(seq 1 36); do
     sleep 5
-    kill -0 $client_pid 2> /dev/null || { fact "client: exited ($(tail -1 "$OUT/client.log"))"; break; }
+    kill -0 $client_pid 2> /dev/null || { fact "client: exited ($(grep -a '\[ERROR\]' "$OUT/client.log" | head -1 || tail -1 "$OUT/client.log"))"; break; }
     if grep -q -i 'VID_1D6B&PID_0104' "$OUT/guest/pnp.txt" 2> /dev/null; then
         found=$(grep -i 'VID_1D6B&PID_0104' "$OUT/guest/pnp.txt" | head -3 | tr -s ' ' | tr '\n' ';')
         break

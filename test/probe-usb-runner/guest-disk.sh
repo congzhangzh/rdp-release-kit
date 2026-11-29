@@ -53,10 +53,11 @@ else
     exit 0
 fi
 
-# the probe's traces (autounattend.xml's specialize copy, SetupComplete.cmd, guest-setup.ps1),
+# the probe's traces (autounattend.xml's specialize copy, SetupComplete.cmd, guest-setup.ps1, the
+# report task's newest report and error),
 # then Setup's own logs
 for f in kit-specialize.txt Windows/Setup/Scripts/SetupComplete.cmd kit/setupcomplete.txt \
-    kit/setup-transcript.txt \
+    kit/setup-transcript.txt kit/report.txt kit/report-error.txt \
     Windows/Panther/setupact.log Windows/Panther/setuperr.log \
     Windows/Panther/UnattendGC/setupact.log Windows/Panther/UnattendGC/setuperr.log; do
     src=$(find "$MNT" -maxdepth 4 -ipath "$MNT/$f" 2> /dev/null | head -1)

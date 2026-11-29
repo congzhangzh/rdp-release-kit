@@ -15,7 +15,8 @@
 # Not cached (the repository's Actions cache is at its 10 GiB limit): downloaded each run, timed.
 # Ends when the guest's guest-setup.ps1 posts "ready", or its report task posts the devices (the
 # install, OOBE, the first sign-in: 22 minutes in probe v2), with a screenshot every 2 minutes
-# until then (<out>/screens), or after 50 minutes. The guest's serial port is <out>/serial.log
+# until then (<out>/screens), or after 50 minutes; then waits (10 minutes at most) until the
+# report task says the account is in its three groups. The guest's serial port is <out>/serial.log
 # (guest-setup.ps1 writes its facts there too); guest-disk.sh reads the guest's own traces from
 # its disk after the run.
 set -Eeuo pipefail
@@ -112,3 +113,24 @@ if [ -s "$OUT/guest/ready.txt" ]; then
 else
     fact "guest: no ready post, but the report task posts (guest/pnp.txt)"
 fi
+
+# the account: guest-report.ps1 (a SYSTEM task, every 5 s) puts it in Users, Administrators and
+# Remote Desktop Users, and says so in its report's "account" line; a sign-in over RDP waits for
+# that (probe v7, run 46225644497: the client came 13 s after "ready", before the task's first
+# report, and NLA's early user authorization said access denied, 0x5)
+t3=$(date +%s)
+acct=""
+while :; do
+    acct=$(grep -a -m1 '^account ' "$OUT/guest/pnp.txt" 2> /dev/null || true)
+    groups=", ${acct#*: },"
+    if [[ $groups == *", Users,"* && $groups == *", Administrators,"* && $groups == *", Remote Desktop Users,"* ]]; then
+        fact "guest: $acct ($(( $(date +%s) - t3 )) s after ready)"
+        break
+    fi
+    if [ $(( $(date +%s) - t3 )) -ge 600 ]; then
+        python3 -I "$HERE/vm-helper.py" screendump "$WORK/qmp.sock" "$OUT/screens/account.png" || true
+        fact "guest: the account not in its groups 10 minutes after ready: ${acct:-no report from the task (guest/pnp.txt)}"
+        exit 1
+    fi
+    sleep 5
+done

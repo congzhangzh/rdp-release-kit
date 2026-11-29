@@ -4,10 +4,11 @@
 # names VID_1D6B&PID_0104, the client's virtual device redirected into this Windows.
 # It also puts the probe's account (@USER@, filled in by windows-vm.sh) in Users, Administrators
 # and Remote Desktop Users once Windows has made it: Shell-Setup made it but failed to add it to
-# any group on this Windows (probe v5: 0x8007056b), and a sign-in over RDP needs them.
+# any group on this Windows (probe v5: 0x8007056b), and a sign-in over RDP needs them. Its newest
+# report and its newest error also stay on the disk (C:\kit\report.txt, report-error.txt).
 $ErrorActionPreference = "Continue"
 $user = '@USER@'
-$groups = @{ "S-1-5-32-545" = "Users"; "S-1-5-32-544" = "Administrators"; "S-1-5-32-555" = "Remote Desktop Users" }
+$groups = [ordered]@{ "S-1-5-32-545" = "Users"; "S-1-5-32-544" = "Administrators"; "S-1-5-32-555" = "Remote Desktop Users" }
 while ($true) {
     try {
         $account = "account ${user}: missing"
@@ -28,9 +29,10 @@ while ($true) {
             Select-Object Status, Class, FriendlyName, InstanceId |
             Format-Table -AutoSize | Out-String -Width 400
         $text = "time: $((Get-Date).ToUniversalTime().ToString('HH:mm:ss'))`n$account`n$sessions`n$usb"
+        Set-Content -Path C:\kit\report.txt -Value $text -Encoding UTF8  # guest-disk.sh reads it after the run
         $bytes = [Text.Encoding]::UTF8.GetBytes($text)
         Invoke-WebRequest -UseBasicParsing -Method Post -Uri "http://10.0.2.2:8088/pnp" -Body $bytes `
             -ContentType "text/plain; charset=utf-8" -TimeoutSec 5 | Out-Null
-    } catch { }
+    } catch { Set-Content -Path C:\kit\report-error.txt -Value "$((Get-Date).ToUniversalTime().ToString('HH:mm:ss')) $($_.Exception.Message)" -Encoding UTF8 }
     Start-Sleep -Seconds 5
 }

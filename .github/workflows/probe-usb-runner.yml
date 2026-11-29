@@ -24,6 +24,10 @@
 # v7 (after v6's run 46220512161: Setup stopped in specialize, "Value is invalid" for Order 4's Path,
 # 277 characters where Setup takes 259): the copy is kit-specialize.cmd on the unattend CD, and
 # windows-vm.sh checks every RunSynchronous Path's length before it builds the CD.
+# v8 (after v7's run 46225644497: Windows installed, the guest's side ran from SetupComplete.cmd, the
+# README's udev rule tagged the device on trigger and replug; the client came 13 s after "ready",
+# before the report task's first report, and NLA said access denied, 0x5): windows-vm.sh waits for
+# the report task's account line (Users, Administrators, Remote Desktop Users) before the client.
 name: probe-usb-runner
 
 on:
