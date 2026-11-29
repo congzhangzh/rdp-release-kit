@@ -24,7 +24,7 @@ record() { echo "RECORD  $*"; }
 listening() { nc -z 127.0.0.1 "$1" 2> /dev/null; }
 
 export WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT"
-# the plist's arguments (build/macos/org.freerdp.shadow.plist) on a test port, authentication on
+# the plist's arguments (build/macos/io.github.congzhangzh.freerdp-shadow.plist) on a test port, authentication on
 WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server.wlog "$SERVER" /bind-address:127.0.0.1 /port:$PORT \
     /sec:tls /gfx-av1 /gfx-av2 -gfx-avc444 > "$OUT/server.out" 2>&1 &
 SRV=$!
