@@ -1,0 +1,67 @@
+# Probe (branch probe-mac-precheck only; no secrets, publishes nothing): build/macos/secrets-precheck.sh
+# on a macOS runner with made-up values: all empty; a self-signed code-signing .p12 named like an
+# "Apple Development" identity with a password and a made-up API key (Apple must refuse it); the
+# same .p12 with a wrong password. Each case's report is printed and uploaded.
+name: probe-mac-precheck
+
+on:
+  push:
+    branches: [probe-mac-precheck]
+
+permissions:
+  contents: read
+
+jobs:
+  precheck:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Made-up keys
+        run: |
+          set -euo pipefail
+          mkdir -p fake out
+          cd fake
+          cat > cs.cnf <<'CNF'
+          [req]
+          distinguished_name = dn
+          prompt = no
+          [dn]
+          CN = Apple Development: Probe Person (ABCDE12345)
+          OU = ABCDE12345
+          [ext]
+          keyUsage = critical, digitalSignature
+          extendedKeyUsage = critical, codeSigning
+          basicConstraints = critical, CA:FALSE
+          CNF
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 30 -config cs.cnf -extensions ext
+          openssl pkcs12 -export -inkey k.pem -in c.pem -out cert.p12 -passout pass:probe-pw -legacy 2> /dev/null ||
+            openssl pkcs12 -export -inkey k.pem -in c.pem -out cert.p12 -passout pass:probe-pw
+          openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out AuthKey.p8
+          base64 -i cert.p12 | tr -d '\n' > cert.b64
+          base64 -i AuthKey.p8 | tr -d '\n' > p8.b64
+      - name: Case 1, all empty
+        run: build/macos/secrets-precheck.sh out/case1.txt
+      - name: Case 2, an Apple Development-like .p12, a made-up API key
+        run: |
+          MACOS_CERT_P12_BASE64=$(cat fake/cert.b64) MACOS_CERT_PASSWORD=probe-pw APPLE_TEAM_ID=ABCDE12345 \
+          APPLE_API_KEY_P8_BASE64=$(cat fake/p8.b64) APPLE_API_KEY_ID=ZZZZZ99999 \
+          APPLE_API_ISSUER_ID=12345678-1234-1234-1234-123456789abc PRECHECK_SHOW_ANSWER=1 build/macos/secrets-precheck.sh out/case2.txt
+      - name: Case 3, the wrong password, an empty team id
+        run: |
+          MACOS_CERT_P12_BASE64=$(cat fake/cert.b64) MACOS_CERT_PASSWORD=wrong APPLE_TEAM_ID='' \
+          build/macos/secrets-precheck.sh out/case3.txt
+      - name: No key left behind
+        run: |
+          ls -la "$RUNNER_TEMP" | tee out/runner-temp.txt
+          if ls -d "$RUNNER_TEMP"/mac-precheck.* 2> /dev/null; then exit 1; fi
+          security list-keychains -d user | tee out/keychains.txt
+          if grep -q precheck out/keychains.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-mac-precheck
+          path: out
+          retention-days: 7
