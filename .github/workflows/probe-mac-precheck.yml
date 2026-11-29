@@ -53,6 +53,31 @@ jobs:
         run: |
           MACOS_CERT_P12_BASE64=$(cat fake/cert.b64) MACOS_CERT_PASSWORD=wrong APPLE_TEAM_ID='' \
           build/macos/secrets-precheck.sh out/case3.txt
+      # notarytool crashed (SIGTRAP, no stderr) on case 2's made-up key in run 46235242284: the
+      # same made-up key under two file names, notarytool's version, its crash report if any
+      - name: Experiment, notarytool and a made-up key
+        continue-on-error: true
+        run: |
+          set -u
+          xcrun notarytool --version | tee out/notarytool-version.txt
+          cp fake/AuthKey.p8 fake/mac-sign-api-key.p8
+          cp fake/AuthKey.p8 fake/AuthKey_ZZZZZ99999.p8
+          for k in fake/mac-sign-api-key.p8 fake/AuthKey_ZZZZZ99999.p8; do
+            rc=0
+            xcrun notarytool history --key "$k" --key-id ZZZZZ99999 \
+              --issuer 12345678-1234-1234-1234-123456789abc --output-format json \
+              > "out/history-$(basename "$k").json" 2> "out/history-$(basename "$k").err" || rc=$?
+            echo "INFO  $(basename "$k"): exit $rc"
+            head -c 600 "out/history-$(basename "$k").err"; echo
+          done
+          rc=0
+          xcrun notarytool history --key fake/AuthKey_ZZZZZ99999.p8 --key-id ZZZZZ99999 \
+            --issuer 12345678-1234-1234-1234-123456789abc > out/history-text.txt 2>&1 || rc=$?
+          echo "INFO  text output: exit $rc"; head -c 600 out/history-text.txt; echo
+          mkdir -p out/crash
+          cp ~/Library/Logs/DiagnosticReports/*notarytool* out/crash/ 2> /dev/null || true
+          ls -l out/crash
+          for f in out/crash/*; do [ -f "$f" ] && head -c 3000 "$f"; done || true
       - name: No key left behind
         run: |
           ls -la "$RUNNER_TEMP" | tee out/runner-temp.txt
