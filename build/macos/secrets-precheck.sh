@@ -172,6 +172,9 @@ else
             need "MACOS_CERT_PASSWORD (the .p12's export password) or the .p12"
         fi
     fi
+    # which Xcode xcrun takes (notarytool crashed with SIGTRAP on every made-up key on macos-15:
+    # probe runs 46235966046, 46236223440; a beta or mismatched Xcode is one suspect)
+    say "  Xcode: $(xcode-select -p 2> /dev/null || echo '?'); notarytool: $(xcrun --find notarytool 2> /dev/null || echo '?') $(xcrun notarytool --version 2> /dev/null || echo '?')"
     # --- does Apple take the API key ---
     if [ $p8_ok = 1 ] && [ $kid_ok = 1 ] && [ $iss_ok = 1 ]; then
         # the file under the name Apple gives it (AuthKey_<key id>.p8)
