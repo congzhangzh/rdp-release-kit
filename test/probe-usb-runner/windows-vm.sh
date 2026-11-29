@@ -16,7 +16,7 @@
 # Ends when the guest's guest-setup.ps1 posts "ready", or its report task posts the devices (the
 # install, OOBE, the first sign-in: 22 minutes in probe v2), with a screenshot every 2 minutes
 # until then (<out>/screens), or after 50 minutes; then waits (10 minutes at most) until the
-# report task says the account is in its three groups. The guest's serial port is <out>/serial.log
+# report task says the account is in its three groups, then (20 minutes at most) until OOBE is done. The guest's serial port is <out>/serial.log
 # (guest-setup.ps1 writes its facts there too); guest-disk.sh reads the guest's own traces from
 # its disk after the run.
 set -Eeuo pipefail
@@ -135,6 +135,26 @@ while :; do
     if [ $(( $(date +%s) - t3 )) -ge 600 ]; then
         python3 -I "$HERE/vm-helper.py" screendump "$WORK/qmp.sock" "$OUT/screens/account.png" || true
         fact "guest: the account not in its groups 10 minutes after ready: ${acct:-no report from the task (guest/pnp.txt)}"
+        exit 1
+    fi
+    sleep 5
+done
+
+# the first sign-in: SetupComplete.cmd runs while Windows' OOBE still holds the console as
+# defaultuser0 (it fetches updates); an RDP sign-in then got LOGON_MSG_BUMP_OPTIONS and was logged
+# off 33 s later, before Windows opened URBDRC (probe v9, run 46229717495). The client waits until
+# the report's "setup" line says OOBE is done and defaultuser0 has left the console (20 minutes).
+t4=$(date +%s)
+while :; do
+    state=$(grep -a -m1 '^setup: ' "$OUT/guest/pnp.txt" 2> /dev/null || true)
+    if [[ $state == *"OOBEInProgress=0 SystemSetupInProgress=0;"* && $state != *defaultuser0* ]]; then
+        python3 -I "$HERE/vm-helper.py" screendump "$WORK/qmp.sock" "$OUT/screens/setup-done.png" || true
+        fact "guest: $state ($(( $(date +%s) - t4 )) s after the account)"
+        break
+    fi
+    if [ $(( $(date +%s) - t4 )) -ge 1200 ]; then
+        python3 -I "$HERE/vm-helper.py" screendump "$WORK/qmp.sock" "$OUT/screens/setup.png" || true
+        fact "guest: OOBE not done 20 minutes after the account: ${state:-no setup line (guest/pnp.txt)}"
         exit 1
     fi
     sleep 5

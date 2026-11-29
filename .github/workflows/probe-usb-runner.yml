@@ -32,6 +32,9 @@
 # KITUSB\kitusb was not found in group", as Shell-Setup's had, 0x8007056b): the computer is KITVM,
 # no longer the account's own name, windows-vm.sh refuses the two alike, and a failed add reports
 # the SID the name resolves to.
+# v10 (after v9's run 46229717495: the groups held, the client signed in, but OOBE still had the
+# console as defaultuser0, fetching updates: LOGON_MSG_BUMP_OPTIONS, logged off in 33 s, no URBDRC
+# channel): windows-vm.sh also waits for the report's "setup" line, OOBE done and defaultuser0 gone.
 name: probe-usb-runner
 
 on:
@@ -70,7 +73,7 @@ jobs:
           key: ${{ runner.os }}-win11-eval-26300.9457
 
       - name: Windows in QEMU/KVM
-        timeout-minutes: 75
+        timeout-minutes: 100
         run: sudo --preserve-env=KIT_USB_USER,KIT_USB_PASS test/probe-usb-runner/windows-vm.sh "$RUNNER_TEMP/win" out
 
       - name: Device self-test (protocol, no kernel)

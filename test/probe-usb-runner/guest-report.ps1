@@ -33,7 +33,12 @@ while ($true) {
             Where-Object { $_.InstanceId -match 'USB|VID_' } |
             Select-Object Status, Class, FriendlyName, InstanceId |
             Format-Table -AutoSize | Out-String -Width 400
-        $text = "time: $((Get-Date).ToUniversalTime().ToString('HH:mm:ss'))`n$account`n$sessions`n$usb"
+        # OOBE's state and who holds the console (defaultuser0 while OOBE runs; windows-vm.sh waits)
+        $setup = Get-ItemProperty -Path HKLM:\SYSTEM\Setup -ErrorAction SilentlyContinue
+        $console = (Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).UserName
+        if (-not $console) { $console = "none" }
+        $state = "setup: OOBEInProgress=$($setup.OOBEInProgress) SystemSetupInProgress=$($setup.SystemSetupInProgress); console: $console"
+        $text = "time: $((Get-Date).ToUniversalTime().ToString('HH:mm:ss'))`n$account`n$state`n$sessions`n$usb"
         Set-Content -Path C:\kit\report.txt -Value $text -Encoding UTF8  # guest-disk.sh reads it after the run
         $bytes = [Text.Encoding]::UTF8.GetBytes($text)
         Invoke-WebRequest -UseBasicParsing -Method Post -Uri "http://10.0.2.2:8088/pnp" -Body $bytes `
