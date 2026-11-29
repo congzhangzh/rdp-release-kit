@@ -5,7 +5,7 @@
      Screen Recording and Accessibility; no Dock icon (LSUIElement) -->
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key>          <string>io.github.congzhangzh.freerdp-shadow</string>
+    <key>CFBundleIdentifier</key>          <string>org.freerdp.shadow</string>
     <key>CFBundleName</key>                <string>FreeRDP Shadow</string>
     <key>CFBundleExecutable</key>          <string>freerdp-shadow-cli</string>
     <key>CFBundlePackageType</key>         <string>APPL</string>
