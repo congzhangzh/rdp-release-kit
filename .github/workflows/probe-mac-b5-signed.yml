@@ -1,0 +1,99 @@
+# Probe (branch probe-mac-b5-signed only; no secrets, publishes nothing, uploads logs): b5-signed,
+# the first signed release's tree (the host's id moves to io.github.congzhangzh.freerdp-shadow,
+# B5a.1's "RDP Kit Client.app"), BUILT here as kit.yml's macos and mac-host jobs build it (not the
+# newest release's archives: probe-mac-hardened run 46235242351 could not test the id move). Then,
+# with both archives signed again ad hoc with the hardened runtime by build/macos/sign.sh
+# (test/mac-hardened.sh: the shim, the app, mac-host.sh, mac-daemon.sh), on that same signed tree:
+# test/mac-refused-login.sh, and test/mac-migration.sh over the kit's 20261129.4 (the old id).
+name: probe-mac-b5-signed
+
+on:
+  push:
+    branches: [probe-mac-b5-signed]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [client, host]
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache/macos
+          key: ccache-macos-${{ matrix.what }}-arm64-b5-signed-${{ github.sha }}
+          restore-keys: |
+            ccache-macos-${{ matrix.what == 'host' && 'host-' || '' }}arm64-
+            ccache-macos-arm64-
+      - name: Build tools
+        run: brew install bash meson nasm ccache
+      - name: Build (as the release)
+        env:
+          CCACHE_MAXSIZE: 1G
+          HOST: ${{ matrix.what == 'host' && '1' || '' }}
+        run: ./build-macos.sh arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: probe-${{ matrix.what }}-macos-arm64
+          path: |
+            dist/sdl3-freerdp-*-macos-arm64.tar.xz
+            dist/freerdp-host-*-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  test:
+    needs: [mac]
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: probe-client-macos-arm64
+          path: dl
+      - uses: actions/download-artifact@v8
+        with:
+          name: probe-host-macos-arm64
+          path: dl
+      - name: The built archives
+        run: |
+          ls -l dl
+          unzip -l dl/freerdp-host-*-macos-arm64.zip | grep -E 'io\.github\.congzhangzh\.freerdp-shadow|org\.freerdp\.shadow' || true
+      - name: Hardened runtime, ad hoc, on the built archives (test/mac-hardened.sh)
+        run: >
+          test/mac-hardened.sh "$(ls dl/sdl3-freerdp-*-macos-arm64.tar.xz)"
+          "$(ls dl/freerdp-host-*-macos-arm64.zip)" out
+      - name: The signed host refuses another account, and the client says why
+        if: ${{ !cancelled() }}
+        run: >
+          test/mac-refused-login.sh "$(ls -d out/work/release/freerdp-host-*-macos-arm64)"
+          "$(ls -d out/work/release/sdl3-freerdp-*-macos-arm64)" out/refused-login
+      - name: The host's id move, over the kit's 20261129.4 (the old id)
+        if: ${{ !cancelled() }}
+        run: |
+          git fetch --no-tags --depth=1 origin refs/tags/20261129.4:refs/tags/20261129.4
+          test/mac-migration.sh 20261129.4 "$(ls -d out/work/release/freerdp-host-*-macos-arm64)" out/migration
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-mac-b5-signed
+          path: |
+            out
+            !out/work
+          retention-days: 7
