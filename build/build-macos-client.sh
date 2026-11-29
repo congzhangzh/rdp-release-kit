@@ -35,11 +35,12 @@ OUT=$3
 ARCH=$4
 WORK=${WORK:-$HOME/.cache/rdp-release-kit/macos-$ARCH}
 STAGE=$WORK/stage
-# the bundle ids: the client's FreeRDP.app is new, so it takes our own id at once (the product
-# owner, 2026-11-28: org.freerdp.* is the FreeRDP project's); the host's stays
-# org.freerdp.shadow (its agent .agent) until its move, with a migration, comes with the
-# Developer ID signing
-HOST_ID=org.freerdp.shadow
+# the bundle ids, our own prefix (the product owner, 2026-11-28: org.freerdp.* is the FreeRDP
+# project's): the client's FreeRDP.app, and the host's, moved from org.freerdp.shadow with the
+# Developer ID signing (B5a), so users allow it once more only then; its agent is $HOST_ID.agent,
+# the plists build/macos/$HOST_ID{,.daemon,.agent}.plist; install-daemon.sh and
+# uninstall-daemon.sh remove the old daemon mode's org.freerdp.shadow.{daemon,agent}
+HOST_ID=io.github.congzhangzh.freerdp-shadow
 CLIENT_ID=io.github.congzhangzh.freerdp
 # FreeRDP.app's usage words and the client README's camera paragraph, byte for byte
 # (build/macos/make-strings.py writes this file from the product owner's words)
@@ -293,8 +294,11 @@ if [ -n "${HOST:-}" ]; then
     done
     sed "s/@VERSION@/${VERSION[$FREERDP]}/; s/@MACOS_MIN@/$MACOS_MIN/" \
         "$KIT/build/macos/host-Info.plist" > "$APP/Contents/Info.plist"
-    cp "$KIT/build/macos/org.freerdp.shadow.plist" "$KIT/build/macos/org.freerdp.shadow.daemon.plist" \
-        "$KIT/build/macos/org.freerdp.shadow.agent.plist" "$KIT/build/macos/install-daemon.sh" \
+    # the id is written in host-Info.plist itself: it must be HOST_ID (the plists' labels)
+    id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")
+    [ "$id" = "$HOST_ID" ] || { echo "host-Info.plist: CFBundleIdentifier $id is not $HOST_ID" >&2; exit 1; }
+    cp "$KIT/build/macos/$HOST_ID.plist" "$KIT/build/macos/$HOST_ID.daemon.plist" \
+        "$KIT/build/macos/$HOST_ID.agent.plist" "$KIT/build/macos/install-daemon.sh" \
         "$KIT/build/macos/uninstall-daemon.sh" "$KIT/build/macos/host-README.txt" "$PKG/"
     chmod 755 "$PKG/install-daemon.sh" "$PKG/uninstall-daemon.sh"
     mv "$PKG/host-README.txt" "$PKG/README.txt"

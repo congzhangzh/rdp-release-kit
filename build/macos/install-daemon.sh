@@ -4,18 +4,26 @@
 #   sudo ./install-daemon.sh [--port <port>] [-- <more server options>]
 #
 # run from the unpacked archive. It installs FreeRDP-Shadow.app to /Applications, the root
-# LaunchDaemon org.freerdp.shadow.daemon (the server: clients, TLS, PAM login, encoder; on
-# 127.0.0.1:3388 by default) and the LaunchAgent org.freerdp.shadow.agent (the capture and the
-# input, at the login window and in each user's session), and starts both. Run it again to
-# update or to change the port: it stops what it installed before. It refuses to run while the
-# no-root LaunchAgent org.freerdp.shadow (the same server in a user's session) listens on the
-# same port: remove that one first, or pass --port.
+# LaunchDaemon io.github.congzhangzh.freerdp-shadow.daemon (the server: clients, TLS, PAM login,
+# encoder; on 127.0.0.1:3388 by default) and the LaunchAgent ...freerdp-shadow.agent (the capture
+# and the input, at the login window and in each user's session), and starts both. Run it again
+# to update or to change the port: it stops what it installed before, and without --port keeps
+# the port it had. An install from before the move to our own id (org.freerdp.shadow.daemon and
+# .agent) is stopped and its two plists removed. It refuses to run while a no-root LaunchAgent
+# (the same server in a user's session, old id or new) listens on the same port: remove that one
+# first, or pass --port. A user's own no-root LaunchAgent is never removed.
 # Bash 3.2 (macOS's own) is enough.
 set -eu
 
 APP=/Applications/FreeRDP-Shadow.app
-DAEMON=org.freerdp.shadow.daemon
-AGENT=org.freerdp.shadow.agent
+ID=io.github.congzhangzh.freerdp-shadow
+DAEMON=$ID.daemon
+AGENT=$ID.agent
+# the id before the move (kit releases until 2026-11-29): its daemon and agent are this
+# script's own, so it removes them; a user's own no-root LaunchAgent of that id it leaves
+LEGACY=org.freerdp.shadow
+LEGACY_DAEMON_PLIST=/Library/LaunchDaemons/$LEGACY.daemon.plist
+LEGACY_AGENT_PLIST=/Library/LaunchAgents/$LEGACY.agent.plist
 DAEMON_PLIST=/Library/LaunchDaemons/$DAEMON.plist
 AGENT_PLIST=/Library/LaunchAgents/$AGENT.plist
 LOGS=/var/log/freerdp-shadow
@@ -23,17 +31,26 @@ PB=/usr/libexec/PlistBuddy
 
 die() { echo "install-daemon.sh: $*" >&2; exit 1; }
 
-PORT=3388
+PORT=
 EXTRA=()
 while [ $# -gt 0 ]; do
     case $1 in
         --port) [ $# -ge 2 ] || die "--port needs a number"; PORT=$2; shift 2 ;;
         --port=*) PORT=${1#--port=}; shift ;;
         --) shift; EXTRA=("$@"); break ;;
-        -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option $1 (--help)" ;;
     esac
 done
+# no --port: the port of the daemon installed now (this id's, else the old id's), else 3388
+if [ -z "$PORT" ]; then
+    for f in "$DAEMON_PLIST" "$LEGACY_DAEMON_PLIST"; do
+        [ -f "$f" ] || continue
+        PORT=$("$PB" -c "Print :ProgramArguments" "$f" 2> /dev/null | grep -oE '/port:[0-9]+' | head -1 | cut -d: -f2)
+        if [ -n "$PORT" ]; then echo "== port $PORT, as in $f (--port changes it)"; break; fi
+    done
+    PORT=${PORT:-3388}
+fi
 case $PORT in '' | *[!0-9]*) die "--port: not a number: $PORT" ;; esac
 [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || die "--port: out of range: $PORT"
 [ "$(id -u)" = 0 ] || die "run it with sudo"
@@ -52,27 +69,35 @@ gui_uids() {
         done
 }
 
-# 1. the no-root LaunchAgent org.freerdp.shadow on the same port: refuse
+# 1. a no-root LaunchAgent (the user's own: this id's or the old one) on the same port: refuse
 for uid in $(gui_uids); do
-    info=$(launchctl print "gui/$uid/org.freerdp.shadow" 2> /dev/null) || continue
-    # its /port: argument, or the server's own default (3389)
-    app_port=$(printf '%s\n' "$info" | grep -oE '/port:[0-9]+' | head -1 | cut -d: -f2)
-    app_port=${app_port:-3389}
-    if [ "$app_port" = "$PORT" ]; then
-        user=$(id -un "$uid" 2> /dev/null || echo "uid $uid")
-        die "the LaunchAgent org.freerdp.shadow (the server in $user's session) listens on" \
-            "port $PORT. Remove it first, as $user (README.txt):" \
-            "launchctl bootout gui/$uid/org.freerdp.shadow;" \
-            "rm ~/Library/LaunchAgents/org.freerdp.shadow.plist; or pass --port <another port>"
-    fi
+    for label in "$ID" "$LEGACY"; do
+        info=$(launchctl print "gui/$uid/$label" 2> /dev/null) || continue
+        # its /port: argument, or the server's own default (3389)
+        app_port=$(printf '%s\n' "$info" | grep -oE '/port:[0-9]+' | head -1 | cut -d: -f2)
+        app_port=${app_port:-3389}
+        if [ "$app_port" = "$PORT" ]; then
+            user=$(id -un "$uid" 2> /dev/null || echo "uid $uid")
+            die "the LaunchAgent $label (the server in $user's session) listens on" \
+                "port $PORT. Remove it first, as $user (README.txt):" \
+                "launchctl bootout gui/$uid/$label;" \
+                "rm ~/Library/LaunchAgents/$label.plist; or pass --port <another port>"
+        fi
+    done
 done
 
-# 2. what this script installed before: stopped (an update, another port)
+# 2. what this script installed before, this id's and the old id's: stopped (an update, another
+# port); the old id's plists are removed in 6, once the new ones are in place
+old=""
 for uid in $(gui_uids); do
     launchctl bootout "gui/$uid/$AGENT" > /dev/null 2>&1 || true
+    if launchctl bootout "gui/$uid/$LEGACY.agent" > /dev/null 2>&1; then old="$old $LEGACY.agent(uid $uid)"; fi
 done
 launchctl bootout "loginwindow/$AGENT" > /dev/null 2>&1 || true
+if launchctl bootout "loginwindow/$LEGACY.agent" > /dev/null 2>&1; then old="$old $LEGACY.agent(login window)"; fi
 launchctl bootout "system/$DAEMON" > /dev/null 2>&1 || true
+if launchctl bootout "system/$LEGACY.daemon" > /dev/null 2>&1; then old="$old $LEGACY.daemon"; fi
+[ -z "$old" ] || echo "== stopped the old id's jobs:$old"
 pkill -f "^$APP/Contents/MacOS/freerdp-shadow-agent" 2> /dev/null || true
 
 # 3. the port must be free now
@@ -118,6 +143,10 @@ done
 echo "== $AGENT_PLIST"
 install -m 644 -o root -g wheel "$HERE/$AGENT.plist" "$AGENT_PLIST"
 plutil -lint "$DAEMON_PLIST" "$AGENT_PLIST" > /dev/null
+# the old id's two plists (this script's own, before the move), so launchd never loads them again
+for f in "$LEGACY_DAEMON_PLIST" "$LEGACY_AGENT_PLIST"; do
+    if [ -e "$f" ]; then rm -f "$f"; echo "== removed $f (the old id)"; fi
+done
 
 # 7. start the daemon. It opens its port only once an agent has said hello (it has no screen of its
 # own), so it is not waited for here but after the agents start (kit round 45670622530: waiting
