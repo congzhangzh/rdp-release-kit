@@ -45,8 +45,9 @@ check() {  # check <name> <0|1> [detail]
     if [ "$2" = 1 ]; then echo "PASS  $1${3:+  ($3)}"; else echo "FAIL  $1${3:+  ($3)}"; fails=$((fails + 1)); fi
 }
 record() { echo "RECORD  $*"; }
-# with_timeout <s> <command...>: a start that hangs must not hang the probe
-with_timeout() { perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$@"; }
+# with_timeout <s> <command...>: a start that hangs must not hang the probe. exec { $ARGV[0] }:
+# never through a shell (a lone path with spaces, "RDP Kit Client.app", was split; run 46214026343)
+with_timeout() { perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or die "exec: $!"' "$@"; }
 # shellcheck source=build/launcher.sh
 . "$KIT/build/launcher.sh"
 
