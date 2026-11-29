@@ -20,6 +20,17 @@
 #          keyring round trip in the login keychain
 #  CHECK   test/mac-host.sh on the release tree: AV1 and AV2 sessions with frames, the client order
 #  CHECK   test/mac-daemon.sh on the release tree: the daemon mode through launchd
+# B5a.1, "RDP Kit Client.app" (build/launcher.sh add_launcher_app), which the release has not got
+# yet: added to both trees the way the build adds it, before signing. Then:
+#  CHECK   it is signed with the runtime, its id, the camera and microphone entitlements
+#  CHECK   lv tree: `open` starts it; the launcher runs from inside the bundle, Python with
+#          -m rdp_kit_client under it, the "archive folder" line names the folder; the same
+#          after the whole folder moved
+#  RECORD  a window owned by that Python (CGWindowListCopyWindowInfo)
+#  CHECK   the launcher's processes, with its main executable in a folder whose python3 is a
+#          script that starts a child in a session of its own (as rdp-kit-client starts a
+#          client): Python's exit code passes through; SIGTERM to the launcher ends it with 143
+#          and leaves neither the script nor its child; a folder with no Python is exit 1
 # What only a Developer ID run can show (mac-sign): library validation with a Team ID, the
 # notarization of every Mach-O, Gatekeeper on a quarantined download, a stapled ticket.
 # Bash 3.2 (macOS's own) is enough.
@@ -50,6 +61,15 @@ CLIENT=$(ls -d "$W"/release/sdl3-freerdp-*/)
 HOST=$(ls -d "$W"/release/freerdp-host-*/)
 LVCLIENT=$(ls -d "$W"/lv/sdl3-freerdp-*/)
 
+# B5a.1: RDP Kit Client.app, added as the build adds it (the rdp_kit_client version from MANIFEST)
+KCVER=$(awk '$1 == "rdp_kit_client" { print $2; exit }' "$CLIENT/MANIFEST" 2> /dev/null)
+ok=1
+for c in "$CLIENT" "$LVCLIENT"; do
+    (add_launcher_app "${c%/}" "$(uname -m)" "${KCVER:-probe}") >> "$OUT/app-build.log" 2>&1 || ok=0
+done
+check "RDP Kit Client.app built into both trees (add_launcher_app, rdp_kit_client ${KCVER:-?})" "$ok" \
+    "$(tail -1 "$OUT/app-build.log")"
+
 SIGN_REPORT=$OUT/sign-release.tsv "$KIT/build/macos/sign.sh" - "$KIT/build/macos" "$W/release" \
     > "$OUT/sign-release.log" 2>&1 && ok=1 || ok=0
 check "sign.sh, ad hoc, the release's map: every code signed and verified with the runtime" "$ok" \
@@ -66,6 +86,16 @@ check "FreeRDP.app: the camera and microphone entitlements" "$ok"
 codesign -d -v "$HOST/FreeRDP-Shadow.app/Contents/MacOS/freerdp-shadow-agent" > "$OUT/agent-sig.txt" 2>&1
 grep -q '^Identifier=.*\.agent$' "$OUT/agent-sig.txt" && ok=1 || ok=0
 check "freerdp-shadow-agent keeps its own identifier" "$ok" "$(grep '^Identifier=' "$OUT/agent-sig.txt")"
+
+APP="${CLIENT%/}/RDP Kit Client.app"
+codesign -d -v "$APP" > "$OUT/app-sig.txt" 2>&1
+codesign -d --entitlements - --xml "$APP" > "$OUT/app-entitlements.plist" 2> /dev/null
+grep -q '^Identifier=io.github.congzhangzh.rdp-kit-client$' "$OUT/app-sig.txt" &&
+    grep -q 'flags=.*runtime' "$OUT/app-sig.txt" &&
+    grep -q com.apple.security.device.camera "$OUT/app-entitlements.plist" &&
+    grep -q com.apple.security.device.audio-input "$OUT/app-entitlements.plist" && ok=1 || ok=0
+check "RDP Kit Client.app: its id, the hardened runtime, the camera and microphone entitlements" "$ok" \
+    "$(grep -E '^(Identifier|CodeDirectory)' "$OUT/app-sig.txt" | tr '\n' ' ')"
 
 "$KIT/test/mac-client-shim.sh" "$CLIENT" "$OUT/shim" > "$OUT/shim.txt" 2>&1 && ok=1 || ok=0
 grep -E '^(PASS|FAIL|INFO) ' "$OUT/shim.txt"
@@ -106,6 +136,101 @@ keyring.delete_password(svc, "probe")
 print("keyring round trip ok,", type(keyring.get_keyring()).__module__)
 PY
 record "lv tree: keyring set/get/delete in the login keychain $r: $(tail -1 "$OUT/python-keyring.txt")"
+
+# B5a.1: RDP Kit Client.app opened as Finder opens it, in the lv tree (its Python may load ad hoc
+# libraries; the release tree's ad hoc Python is refused by library validation, as above)
+# app_open <client dir> <label>: open the app; the launcher inside the bundle, Python under it
+app_open() {
+    local c=${1%/} label=$2 app launcher="" py="" t real
+    app="$c/RDP Kit Client.app"
+    real=$(cd "$c" && pwd -P)
+    open -n -g --env RDP_KIT_CLIENT_APP_NO_ALERT=1 --stderr "$OUT/app-$label.err" "$app" \
+        > "$OUT/app-$label.open" 2>&1
+    for t in $(seq 1 60); do
+        launcher=$(pgrep -f "$real/RDP Kit Client.app/Contents/MacOS/rdp-kit-client" | head -1)
+        [ -z "$launcher" ] || py=$(pgrep -P "$launcher" -f "rdp_kit_client" | head -1)
+        [ -n "$py" ] && break
+        sleep 0.5
+    done
+    ps -o pid,ppid,command -p "${launcher:-1}" -p "${py:-1}" > "$OUT/app-$label.ps" 2>&1
+    [ -n "$launcher" ] && [ -n "$py" ] && ok=1 || ok=0
+    check "$label: open starts the launcher inside the bundle and Python -m rdp_kit_client under it" "$ok" \
+        "launcher ${launcher:-none}, python ${py:-none}, $((t / 2)) s"
+    grep -q -F "archive folder $real" "$OUT/app-$label.err" && ok=1 || ok=0
+    check "$label: the launcher logs its archive folder" "$ok" "$(grep -m1 'archive folder' "$OUT/app-$label.err")"
+    if [ -n "$py" ]; then
+        sleep 3
+        cat > "$OUT/work/windows.swift" << 'SWIFT'
+import CoreGraphics
+let pid = Int(CommandLine.arguments[1])!
+let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+let mine = list.filter { ($0[kCGWindowOwnerPID as String] as? Int) == pid }
+print("\(mine.count) window(s) owned by \(pid): \(mine.map { ($0[kCGWindowOwnerName as String] as? String) ?? "?" })")
+SWIFT
+        with_timeout 120 swift "$OUT/work/windows.swift" "$py" > "$OUT/app-$label.windows" 2>&1
+        record "$label: $(tail -1 "$OUT/app-$label.windows")"
+    fi
+    # end it: SIGTERM to the launcher, which ends Python (the process checks below show how)
+    [ -z "$launcher" ] || kill "$launcher" 2> /dev/null
+    for t in $(seq 1 40); do
+        { [ -n "$launcher" ] && kill -0 "$launcher" 2> /dev/null; } || { [ -n "$py" ] && kill -0 "$py" 2> /dev/null; } || break
+        sleep 0.25
+    done
+    { [ -n "$launcher" ] && kill -0 "$launcher" 2> /dev/null; } || { [ -n "$py" ] && kill -0 "$py" 2> /dev/null; } &&
+        ok=0 || ok=1
+    check "$label: SIGTERM to the launcher ends it and its Python" "$ok"
+}
+app_open "$LVCLIENT" app
+mkdir -p "$W/moved/to a folder"
+mv "${LVCLIENT%/}" "$W/moved/to a folder/"
+app_open "$W/moved/to a folder/$(basename "$LVCLIENT")" app-moved
+
+# the launcher's processes, with a script for Python (a copy of the signed app, in a folder of its own)
+F=$W/fake
+mkdir -p "$F/python/bin" "$F/lib/rdp-kit-client" "$F/bin"
+ditto "${CLIENT%/}/RDP Kit Client.app" "$F/RDP Kit Client.app"
+cat > "$F/python/bin/python3" << 'SH'
+#!/bin/sh
+# stands in for the archive's Python: FAKE_EXIT ends at once with that code; otherwise one process
+# that starts a child in a session of its own and stays its parent (as rdp-kit-client starts a
+# client), both pids in $FAKE_PIDS, then waits
+[ -z "${FAKE_EXIT:-}" ] || exit "$FAKE_EXIT"
+exec /usr/bin/python3 -c '
+import os, subprocess, time
+p = subprocess.Popen(["/bin/sleep", "300"], start_new_session=True)
+with open(os.environ["FAKE_PIDS"], "a", encoding="utf-8") as f:
+    f.write(f"{os.getpid()}\n{p.pid}\n")
+time.sleep(300)'
+SH
+chmod +x "$F/python/bin/python3"
+MAIN="$F/RDP Kit Client.app/Contents/MacOS/rdp-kit-client"
+FAKE_EXIT=7 RDP_KIT_CLIENT_APP_NO_ALERT=1 with_timeout 30 "$MAIN" > "$OUT/app-exit.err" 2>&1
+rc=$?
+[ $rc = 7 ] && ok=1 || ok=0
+check "the launcher exits with Python's exit code" "$ok" "7 wanted, $rc"
+: > "$OUT/fake-pids"
+FAKE_PIDS=$OUT/fake-pids RDP_KIT_CLIENT_APP_NO_ALERT=1 "$MAIN" > "$OUT/app-term.err" 2>&1 &
+L=$!
+for t in $(seq 1 40); do [ "$(wc -l < "$OUT/fake-pids")" -ge 2 ] && break; sleep 0.25; done
+pids=$(tr '\n' ' ' < "$OUT/fake-pids")
+kill -TERM $L
+wait $L
+rc=$?
+sleep 1
+left=""
+for p in $pids; do kill -0 "$p" 2> /dev/null && left="$left $p"; done
+[ $rc = 143 ] && [ -n "$pids" ] && [ -z "$left" ] && ok=1 || ok=0
+check "SIGTERM to the launcher: exit 143, Python and the child in its own session are gone" "$ok" \
+    "rc $rc, pids $pids, left:${left:- none}"
+# shellcheck disable=SC2086 # a list of pids
+[ -z "$left" ] || kill -9 $left 2> /dev/null
+mkdir -p "$W/alone"
+ditto "$F/RDP Kit Client.app" "$W/alone/RDP Kit Client.app"
+RDP_KIT_CLIENT_APP_NO_ALERT=1 with_timeout 30 "$W/alone/RDP Kit Client.app/Contents/MacOS/rdp-kit-client" \
+    > "$OUT/app-alone.err" 2>&1
+rc=$?
+[ $rc = 1 ] && grep -q "not in its archive folder" "$OUT/app-alone.err" && ok=1 || ok=0
+check "the app alone (no python beside it): exit 1, says why" "$ok" "rc $rc: $(tail -1 "$OUT/app-alone.err")"
 
 # the host under the hardened runtime, with the client (both signed with the release's map)
 "$KIT/test/mac-host.sh" "$HOST" "$CLIENT" "$OUT/mac-host" > "$OUT/mac-host.txt" 2>&1 && ok=1 || ok=0
