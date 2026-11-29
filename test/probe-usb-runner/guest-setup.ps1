@@ -1,5 +1,5 @@
-# probe-usb-runner, inside the Windows VM (CI only; run once by autounattend.xml's
-# FirstLogonCommands, as the probe's administrator). What the host needs for a client's USB
+# probe-usb-runner, inside the Windows VM (CI only; run once as SYSTEM by SetupComplete.cmd, which
+# autounattend.xml's specialize pass copied with this file into C:\kit). What the host needs for a client's USB
 # device, recorded, then set: the policy "Do not allow supported Plug and Play device
 # redirection" not in force (fDisablePNPRedir=0 under its documented policy key; RemoteFX USB
 # redirection follows the same setting), no sleep. Then guest-report.ps1 as a SYSTEM task that
@@ -7,7 +7,7 @@
 # (http://10.0.2.2:8088: QEMU's user network maps 10.0.2.2 to the runner's 127.0.0.1). Each fact
 # also goes to COM1 (QEMU's serial log) and the whole run to C:\kit\setup-transcript.txt, which
 # guest-disk.sh reads from the disk afterwards: probe v2's guest never posted, with no trace why.
-param([string]$From)
+param([string]$From = "C:\kit")
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force -Path C:\kit | Out-Null
 Start-Transcript -Path C:\kit\setup-transcript.txt -Append | Out-Null
@@ -67,7 +67,9 @@ foreach ($d in "tsusbhub", "TsUsbFlt", "TsUsbGD") {
     $facts += "driver ${d}: $(if ($drv) { "$($drv.State), start $($drv.StartMode)" } else { 'not installed' })"
 }
 
-Copy-Item (Join-Path $From "guest-report.ps1") C:\kit\guest-report.ps1 -Force
+if ((Resolve-Path $From).Path.TrimEnd("\") -ne "C:\kit") {
+    Copy-Item (Join-Path $From "guest-report.ps1") C:\kit\guest-report.ps1 -Force
+}
 $action = New-ScheduledTaskAction -Execute "powershell.exe" `
     -Argument "-NoProfile -ExecutionPolicy Bypass -File C:\kit\guest-report.ps1"
 $trigger = New-ScheduledTaskTrigger -AtStartup

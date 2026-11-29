@@ -9,6 +9,11 @@
 # runner (a user's desktop gets a per-device udev rule instead, the product owner's pick).
 #  1. the device: usbip-device.py serves 1d6b:0104 on 127.0.0.1:3240, attach hands it to
 #     vhci-hcd; PASS when lsusb lists it.
+#  1b. the README's udev rule for this one device, run as the README writes it, then the two ways
+#     to make it take effect: udevadm trigger for that device, and a replug (vhci-hcd detach and
+#     attach). Facts, not a check: the tags udev gave the device, its ACL, the login sessions.
+#     uaccess gives the ACL to the user of the seat's active local session, and a runner has none,
+#     so an empty ACL here says nothing against the rule; the tags say whether it matched.
 #  2. the session: the client connects to 127.0.0.1:13389 with /usb:id:1d6b:0104, urbdrc at DEBUG.
 #  3. PASS when guest-report.ps1 posts a present device whose id names VID_1D6B&PID_0104 within
 #     3 minutes. The device's own log (usbip-device.log) shows the requests that reached it: after
@@ -37,13 +42,20 @@ for _ in $(seq 1 20); do
     (exec 3<> /dev/tcp/127.0.0.1/3240) 2> /dev/null && break
     sleep 0.5
 done
-python3 -I "$HERE/usbip-device.py" attach | tee -a "$OUT/host.txt"
-seen=""
-for _ in $(seq 1 20); do
-    seen=$(lsusb -d 1d6b:0104 || true)
-    [ -n "$seen" ] && break
-    sleep 0.5
-done
+plug() {
+    local out
+    out=$(python3 -I "$HERE/usbip-device.py" attach)
+    echo "$out" | tee -a "$OUT/host.txt"
+    port=${out##* }
+    seen=""
+    for _ in $(seq 1 20); do
+        seen=$(lsusb -d 1d6b:0104 || true)
+        [ -n "$seen" ] && break
+        sleep 0.5
+    done
+}
+port=""
+plug
 if [ -z "$seen" ]; then
     check FAIL device "vhci-hcd took the socket, lsusb never listed 1d6b:0104"
     dmesg | tail -40 > "$OUT/dmesg.txt" || true
@@ -51,6 +63,43 @@ if [ -z "$seen" ]; then
 fi
 check PASS device "$seen"
 lsusb -v -d 1d6b:0104 > "$OUT/lsusb-v.txt" 2>&1 || true
+
+# 1b. the README's udev rule
+sysdev() {
+    local d
+    for d in /sys/bus/usb/devices/*; do
+        [ "$(cat "$d/idVendor" 2> /dev/null)" = 1d6b ] && [ "$(cat "$d/idProduct" 2> /dev/null)" = 0104 ] &&
+            { echo "$d"; return 0; }
+    done
+    return 0  # none: an empty answer, not an error (set -e)
+}
+udev_facts() {
+    local sys
+    sys=$(sysdev)
+    [ -n "$sys" ] || { fact "udev, $1: no device"; return; }
+    fact "udev, $1: $(udevadm info -q property "$sys" | grep -E '^(TAGS|CURRENT_TAGS|ID_SEAT)=' | tr '\n' ' ')ACL users: $(getfacl -p -c "/dev/$(udevadm info -q name "$sys")" 2> /dev/null | grep -E '^user:[^:]+:' | tr '\n' ' ')"
+}
+udev_facts "before the rule"
+# the README's line, <vid> and <pid> filled in
+echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1d6b", ATTR{idProduct}=="0104", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-1d6b-0104.rules && sudo udevadm control --reload
+udevadm settle
+udev_facts "after the rule and the reload"
+sudo udevadm trigger --attr-match=idVendor=1d6b --attr-match=idProduct=0104 && udevadm settle
+udev_facts "after udevadm trigger --attr-match=idVendor=1d6b --attr-match=idProduct=0104"
+python3 -I "$HERE/usbip-device.py" detach "$port" | tee -a "$OUT/host.txt"
+for _ in $(seq 1 20); do
+    [ -z "$(lsusb -d 1d6b:0104 || true)" ] && break
+    sleep 0.5
+done
+plug
+udevadm settle
+if [ -n "$seen" ]; then
+    udev_facts "after a replug"
+else
+    check FAIL device "not back after the replug"
+    exit 1
+fi
+fact "udev: login sessions: $(loginctl list-sessions --no-legend 2>&1 | tr -s ' ' | tr '\n' ';')"
 before=$(wc -l < "$OUT/usbip-device.log")
 
 # 2. the session (the guest's own sign-in session is taken over: one session on Windows 11)

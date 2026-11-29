@@ -1,8 +1,8 @@
 #!/bin/bash
 # probe-usb-runner (CI only, as root, after the run): the guest's own traces, read from its disk
-# once QEMU has ended (the "Stop Windows" step asked Windows to power off). Probe v2's guest never
-# posted to the runner and left no trace why; these files say whether first logon ran, what its
-# commands printed, and what Windows Setup logged.
+# once QEMU has ended (the "Stop Windows" step asked Windows to power off): whether the probe's
+# scripts reached C: and ran, what they printed, and what Windows Setup logged (probe v5 found
+# this way that no first-logon command ran and the account had no group).
 #
 #   guest-disk.sh <work dir> <out dir>       (the files land in <out>/disk)
 #
@@ -53,8 +53,10 @@ else
     exit 0
 fi
 
-# first logon's traces (autounattend.xml, guest-setup.ps1), then Setup's own logs
-for f in kit-first-logon.txt kit-first-logon-ps.txt kit/setup-transcript.txt \
+# the probe's traces (autounattend.xml's specialize copy, SetupComplete.cmd, guest-setup.ps1),
+# then Setup's own logs
+for f in kit-specialize.txt Windows/Setup/Scripts/SetupComplete.cmd kit/setupcomplete.txt \
+    kit/setup-transcript.txt \
     Windows/Panther/setupact.log Windows/Panther/setuperr.log \
     Windows/Panther/UnattendGC/setupact.log Windows/Panther/UnattendGC/setuperr.log; do
     src=$(find "$MNT" -maxdepth 4 -ipath "$MNT/$f" 2> /dev/null | head -1)

@@ -11,6 +11,8 @@ the client redirects the device, those come from Windows, through urbdrc, libusb
 
     usbip-device.py serve <log>        serve on 127.0.0.1:3240 until killed
     usbip-device.py attach             import 1-1 and give the socket to vhci-hcd (root)
+    usbip-device.py detach <port>      unplug it from that vhci-hcd port (root); attach plugs it
+                                       in again (the README's udev rule takes effect on a replug)
     usbip-device.py selftest           the protocol against a client in this process (no kernel)
 
 attach does what usbip(8) attach does, without the tool: OP_REQ_IMPORT on a socket, then
@@ -206,6 +208,12 @@ def attach():
     print(f"attached 1d6b:0104 on vhci-hcd port {port}")
 
 
+def detach(port):
+    with open("/sys/devices/platform/vhci_hcd.0/detach", "w", encoding="utf-8") as f:
+        f.write(str(int(port)))
+    print(f"detached vhci-hcd port {port}")
+
+
 def selftest():
     lines = []
     server = Server((HOST, 0), lines.append)
@@ -256,6 +264,8 @@ def main():
         Server((HOST, PORT), make_log(sys.argv[2] if len(sys.argv) > 2 else None)).serve_forever()
     elif cmd == "attach":
         attach()
+    elif cmd == "detach" and len(sys.argv) > 2:
+        detach(sys.argv[2])
     elif cmd == "selftest":
         selftest()
     else:

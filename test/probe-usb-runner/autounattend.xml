@@ -5,9 +5,12 @@
      reference only. Legacy BIOS boot (SeaBIOS: no "press any key" prompt on an empty disk), an
      MBR disk, in-box drivers only (AHCI, e1000e). Windows 11's TPM, Secure Boot and RAM checks
      are skipped with Setup's LabConfig keys (a throwaway evaluation VM). Remote Desktop on, its
-     firewall group open; the display never turned off (screenshots); a local administrator signed
-     in once to run guest-setup.ps1, each first-logon command leaving a trace on C: that
-     guest-disk.sh reads from the disk after the run. -->
+     firewall group open; the display never turned off (screenshots). The probe's own side runs as
+     SYSTEM from Windows Setup's SetupComplete.cmd (the specialize pass copies it and the two
+     scripts from the unattend CD), not from FirstLogonCommands: on this Windows (probe v5, run
+     46215466754) Shell-Setup created the account but failed to add it to Users and Administrators
+     (0x8007056b), and no first-logon command ever ran. guest-report.ps1 puts the account in its
+     groups. The local account signs in once, for the screenshots. -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
   <settings pass="windowsPE">
     <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
@@ -120,6 +123,11 @@
           <Order>3</Order>
           <Path>powercfg /change standby-timeout-ac 0</Path>
         </RunSynchronousCommand>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>4</Order>
+          <Description>the probe's side, from the unattend CD: C:\kit and SetupComplete.cmd (a trace in C:\kit-specialize.txt)</Description>
+          <Path>cmd /c "for %d in (D E F G H I) do @if exist %d:\guest-setup.ps1 (mkdir C:\kit &amp; copy /y %d:\guest-setup.ps1 C:\kit\ &amp; copy /y %d:\guest-report.ps1 C:\kit\ &amp; mkdir C:\Windows\Setup\Scripts &amp; copy /y %d:\SetupComplete.cmd C:\Windows\Setup\Scripts\) &gt; C:\kit-specialize.txt 2&gt;&amp;1"</Path>
+        </RunSynchronousCommand>
       </RunSynchronous>
     </component>
   </settings>
@@ -160,18 +168,6 @@
         </Password>
         <LogonCount>1</LogonCount>
       </AutoLogon>
-      <FirstLogonCommands>
-        <SynchronousCommand wcm:action="add">
-          <Order>1</Order>
-          <Description>a trace that first logon ran: who, the network, the CDs (read from the disk afterwards)</Description>
-          <CommandLine>cmd /c "(echo first logon %DATE% %TIME% &amp; whoami &amp; ipconfig &amp; for %d in (D E F G) do @dir /b %d:\) &gt; C:\kit-first-logon.txt 2&gt;&amp;1"</CommandLine>
-        </SynchronousCommand>
-        <SynchronousCommand wcm:action="add">
-          <Order>2</Order>
-          <Description>the probe's guest side, from the unattend CD</Description>
-          <CommandLine>powershell -NoProfile -ExecutionPolicy Bypass -Command "&amp; { foreach ($d in [char[]]'DEFGHIJKLMNOPQRSTUVWXYZ') { $r = [string]$d + ':\'; if (Test-Path ($r + 'guest-setup.ps1')) { &amp; ($r + 'guest-setup.ps1') -From $r; break } } } *&gt; C:\kit-first-logon-ps.txt"</CommandLine>
-        </SynchronousCommand>
-      </FirstLogonCommands>
     </component>
   </settings>
 </unattend>

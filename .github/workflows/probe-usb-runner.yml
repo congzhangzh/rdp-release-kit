@@ -17,6 +17,10 @@
 # then no post from the guest and a black screen): the display stays on and is woken for each
 # screenshot, the guest's facts also go to the serial port (serial.log), its post is retried,
 # and guest-disk.sh reads its first-logon traces and Setup's logs from the disk after the run.
+# v6 (after v5's run 46215466754: the disk showed Shell-Setup made the account but failed to add it
+# to Users and Administrators, 0x8007056b, and no first-logon command ran): the guest's side runs
+# as SYSTEM from SetupComplete.cmd, guest-report.ps1 puts the account in its groups, and
+# usb-e2e.sh tries the README's udev rule for the device as written (trigger, then a replug).
 name: probe-usb-runner
 
 on:
@@ -39,7 +43,7 @@ jobs:
       - name: Packages
         run: |
           sudo apt-get -q update
-          sudo apt-get -q -y install qemu-system-x86 qemu-utils genisoimage ntfs-3g freerdp3-x11 xvfb usbutils
+          sudo apt-get -q -y install qemu-system-x86 qemu-utils genisoimage ntfs-3g freerdp3-x11 xvfb usbutils acl
 
       - name: The probe's account (a password of this run, masked)
         run: |

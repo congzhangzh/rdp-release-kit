@@ -42,17 +42,25 @@ echo "$ISO_SHA256  $WORK/win.iso" | sha256sum -c --quiet - ||
     { fact "iso: SHA-256 does not match KB 5130867's"; exit 1; }
 fact "iso: SHA-256 matches KB 5130867 (checked in $(( $(date +%s) - t1 )) s)"
 
-# the unattend CD: autounattend.xml with the account filled in, the guest's two scripts
+# the unattend CD: autounattend.xml with the account filled in, SetupComplete.cmd and the guest's
+# two scripts (the account's name filled in; never its password)
 rm -rf "$WORK/cd"
 mkdir -p "$WORK/cd"
-python3 -I - "$HERE/autounattend.xml" "$WORK/cd/autounattend.xml" <<'EOF'
+python3 -I - "$HERE" "$WORK/cd" <<'EOF'
 import os, sys
 from xml.sax.saxutils import escape
-text = open(sys.argv[1], encoding="utf-8").read()
-text = text.replace("@USER@", escape(os.environ["KIT_USB_USER"])).replace("@PASSWORD@", escape(os.environ["KIT_USB_PASS"]))
-open(sys.argv[2], "w", encoding="utf-8").write(text)
+src, dst = sys.argv[1], sys.argv[2]
+user, password = os.environ["KIT_USB_USER"], os.environ["KIT_USB_PASS"]
+def fill(name, text):
+    with open(os.path.join(dst, name), "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+text = open(os.path.join(src, "autounattend.xml"), encoding="utf-8").read()
+fill("autounattend.xml", text.replace("@USER@", escape(user)).replace("@PASSWORD@", escape(password)))
+for name in ("guest-setup.ps1", "guest-report.ps1"):
+    text = open(os.path.join(src, name), encoding="utf-8").read()
+    fill(name, text.replace("@USER@", user.replace("'", "''")))
 EOF
-cp "$HERE/guest-setup.ps1" "$HERE/guest-report.ps1" "$WORK/cd/"
+cp "$HERE/SetupComplete.cmd" "$WORK/cd/"
 genisoimage -quiet -J -r -V KITUSB -o "$WORK/unattend.iso" "$WORK/cd"
 rm -rf "$WORK/cd"  # the password stays only inside unattend.iso, on this runner
 
