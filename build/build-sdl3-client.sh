@@ -382,6 +382,11 @@ FFLIBS="$DEPS/lib/libavutil.a -lm -pthread"
 # under /deps), but their options would stay ON in the cache and in /buildconfig
 CAMERA_CLIENT_OPTS=(-DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON -DWITH_RDPECAM_UVC_H264=OFF
     -DWITH_RDPECAM_MOVIE=OFF -DWITH_RDPECAM_GSTREAMER=OFF)
+# UDP (MS-RDPEUDP, experimental in FreeRDP; needs OpenSSL, which this client has): built in, used
+# only when asked for (/multitransport:udp; RDP Kit Client's "Use UDP when the server offers it").
+# WITH_RDPEUDP_DEFAULT=OFF (FreeRDP release-20261129.3) keeps a client given no /multitransport on
+# TCP; no UDP server side in a client
+UDP_CLIENT_OPTS=(-DWITH_RDPEUDP=ON -DWITH_RDPEUDP_DEFAULT=OFF -DWITH_RDPEUDP_SERVER=OFF)
 configure "$WORK/build/freerdp" env PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig" \
     cmake -G Ninja -S "$src" -B "$WORK/build/freerdp" -DCMAKE_BUILD_TYPE=Release "${LAUNCHER[@]}" \
     -DCMAKE_INSTALL_PREFIX=/opt/freerdp -DCMAKE_PREFIX_PATH=$DEPS \
@@ -401,7 +406,8 @@ configure "$WORK/build/freerdp" env PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig" \
     -DWITH_GFX_AV2=ON -DWITH_AVM=ON \
     -DWITH_SYSTEMD=OFF -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
     -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF -DCHANNEL_URBDRC=OFF \
-    -DWITH_MANPAGES=OFF "${CAMERA_CLIENT_OPTS[@]}" "${DEV[@]}" > "$WORK/log/freerdp.log" 2>&1
+    -DWITH_MANPAGES=OFF "${CAMERA_CLIENT_OPTS[@]}" "${UDP_CLIENT_OPTS[@]}" "${DEV[@]}" \
+    > "$WORK/log/freerdp.log" 2>&1
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 # the camera channel and its V4L2 backend; no libusb, movie or GStreamer backend (a FreeRDP
 # without these options would build no camera: CMake only warns about an option it does not know)
@@ -421,6 +427,12 @@ for found in "AVCODEC_LIBRARIES:FILEPATH=$DEPS/lib/libavcodec.a" "AVUTIL_LIBRARI
     "WITH_GFX_H264_DEFAULT:BOOL=OFF"; do
     grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
         { echo "freerdp: no $found in its CMake cache (log/freerdp.log)" >&2; exit 1; }
+done
+# UDP built in but not the default (a FreeRDP without WITH_RDPEUDP_DEFAULT would switch to UDP
+# whenever a server offers it: CMake only warns about an option it does not know)
+for found in "WITH_RDPEUDP:BOOL=ON" "WITH_RDPEUDP_DEFAULT:BOOL=OFF" "WITH_RDPEUDP_SERVER:BOOL=OFF"; do
+    grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
+        { echo "freerdp: no $found in its CMake cache, UDP (log/freerdp.log)" >&2; exit 1; }
 done
 cmake --build "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1
 DESTDIR=$STAGE cmake --install "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1

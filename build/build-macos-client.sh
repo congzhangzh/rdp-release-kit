@@ -187,10 +187,14 @@ FREERDP=freerdp
 # The camera (MS-RDPECAM, /dvc:rdpecam): AVFoundation's frames, H.264 from VideoToolbox, no
 # FFmpeg; the movie and GStreamer backends off by name, so a Homebrew FFmpeg or GStreamer on
 # the machine is never linked
+# UDP (MS-RDPEUDP, experimental; needs OpenSSL, which this client has): built in, used only when
+# asked for (/multitransport:udp): WITH_RDPEUDP_DEFAULT=OFF (FreeRDP release-20261129.3); no UDP
+# server side. The host below keeps WITH_RDPEUDP off (FreeRDP's default), so it opens no UDP port
 WHAT=(-DWITH_CLIENT=ON -DWITH_CLIENT_SDL=ON -DWITH_CLIENT_SDL3=ON -DWITH_CLIENT_SDL2=OFF
       -DWITH_CLIENT_MAC=OFF -DWITH_SERVER=OFF -DWITH_GFX_AZURE=ON
       -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON -DWITH_APPLE_VIDEOTOOLBOX=ON
-      -DWITH_RDPECAM_MOVIE=OFF -DWITH_RDPECAM_GSTREAMER=OFF)
+      -DWITH_RDPECAM_MOVIE=OFF -DWITH_RDPECAM_GSTREAMER=OFF
+      -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_DEFAULT=OFF -DWITH_RDPEUDP_SERVER=OFF)
 if [ -n "${HOST:-}" ]; then
     FREERDP=freerdp_mac_host
     host_source "$FREERDP"
@@ -240,6 +244,11 @@ if [ -z "${HOST:-}" ]; then
         "WITH_RDPECAM_GSTREAMER:BOOL=OFF"; do
         grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
             { echo "freerdp: no $found in its CMake cache, no camera (log/freerdp.log)" >&2; exit 1; }
+    done
+    # UDP built in, not the default (CMake only warns about an option it does not know)
+    for found in "WITH_RDPEUDP:BOOL=ON" "WITH_RDPEUDP_DEFAULT:BOOL=OFF" "WITH_RDPEUDP_SERVER:BOOL=OFF"; do
+        grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
+            { echo "freerdp: no $found in its CMake cache, UDP (log/freerdp.log)" >&2; exit 1; }
     done
 fi
 

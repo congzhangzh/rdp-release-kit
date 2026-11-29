@@ -59,6 +59,15 @@ install_host() {
 # listening sockets on port 3388 (0D3C), the kit's shadow port, or the hex port given, from /proc/net/tcp,
 # whose addresses are hex: 0100007F is 127.0.0.1, 00000000 any address
 listeners() { awk -v port=":${1:-0D3C}\$" '$4 == "0A" && $2 ~ port { print $2 }' /proc/net/tcp /proc/net/tcp6; }
+# udp_sockets <pid>: the UDP sockets that process holds (local address:port, hex), from its
+# descriptors' socket inodes and /proc/net/udp{,6}: the host is built without UDP (phase 1),
+# so none
+udp_sockets() {
+    local i
+    for i in $(ls -l "/proc/$1/fd" 2> /dev/null | sed -n 's/.*socket:\[\([0-9]*\)\]$/\1/p'); do
+        awk -v i="$i" '$10 == i { print $2 }' /proc/net/udp /proc/net/udp6
+    done
+}
 # connect <name> [client options...]: a client in the background, its log in
 # /out/<name>.wlog (DEBUG: it names the codec of each frame)
 connect() {
@@ -189,6 +198,8 @@ if [ "$MODE" = gnome ]; then
     SPID=$(unit MainPID)
     check "the unit runs the server" '[ "$(unit ActiveState)" = active ] && [ "${SPID:-0}" -gt 0 ]' "pid $SPID"
     check "it listens on 127.0.0.1:3388 only" '[ "$(listeners)" = "0100007F:0D3C" ]' "$(listeners | tr '\n' ' ')"
+    check "it holds no UDP socket (no UDP server side)" '[ -d /proc/$SPID ] && [ -z "$(udp_sockets $SPID)" ]' \
+        "$(udp_sockets "$SPID" | tr '\n' ' ')"
     check "default subsystem: Mutter" 'journal | grep -q "subsystem: Mutter"'
     as "WLOG_LEVEL=INFO $SERVER /subsystem" > "$OUT/subsystem-list.txt" 2>&1
     check "/subsystem lists Mutter first, picked" \
@@ -457,6 +468,8 @@ else
     for _ in $(seq 30); do grep -q "Listening on" "$OUT/server.log" 2> /dev/null && break; sleep 1; done
     SPID=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address" | head -1)
     check "it listens on 127.0.0.1:3388 only" '[ "$(listeners)" = "0100007F:0D3C" ]' "$(listeners | tr '\n' ' ')"
+    check "it holds no UDP socket (no UDP server side)" '[ -d /proc/$SPID ] && [ -z "$(udp_sockets $SPID)" ]' \
+        "$(udp_sockets "$SPID" | tr '\n' ' ')"
     check "/subsystem:x11: subsystem X11" 'grep -q "subsystem: X11" "$OUT/server.log"'
     as "nohup xterm -geometry 60x20+100+100 -e sh -c '$CLOCK' > /tmp/xterm.log 2>&1 &"
     connect av1 /gfx:AV2:off
@@ -470,6 +483,15 @@ else
         '[ "$(convert "$OUT/av1.png" -format "%k" info: 2> /dev/null)" -gt 1 ]'
     echo "INFO  the server's CPU with one client and a changing xterm: $(cpu "$SPID" 5) %"
     kill $CPID 2> /dev/null; sleep 2
+    # UDP asked for (/multitransport:udp) from a server without UDP: the session stays on TCP,
+    # no crash, no hang (the light check of UDP phase 1; real UDP needs Windows' own server)
+    connect udp /gfx:AV2:off /multitransport:udp
+    sleep 15
+    n=$(frames udp AV1)
+    check "udp: /multitransport:udp to a server without UDP, the session holds on TCP" 'kill -0 $CPID'
+    check "udp: at least 20 frames in AV1" '[ "${n:-0}" -ge 20 ]' "$(codecs udp)"
+    kill $CPID 2> /dev/null; sleep 2
+    check "udp: the server still runs" 'kill -0 $SPID'
     # AV1 4:2:0, the xterm's clock changing
     i420 "cat $OUT/server.log"
     # (the X11 subsystem checks the login after the activation: what counts is

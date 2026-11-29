@@ -26,6 +26,8 @@ vérifier l'origine d'un fichier.
 Caméra (clients) : pour partager la caméra de cet ordinateur, cochez Caméra dans RDP Kit Client, ou ajoutez /dvc:rdpecam à la ligne de commande. Il faut un client de la version 20261128.2 ou plus récente : un client plus ancien refuse de se connecter avec cette option.
 <!-- /camera-client -->
 
+**UDP (facultatif) :** pour essayer le transport UDP de RDP avec le Bureau à distance de Windows en connexion directe, cochez « Utiliser l'UDP si le serveur le propose » dans RDP Kit Client, ou ajoutez `/multitransport:udp` ; par défaut, les clients n'utilisent que le TCP (clients Linux et macOS ; pas encore Windows).
+
 Pour partager l'écran d'un ordinateur (Windows, Linux ou Mac), prenez son
 archive `freerdp-host-*` : voir [Serveur shadow](#serveur-shadow--partager-lécran-de-cet-ordinateur).
 

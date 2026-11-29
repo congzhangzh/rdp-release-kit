@@ -21,6 +21,8 @@ macOS：`rdp-kit-client.command`，需先清除下载文件的隔离属性，见
 摄像头（客户端）：要共享这台电脑的摄像头，在 RDP Kit Client 中勾选“摄像头”，或在命令行加上 /dvc:rdpecam。需要 20261128.2 或更新版本的客户端：旧版客户端遇到这个选项会拒绝连接。
 <!-- /camera-client -->
 
+**UDP（可选）：** 想在直接连接 Windows 自带的远程桌面时试用 RDP 的 UDP 传输，可在 RDP Kit Client 里勾选“服务器支持时使用 UDP”，或在命令行加上 `/multitransport:udp`；客户端默认只用 TCP（Linux 和 macOS 客户端；Windows 暂不支持）。
+
 如果要共享一台电脑自己的屏幕（Windows、Linux 或 Mac），请下载它的
 `freerdp-host-*` 压缩包：见 [Shadow server：共享这台电脑自己的屏幕](#shadow-server共享这台电脑自己的屏幕)。
 

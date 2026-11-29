@@ -49,6 +49,11 @@ if ldd "$bin" | grep -q "not found"; then
 fi
 "$bin" /version | head -1
 "$bin" /buildconfig | tr ' ' '\n' | grep -c '^WITH_' | sed 's/$/ build options/'
+# UDP built in, TCP unless asked for (/multitransport:udp): what RDP Kit Client reads to offer its box
+"$bin" /buildconfig | tr ' ' '\n' | grep -q -x WITH_RDPEUDP=ON ||
+    { echo "/buildconfig: no WITH_RDPEUDP=ON"; exit 1; }
+"$bin" /buildconfig | tr ' ' '\n' | grep -q -x WITH_RDPEUDP_DEFAULT=OFF ||
+    { echo "/buildconfig: no WITH_RDPEUDP_DEFAULT=OFF (UDP would be the default)"; exit 1; }
 # the connection window's Python, with Tk, and rdp-kit-client (build/launcher.sh)
 pkg=$(dirname "$(dirname "$bin")")
 PYTHONPATH=$pkg/lib/rdp-kit-client "$pkg/python/bin/python3" -s -c \

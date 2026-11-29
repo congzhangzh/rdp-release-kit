@@ -45,6 +45,10 @@ SRV=$!
 for i in $(seq 1 30); do listening 4489 && break; sleep 1; done
 listening 4489 && ok=1 || ok=0
 check "the host listens on 127.0.0.1:4489" $ok
+# no UDP socket: the host is built without UDP (phase 1)
+udp=$(lsof -nP -a -p $SRV -iUDP 2> /dev/null | tail -n +2)
+[ -z "$udp" ] && ok=1 || ok=0
+check "the host holds no UDP socket (no UDP server side)" $ok "$(echo "$udp" | awk '{ print $9 }' | tr '\n' ' ')"
 
 session() {  # session <name> <codec expected> [client options...]
     name=$1; want=$2; shift 2
@@ -101,6 +105,15 @@ fi
 alive() { kill -0 $SRV 2> /dev/null; }
 alive && ok=1 || ok=0
 check "the host is still running after the AV1 session" $ok
+# UDP asked for (/multitransport:udp) from a server without UDP: the session stays on TCP, no
+# crash, no hang (the light check of UDP phase 1; real UDP needs Windows' own server)
+if alive; then
+    session udp AV1 /gfx:AV2:off /multitransport:udp
+    alive && ok=1 || ok=0
+    check "the host is still running after the UDP-asked session" $ok
+else
+    echo "SKIP  udp: the host is gone"
+fi
 # AV1 4:2:0 (AV1 profile 0): the client asks for it (/gfx:AV1:i420: FRDP_1 with
 # AV1_I444_DISABLED), the server confirms 4:4:4 off and encodes I420; its encoder's own
 # numbers at the end name it ("AV1 WxH I420: N frames", every other session is 4:4:4 or AV2)

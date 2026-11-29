@@ -41,6 +41,10 @@ same buildconfig "$SHIM" /buildconfig
 # FreeRDP 20261128.2's /buildconfig lists the channels (CHANNEL_*), as rdp-kit-client reads them
 tr ' ' '\n' < "$OUT/buildconfig.shim.out" | grep -q -x "CHANNEL_RDPECAM_CLIENT=ON" && ok=1 || ok=0
 check "the client's build has the camera channel (/buildconfig: CHANNEL_RDPECAM_CLIENT=ON)" "$ok"
+# UDP built in, TCP unless asked for (/multitransport:udp), as RDP Kit Client reads it
+tr ' ' '\n' < "$OUT/buildconfig.shim.out" | grep -q -x "WITH_RDPEUDP=ON" &&
+    tr ' ' '\n' < "$OUT/buildconfig.shim.out" | grep -q -x "WITH_RDPEUDP_DEFAULT=OFF" && ok=1 || ok=0
+check "UDP built in, not the default (/buildconfig: WITH_RDPEUDP=ON, WITH_RDPEUDP_DEFAULT=OFF)" "$ok"
 same badoption "$SHIM" /no-such-option-at-all
 check "a bad option exits non-zero through the shim" "$([ "$LAST_RC" != 0 ] && echo 1 || echo 0)"
 
