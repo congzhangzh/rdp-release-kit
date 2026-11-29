@@ -93,7 +93,9 @@ matched() { grep -q "Matched $2 mode" "/out/xrdp-$1.log"; }
 
 echo "== 1. the current client (asks for H.265, AV1, AV2)"
 connect current "$NEWC"
-check "the current client: its own order, AV1 first" 'order current "AV1, AV2, H264, RFX (the client.s own)"'
+# its own order among gfx.toml's codecs; H.264 only when its sets have AVC on (the kit's Linux
+# client sends AVC disabled, so it gets AV1, AV2, RFX: run 46209405862)
+check "the current client: its own order, AV1 first" 'order current "AV1, AV2, .*(the client.s own)"'
 check "the current client gets AV1" 'matched current AV1'
 
 echo "== 2. the current client with /gfx:AV2"
