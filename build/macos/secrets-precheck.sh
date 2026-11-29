@@ -174,9 +174,18 @@ else
     fi
     # --- does Apple take the API key ---
     if [ $p8_ok = 1 ] && [ $kid_ok = 1 ] && [ $iss_ok = 1 ]; then
-        if xcrun notarytool history --key "$P8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" \
-            --output-format json > "$TMPD/history.json" 2> "$TMPD/history.err"; then
+        # the file under the name Apple gives it (AuthKey_<key id>.p8)
+        K8=$TMPD/AuthKey_$APPLE_API_KEY_ID.p8
+        mv "$P8" "$K8"
+        rc=0
+        xcrun notarytool history --key "$K8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" \
+            --output-format json > "$TMPD/history.json" 2> "$TMPD/history.err" || rc=$?
+        if [ $rc = 0 ]; then
             say "  the API key: Apple's notary service takes it"
+        elif [ $rc -ge 128 ]; then
+            [ "${PRECHECK_SHOW_ANSWER-}" != 1 ] || sed 's/^/    answer: /' "$TMPD/history.err" | head -20
+            say "  the API key: NOT checked: notarytool crashed (exit $rc, signal $((rc - 128)))"
+            need "a look at notarytool (it crashed on the API key: mac-sign-log)"
         else
             # the answer stays here (an artifact is not masked); only its class is said
             # PRECHECK_SHOW_ANSWER=1 prints Apple's answer: for made-up keys only (probe-mac-precheck)
