@@ -21,6 +21,8 @@ macOS：`rdp-kit-client.command`，需先清除下载文件的隔离属性，见
 摄像头（客户端）：要共享这台电脑的摄像头，在 RDP Kit Client 中勾选“摄像头”，或在命令行加上 /dvc:rdpecam。需要 20261128.2 或更新版本的客户端：旧版客户端遇到这个选项会拒绝连接。
 <!-- /camera-client -->
 
+**USB 设备（预览）：** Linux 客户端可以把一个 USB 设备共享给 Windows 自带的远程桌面：在命令行加上 `/usb:id:<vid>:<pid>`（`lsusb` 会显示这两个编号）。客户端需要对这个设备的写权限：以 root 身份为这一个设备加一条规则（只需一次），然后重新插拔设备：`echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="<vid>", ATTR{idProduct}=="<pid>", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-<vid>-<pid>.rules && sudo udevadm control --reload`。连接期间，这个设备归远程电脑使用。macOS 需要签名版本（即将推出）；我们自己的服务器暂时还不能接收 USB。
+
 如果要共享一台电脑自己的屏幕（Windows、Linux 或 Mac），请下载它的
 `freerdp-host-*` 压缩包：见 [Shadow server：共享这台电脑自己的屏幕](#shadow-server共享这台电脑自己的屏幕)。
 

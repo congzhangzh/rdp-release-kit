@@ -26,6 +26,8 @@
 カメラ（クライアント）：このコンピューターのカメラを共有するには、RDP Kit Clientで「カメラ」をオンにするか、コマンドラインに /dvc:rdpecamを加えます。リリース20261128.2以降のクライアントが必要です。古いクライアントはこの指定があると接続を拒否します。
 <!-- /camera-client -->
 
+**USBデバイス(プレビュー)：** LinuxクライアントはUSBデバイスをWindows自身のリモートデスクトップと共有できます。コマンドラインに`/usb:id:<vid>:<pid>`を加えます(2つの番号は`lsusb`で表示されます)。クライアントにはそのデバイスへの書き込み権限が必要です。rootで一度だけ、そのデバイス専用の規則を追加し、デバイスを挿し直してください：`echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="<vid>", ATTR{idProduct}=="<pid>", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-<vid>-<pid>.rules && sudo udevadm control --reload`。接続中、そのデバイスはリモートのコンピューターのものになります。macOSには署名版が必要です(予定)。私たちのサーバーはまだUSBを受け取れません。
+
 コンピューター自身の画面(Windows、Linux、Mac)を共有するには、`freerdp-host-*` アーカイブを入手してください。
 [シャドウサーバー](#シャドウサーバー-このコンピューターの画面そのものを共有する)を参照してください。
 

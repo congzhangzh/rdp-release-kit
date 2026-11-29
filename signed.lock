@@ -8,3 +8,8 @@
 # FFmpeg's release tarballs: "FFmpeg release signing key
 # <ffmpeg-devel@ffmpeg.org>", keys/ffmpeg-release.asc (https://ffmpeg.org/ffmpeg-devel.asc)
 ffmpeg  FCF986EA15E6E293A5644F10B4322F04D67658D8
+# libusb's release tarballs: Tormod Volden, libusb's release maintainer (primary key
+# C68187379B23DE9EFC46651E2C80FF56C6830A0E, the one in the release's SIGNING_KEYS.txt and
+# libusb's KEYS), keys/libusb-release.asc; 1.0.30 is signed by its subkey, named here
+# (verify_signature matches the key that signed)
+libusb  9C7EA94939C69C4FBC3DBFA8AA0639079EFB61B9

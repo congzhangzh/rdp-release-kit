@@ -194,6 +194,11 @@ jansson     2.15.1   https://github.com/akheron/jansson/releases/download/v2.15.
 # file when it is read. Static, its library only (LGPL 2.1, licenses/libfuse/); the
 # host's fusermount3 does the mounting, and without it the client pastes no files
 libfuse     3.18.3   https://github.com/libfuse/libfuse/releases/download/fuse-3.18.3/fuse-3.18.3.tar.gz      bcd19582c5e30f7fe45dd86a5540e998590aa01903afc7ebcbeea6c8ac5421ee
+# libusb, the Linux and macOS clients' USB redirection (MS-RDPEUSB: FreeRDP's urbdrc, /usb:).
+# Static, its library only (LGPL 2.1, licenses/libusb/); on Linux without udev (hotplug
+# through the kernel's netlink, no libudev to need), on macOS IOKit. The hash is ours,
+# downloaded on 2026-11-28 (upstream publishes none next to the release)
+libusb      1.0.30   https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2         fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
 # FFmpeg, the Linux and Windows clients' HEVC (and H.264, offered only when asked) decoder
 # in software (on Windows when Media Foundation has none): libavcodec, libavutil and
 # libswscale, static, LGPL 2.1 (build-sdl3-client.sh and build-windows-client.sh stop unless

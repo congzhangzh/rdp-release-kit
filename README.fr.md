@@ -26,6 +26,8 @@ vérifier l'origine d'un fichier.
 Caméra (clients) : pour partager la caméra de cet ordinateur, cochez Caméra dans RDP Kit Client, ou ajoutez /dvc:rdpecam à la ligne de commande. Il faut un client de la version 20261128.2 ou plus récente : un client plus ancien refuse de se connecter avec cette option.
 <!-- /camera-client -->
 
+**Périphériques USB (aperçu) :** le client Linux peut partager un périphérique USB avec le Bureau à distance de Windows : ajoutez `/usb:id:<vid>:<pid>` à sa ligne de commande (`lsusb` affiche les deux numéros). Il lui faut l'accès en écriture à ce périphérique ; donnez-le une fois, en root, par une règle pour ce seul périphérique, puis rebranchez-le : `echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="<vid>", ATTR{idProduct}=="<pid>", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-<vid>-<pid>.rules && sudo udevadm control --reload`. Pendant la connexion, le périphérique appartient à l'ordinateur distant. macOS demande la version signée (à venir) ; nos propres serveurs ne reçoivent pas encore l'USB.
+
 Pour partager l'écran d'un ordinateur (Windows, Linux ou Mac), prenez son
 archive `freerdp-host-*` : voir [Serveur shadow](#serveur-shadow--partager-lécran-de-cet-ordinateur).
 
