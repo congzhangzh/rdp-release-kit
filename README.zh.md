@@ -114,8 +114,9 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.congzhangzh.fr
 `launchctl kickstart -k gui/$(id -u)/io.github.congzhangzh.freerdp-shadow`。
 
 两者都监听 3388：二选一安装（应用在监听时 `install-daemon.sh` 会拒绝；
-`launchctl bootout gui/$(id -u)/io.github.congzhangzh.freerdp-shadow` 可以停掉它）。两者都使用临时（ad hoc）签名，
-所以每次更新后 macOS 都会再次询问这两项权限。
+`launchctl bootout gui/$(id -u)/io.github.congzhangzh.freerdp-shadow` 可以停掉它）。两者都用我们的 Developer ID 签名，并经过 Apple 公证。从较早的未签名版本更新时，会再询问一次这两项权限，因为服务器的名字随签名改变了：先删除旧的 FreeRDP Shadow 条目（减号按钮），再允许新的。之后以同样方式签名的更新应当会保留它们。
+
+已经在用较早版本的 LaunchAgent？它会以旧名字继续工作。要换成新的，先停止并删除旧的，再运行上面的 `cp` 和 `bootstrap` 两行：`launchctl bootout gui/$(id -u)/org.freerdp.shadow` 和 `rm ~/Library/LaunchAgents/org.freerdp.shadow.plist`。
 
 每个压缩包里的 `README.txt` 都有该平台的完整说明：日志、选项、卸载。
 
