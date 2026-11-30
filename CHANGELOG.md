@@ -13,6 +13,12 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **FreeRDP 20261130.8: no stale areas after a dropped round** (release manager; freerdp-comp-shadow-g8): when the
+  server drops an update round a slow client did not take, it now tells that client, which asks for the whole screen
+  (like a Refresh Rect), so no stale areas stay (the fix of 2026-11-13, never picked until now; TestShadowMissedRounds).
+  A GNOME that cannot lock (no GDM) is said once per server, not warned on every login. `test/linux-host/inside.sh`:
+  plugging and unplugging a screen while connected, and the client's scale, are checks now (seen green; unplug and plug
+  stay recorded on aarch64, where the client's event loop stalled on software GL).
 - **FreeRDP 20261130.7: plug or remove a screen while connected** (release manager; freerdp-comp-shadow-g8): the SDL
   client with `/multimon` now sends the new layout when a display is plugged in or removed during the session (since
   2026-11-03 it kept the layout from connect and sent nothing, so the server never followed); `/span`, RemoteApp and
