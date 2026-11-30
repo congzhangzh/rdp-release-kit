@@ -13,6 +13,12 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **FreeRDP 20261130.2** (release manager; freerdp-comp-shadow-g8; freerdp-comp-usb-g2): on the GNOME session
+  manager a client's first monitor list now waits for its monitors as well as the desktop's size (a two-monitor client
+  could first get the desktop as one monitor, then the right list: Boss Cong saw one screen drawn, then the other's
+  half over it); the USB client takes a cancel for a request that is no longer pending as no failure (MS-RDPEUSB's
+  CANCEL_REQUEST has no reply; the browser's USB experiment showed it as 0x54f). Not yet tried in a real two-monitor
+  session.
 - **FreeRDP 20261130.1: two monitors on GNOME, and rdp_kit_client 20261130.2** (release manager;
   freerdp-comp-shadow-g8; Boss Cong's report): a client with `/multimon` and two monitors, connected to the GNOME
   session manager, got the whole desktop on one of its screens at half size and its other screen stayed dark. The
