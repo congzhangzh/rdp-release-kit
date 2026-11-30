@@ -13,7 +13,7 @@
 # Build context: this directory and freerdp.tar.
 FROM docker.io/library/archlinux:base-devel AS build
 RUN pacman -Syu --noconfirm --needed cmake ninja pkgconf openssl pam wayland \
-        plasma-wayland-protocols wayland-protocols pipewire aom zlib > /dev/null
+        plasma-wayland-protocols wayland-protocols pipewire aom opus fuse3 zlib > /dev/null
 COPY freerdp.tar /tmp/freerdp.tar
 COPY clip-tool.c /tmp/clip-tool.c
 RUN mkdir /src && tar -xf /tmp/freerdp.tar -C /src --strip-components=1 \
@@ -27,9 +27,9 @@ RUN mkdir /src && tar -xf /tmp/freerdp.tar -C /src --strip-components=1 \
         -DWITH_CUPS=OFF -DWITH_PCSC=OFF -DWITH_KRB5=OFF -DWITH_FUSE=OFF -DWITH_SYSTEMD=OFF \
         -DWITH_FFMPEG=OFF -DWITH_VIDEO_FFMPEG=OFF -DWITH_DSP_FFMPEG=OFF -DWITH_SWSCALE=OFF \
         -DWITH_GFX_AZURE=OFF -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_AOM=ON \
-        -DWITH_DAV1D=OFF -DWITH_AV1_VAAPI=OFF -DWITH_GFX_AV2=OFF -DWITH_OPUS=OFF -DWITH_SOXR=OFF \
+        -DWITH_DAV1D=OFF -DWITH_AV1_VAAPI=OFF -DWITH_GFX_AV2=OFF -DWITH_OPUS=ON -DWITH_SOXR=OFF \
         -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_RC4=ON \
-        -DCHANNEL_URBDRC=OFF -DWITH_MANPAGES=OFF > /build.log 2>&1 \
+        -DWITH_SHADOW_DRIVE=ON -DCHANNEL_RDPDR_SERVER=ON -DCHANNEL_URBDRC=OFF -DWITH_MANPAGES=OFF > /build.log 2>&1 \
     && cmake --build /build >> /build.log 2>&1 \
     && cmake --install /build >> /build.log 2>&1 \
     || { tail -40 /build.log; exit 1; }
@@ -49,7 +49,7 @@ RUN pacman -Syu --noconfirm --needed systemd polkit procps-ng psmisc iproute2 \
         xorg-server-xvfb xorg-xauth xdotool xclip imagemagick \
         libxcursor libxi libxrandr libxss libxkbcommon libxdamage libxinerama libxtst \
         libxfixes libxext libpulse \
-        openssl pam aom wayland zlib xz fuse3 > /dev/null \
+        openssl pam aom opus wayland zlib xz fuse3 > /dev/null \
     && pacman -Scc --noconfirm > /dev/null
 COPY --from=build /opt/kwin-shadow /opt/kwin-shadow
 RUN /opt/kwin-shadow/bin/freerdp-shadow-cli /help > /dev/null 2>&1 || true; \
