@@ -1151,8 +1151,10 @@ jobs:
           git -C kvz fetch -q --depth 1 "$KVAZAAR_REPO" "$KVAZAAR_SHA"
           git -C kvz checkout -q FETCH_HEAD
           [ "$(git -C kvz rev-parse HEAD)" = "$KVAZAAR_SHA" ]
+          # PIC: the static library goes into libfreerdp3.so (x86_64 refuses it otherwise)
           if ! cmake -G Ninja -S kvz -B kvz/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-                  -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/kvz" > logs/kvazaar.log 2>&1 ||
+                  -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_TESTING=OFF \
+                  -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/kvz" > logs/kvazaar.log 2>&1 ||
               ! cmake --build kvz/build --target install >> logs/kvazaar.log 2>&1; then
               tail -40 logs/kvazaar.log
               exit 1
