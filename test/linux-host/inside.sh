@@ -299,6 +299,48 @@ monitors_sway() {
     kill $CPID 2> /dev/null; sleep 3
 }
 
+# fullscreen_close <command printing the server's log>: a full-screen window that animates is
+# closed while a client is connected; once things settle, the client's picture must be GNOME's
+# (its own screenshot), not the window's last frame. FreeRDP's publisher thread (fix-shadow-mutter-
+# publisher): before it the PipeWire loop waited for each encode, and PipeWire replaced GNOME's one
+# picture of the closed window with a cursor-only buffer (story #459, 2026-11-21: 3 of 4 closes
+# kept the last frame, 8.7 dB). A/B in one binary, alternating: A = FREERDP_SHADOW_MUTTER_PUBLISHER=off
+# (as release .8), recorded; B = the publisher thread, checked. PSNR of the client's window
+# against GNOME's screenshot, ImageMagick's compare.
+fullscreen_close() {
+    local log=$1 mode n wid db bad=0 runs=0 _
+    for n in 1 2 3; do
+        for mode in off on; do
+            as "systemctl --user set-environment FREERDP_SHADOW_MUTTER_PUBLISHER=$mode && systemctl --user restart freerdp-shadow.service" >> "$OUT/units.log" 2>&1
+            for _ in $(seq 20); do [ -n "$(listeners)" ] && break; sleep 1; done
+            sleep 2
+            connect "fsclose-$mode-$n" /gfx:AV2:off
+            sleep 8
+            as "systemd-run --user --unit=fs-anim --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 1280 800" >> "$OUT/units.log" 2>&1
+            sleep 15
+            as "systemctl --user stop fs-anim" >> "$OUT/units.log" 2>&1
+            sleep 12
+            rm -f /tmp/fsclose-server.png
+            as "gdbus call --session --dest org.gnome.Shell.Screenshot --object-path /org/gnome/Shell/Screenshot --method org.gnome.Shell.Screenshot.Screenshot false false /tmp/fsclose-server.png" > /dev/null 2>&1
+            cp /tmp/fsclose-server.png "$OUT/fsclose-$mode-$n-server.png" 2> /dev/null
+            wid=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
+            DISPLAY=:99 import -window "${wid:-root}" "$OUT/fsclose-$mode-$n-client.png" 2> /dev/null
+            db=$(compare -metric PSNR "$OUT/fsclose-$mode-$n-server.png" "$OUT/fsclose-$mode-$n-client.png" null: 2>&1 | grep -oE '^[0-9.]+|^inf' | head -1)
+            record "fullscreen-close: publisher $mode, run $n: ${db:-?} dB ($($log | grep -oE 'frames published [a-zA-Z ]+' | tail -1))"
+            if [ "$mode" = on ]; then
+                runs=$((runs + 1))
+                case $db in inf) ;; [0-9]*) awk -v d="$db" 'BEGIN { exit !(d < 25) }' && bad=$((bad + 1)) ;; *) bad=$((bad + 1)) ;; esac
+            fi
+            kill $CPID 2> /dev/null; sleep 2
+        done
+    done
+    as "systemctl --user unset-environment FREERDP_SHADOW_MUTTER_PUBLISHER && systemctl --user restart freerdp-shadow.service" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 20); do [ -n "$(listeners)" ] && break; sleep 1; done
+    sleep 2
+    check "fullscreen-close: with the publisher thread the client shows GNOME's picture after a full-screen window closed (3 of 3 >= 25 dB)" \
+        '[ "$runs" = 3 ] && [ "$bad" = 0 ]' "$bad of $runs below 25 dB"
+}
+
 # drive_share <command printing the server's log>: a folder the client shares (/drive:share,<dir>)
 # at ~/RemoteDrives/share of the server's user, a FUSE mount of the server (FreeRDP's
 # WITH_SHADOW_DRIVE, feature-shadow-drive): the client's file reads the same there, a file
@@ -477,6 +519,9 @@ if [ "$MODE" = gnome ]; then
     # a locked desktop: the login unlocks it
     unlock_login journal
     as "pkill -x foot"
+    # a full-screen window closed: the client keeps GNOME's picture, not its last frame (A/B);
+    # a still desktop, so GNOME's screenshot and the client's picture can be compared
+    fullscreen_close journal
 
     # sound: what the session plays (the tone, 4 s) reaches the client in Opus, as it
     # plays. No sound card here: the sink is WirePlumber's Dummy Output, whose
