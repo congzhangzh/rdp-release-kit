@@ -1,0 +1,50 @@
+# FreeRDP's wlroots shadow subsystem (W1, sway) against a headless sway on Arch, with the kit's
+# latest released Linux client: test/sway-host.sh. On demand only, and cheap: no
+# build of the kit, the server is built in the test bed's image from the FreeRDP commit given
+# (by default the freerdp_linux_host pin). Publishes nothing.
+name: sway-host
+on:
+  # the S1-S4 tries (removed with the last of them): a branch's push runs the commit below
+  push:
+    branches: [kit-sway-s1]
+  workflow_dispatch:
+    inputs:
+      freerdp:
+        description: "The FreeRDP commit to build the server from (on the freerdp_linux_host row's repository). Empty: that row's pin"
+        type: string
+        default: ""
+permissions:
+  contents: read
+jobs:
+  sway-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: The kit's latest Linux client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'sdl3-freerdp-*-linux-x86_64.tar.xz' -D dl/client
+          ls dl/client
+      # Plasma runs systemd as PID 1 in a rootful podman, as the other desktop test beds
+      - name: Tools
+        run: |
+          command -v podman > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q podman; }
+          printf '#!/bin/sh\nexec sudo podman "$@"\n' | sudo tee /usr/local/bin/podman-root > /dev/null
+          sudo chmod 755 /usr/local/bin/podman-root
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo aa-teardown > /dev/null && echo "AppArmor profiles unloaded"
+          podman --version
+      - name: sway through the wlroots subsystem
+        env:
+          PODMAN: /usr/local/bin/podman-root
+          RUN_OPTS: --security-opt apparmor=unconfined
+          SWAY_FREERDP: ${{ inputs.freerdp || 'fb960b169272497aeae498bd1e0aa564e8caf9e5' }}
+        run: test/sway-host.sh "$(ls dl/client/sdl3-freerdp-*-linux-x86_64.tar.xz)" out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sway-host
+          path: out
+          retention-days: 7
