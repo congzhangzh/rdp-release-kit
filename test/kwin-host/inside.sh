@@ -242,4 +242,58 @@ kill $CPID 2> /dev/null
 pkill -x xclip 2> /dev/null
 
 as "systemctl --user stop kit-clip-copy kit-foot kit-shadow kit-plasma" 2> /dev/null
+
+# K4: the session manager starts the desktop each user chose. Its default (--headless-desktop)
+# is gnome; kdeuser's ~/.config/freerdp/sesman/desktop says plasma, oddone's an unknown word
+# (and oddone is not in the group: refused, no GNOME here)
+SESMAN=/opt/kwin-shadow/sbin/freerdp-shadow-sesman
+groupadd rdp-desktops
+useradd -m -s /bin/bash -G rdp-desktops kdeuser && echo "kdeuser:$PW" | chpasswd
+useradd -m -s /bin/bash oddone && echo "oddone:$PW" | chpasswd
+for u in kdeuser:plasma oddone:fluxbox; do
+    d=/home/${u%%:*}/.config/freerdp/sesman
+    mkdir -p "$d" && echo "${u#*:}" > "$d/desktop" && chown -R "${u%%:*}:" "/home/${u%%:*}/.config"
+done
+systemd-run --unit=kit-sesman -p StandardOutput=append:"$OUT/sesman.log" -p StandardError=append:"$OUT/sesman.log" \
+    "$SESMAN" --bind 127.0.0.1 --port 3390 --headless-group rdp-desktops --headless-desktop gnome \
+    --headless-size 1280x800 -- /log-level:INFO >> "$OUT/systemd-run.log" 2>&1
+for _ in $(seq 20); do grep -q "listening on" "$OUT/sesman.log" 2> /dev/null && break; sleep 1; done
+check "sesman: listens, headless GNOME by default for its group" \
+    'grep -q "listening on 127.0.0.1:3390, headless GNOME for group rdp-desktops" "$OUT/sesman.log"'
+kshadow() { journalctl _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service _UID="$(id -u kdeuser)" -o cat --no-pager 2> /dev/null; }
+sconnect() {
+    WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$1.wlog" DISPLAY=:99 \
+        "$CLIENT" /v:127.0.0.1:3390 /u:"$2" /p:"$PW" /cert:ignore /sec:tls /size:1280x800 \
+        > "$OUT/$1.out" 2>&1 &
+    CPID=$!
+}
+sframes() { grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/$1.wlog" 2> /dev/null || true; }
+sconnect sesman-plasma kdeuser
+for _ in $(seq 150); do [ "$(sframes sesman-plasma)" -ge 1 ] && break; kill -0 $CPID 2> /dev/null || break; sleep 1; done
+check "sesman: kdeuser's file says plasma: a headless KDE Plasma comes up" \
+    'grep -q "kdeuser has no KDE Plasma session: starting a headless one" "$OUT/sesman.log" && grep -q "headless KDE Plasma of kdeuser is up" "$OUT/sesman.log"' \
+    "$(grep -oE "headless KDE Plasma of kdeuser is up.*" "$OUT/sesman.log" | tail -1)"
+check "sesman: kdeuser is handed to the shadow server of their KDE Plasma session" \
+    'grep -q "kdeuser -> the shadow server of their KDE Plasma session" "$OUT/sesman.log"'
+check "sesman: that shadow server picks KWin" 'kshadow | grep -q "sharing KWin"' \
+    "$(kshadow | grep -oE "sharing KWin.{0,80}" | tail -1)"
+check "sesman: kdeuser logs in (PAM) and gets frames in AV1" '[ "$(sframes sesman-plasma)" -ge 1 ]' \
+    "$(sframes sesman-plasma) frame(s)"
+DISPLAY=:99 import -window root "$OUT/client-4-sesman-plasma.png" 2> /dev/null
+kill $CPID 2> /dev/null
+sleep 3
+sconnect sesman-plasma-again kdeuser
+for _ in $(seq 60); do [ "$(sframes sesman-plasma-again)" -ge 1 ] && break; sleep 1; done
+check "sesman: the next connection finds the same Plasma (none started again), frames come" \
+    '[ "$(grep -c "starting a headless one" "$OUT/sesman.log")" = 1 ] && [ "$(sframes sesman-plasma-again)" -ge 1 ]' \
+    "$(grep -c "starting a headless one" "$OUT/sesman.log") start(s), $(sframes sesman-plasma-again) frame(s)"
+kill $CPID 2> /dev/null
+sleep 2
+sconnect sesman-odd oddone
+for _ in $(seq 20); do grep -q "oddone has no" "$OUT/sesman.log" && break; sleep 1; done
+kill $CPID 2> /dev/null
+check "sesman: an unknown word in the file: one log line, then the default (gnome; refused here)" \
+    'grep -qF "oddone/.config/freerdp/sesman/desktop says \"fluxbox\", which isn'"'"'t gnome, plasma or sway: starting gnome" "$OUT/sesman.log" && grep -q "oddone has no GNOME session: refused" "$OUT/sesman.log"'
+systemctl stop kit-sesman "freerdp-sesman-plasma-kdeuser" 2> /dev/null
 finish
