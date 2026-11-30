@@ -322,8 +322,12 @@ fi
 # and the two test programs are built: TestPrimitivesYUV (10-bit YUV to RGB) and
 # TestFreeRDPCodecH264, whose Main 10 test stream VideoToolbox must decode to its source picture (a
 # mode no decoder takes is skipped and still says SUCCESS, so VideoToolbox's 10-bit line is
-# required; the 4:4:4 modes are skipped here: VideoToolbox decodes 4:2:0 only, and no FFmpeg)
+# required; the 4:4:4 modes are skipped here: VideoToolbox decodes 4:2:0 only, and no FFmpeg).
+# With Kvazaar (the macOS host's software encoder) the test also encodes each mode: VideoToolbox
+# encodes 4:2:0 8-bit, Kvazaar the others, and each stream's SPS must say its mode; that is the
+# macOS host's 4:4:4 checked on the encoder side (no client here decodes 4:4:4)
 if [ -z "${HOST:-}" ]; then
+    cmake_dep kvazaar "${MAC[@]}" -DBUILD_TESTS=OFF -DBUILD_KVAZAAR_BINARY=OFF
     TESTS_BUILD=$WORK/build/freerdp-tests
     echo "== $FREERDP unit tests (HEVC 10-bit; built and run, not shipped)"
     rm -rf "$TESTS_BUILD"
@@ -331,7 +335,7 @@ if [ -z "${HOST:-}" ]; then
     [ ${#LAUNCHER[@]} = 0 ] || OBJC_LAUNCHER=(-DCMAKE_OBJC_COMPILER_LAUNCHER=ccache)
     cmake -G Ninja -S "$src" -B "$TESTS_BUILD" -DCMAKE_BUILD_TYPE=Release "${LAUNCHER[@]}" \
         "${OBJC_LAUNCHER[@]}" "${MAC[@]}" -DCMAKE_PREFIX_PATH="$DEPS" -DBUILD_SHARED_LIBS=OFF \
-        -DBUILD_TESTING=ON -DBUILD_TESTING_INTERNAL=ON -DWITH_GFX_AZURE=ON \
+        -DBUILD_TESTING=ON -DBUILD_TESTING_INTERNAL=ON -DWITH_GFX_AZURE=ON -DWITH_KVAZAAR=ON \
         -DWITH_APPLE_VIDEOTOOLBOX=ON -DOPENSSL_ROOT_DIR="$DEPS" -DOPENSSL_USE_STATIC_LIBS=ON \
         -DWITH_CLIENT=OFF -DWITH_SERVER=OFF -DWITH_CHANNELS=OFF -DWITH_SAMPLE=OFF \
         -DCMAKE_DISABLE_FIND_PACKAGE_X11=ON -DWITH_X11=OFF -DWITH_WAYLAND=OFF \
@@ -347,7 +351,11 @@ if [ -z "${HOST:-}" ]; then
             { cat "$WORK/log/${t#*:}.log" >&2; echo "${t#*:} failed" >&2; exit 1; }
         echo "${t#*:}: passed"
     done
-    for line in "testDecodeHEVCModes 4:2:0 10-bit: SUCCESS" "HEVC 10-bit decoder: VideoToolbox"; do
+    for line in "testDecodeHEVCModes 4:2:0 10-bit: SUCCESS" "HEVC 10-bit decoder: VideoToolbox" \
+        "testEncodeHEVCModes 4:4:4 8-bit: SPS profile 4, chroma_format_idc 3, 8 bits" \
+        "testEncodeHEVCModes 4:4:4 10-bit: SPS profile 4, chroma_format_idc 3, 10 bits" \
+        "HEVC 4:4:4 10-bit encoder: Kvazaar (software)" \
+        "testEncodeHEVCModes 4:2:0 10-bit: SUCCESS"; do
         grep -F "$line" "$WORK/log/TestFreeRDPCodecH264.log" ||
             { echo "TestFreeRDPCodecH264: no \"$line\" (log/TestFreeRDPCodecH264.log)" >&2; exit 1; }
     done
