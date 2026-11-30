@@ -140,6 +140,8 @@ sdl-freerdp /v:127.0.0.1:13388 /u:user
 `/codec-first:software` 或 `/codec-first:hardware:<id>` 可以选定其中一个。日志会写出正在使用的编码器，
 例如 `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT (hardware, …), libaom as fallback`。
 
+**AV2 的画面：**只有客户端把 AV2 放在第一位时才会用 AV2。这时服务器用 Q 模式、qp 120 编码（从这个版本起；以前是 qp 100 的 CQ 模式，看起来比较模糊）。每种帧有各自的画质：在适中的码率下画面保持清晰，但刚变化的区域可能会模糊几秒，直到下一个更清晰的帧。如果想让每一帧画质相同（不会过一会儿才变清楚；画面切换时稍微软一点），请在服务器的 `~/.config/freerdp/shadow/shadow.conf` 里写 `FREERDP_SHADOW_CODEC=av2:fixed-qp:on`，或者用 `/codec:av2:fixed-qp:on` 启动它。
+
 ### 它不做什么
 
 - **保持屏幕自身的大小。** 显示器、它们的分辨率和缩放比例都保持电脑原样，

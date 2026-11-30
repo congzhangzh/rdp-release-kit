@@ -13,6 +13,21 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **FreeRDP 20261130.10: AV2 sharper by default, UDP, HEVC 10-bit in the clients** (release manager; freerdp-comp-shadow-g9,
+  freerdp-comp-udp-g2, freerdp-comp-hevc-g2):
+  - **AV2's default is now Q mode at qp 120** on every shadow server (was CQ at qp 100 and 10000 kbit/s, which looked
+    blurry). It's the owner's own setting on his desktop. New option `av2:fixed-qp:on` (`/codec` or FREERDP_SHADOW_CODEC
+    in shadow.conf): one quality for every frame, so no late sharpening; off by default. README x4.
+  - **RDP's UDP on the Linux and macOS hosts** (MS-RDPEUDP, reliable tunnel), offered only with `/multitransport`, and
+    through the session manager with `--udp`: the root daemon owns the UDP port and hands each flow to the server of the
+    connection it belongs to (up to 256 at once; one user's server can't reach another's flows). When a tunnel that
+    carried channels dies, the client reconnects over TCP only. Tests: the tunnel, Soft-Sync, frames on UDP, a UDP loss
+    in mid-session (tc), a TCP-only client gets no tunnel. README: UDP on your own network.
+  - **HEVC 10-bit in the clients**: FFmpeg (Linux, Windows) decodes Main 10 and 4:4:4 10-bit, VideoToolbox (Mac) Main 10,
+    the web client I420P10/I444P10; a new FreeRDP capability set (FRDP_3, never confirmed) tells a server the client can.
+    Fixed on the way: a failed caps confirm let the channel go on with no agreed set. Tests: Windows, macOS, Linux
+    (x86_64 and arm64).
+  - The KWin subsystem (KDE Plasma) is in FreeRDP, built only when asked; the kit host doesn't build it yet.
 - **FreeRDP 20261130.9: on upstream FreeRDP 3.34.0** (release manager; freerdp-comp-shadow-g9): our whole stack
   (245 commits) now sits on upstream's release 3.34.0 of 2026-11-30 instead of master of 11-20. Two upstream 3.34.0
   bugs fixed on the way: the GFX EndFrame carried frame id 0 (the client acknowledged 0, so our flow control would have

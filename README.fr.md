@@ -148,6 +148,8 @@ l'hôte (`websockify 127.0.0.1:3390 127.0.0.1:3388`) et redirigez plutôt le por
 `/codec-first:software` ou `/codec-first:hardware:<id>` en choisit un. Le journal indique l'encodeur
 utilisé, par exemple : `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT (hardware, …), libaom as fallback`.
 
+**L'image AV2 :** un client n'obtient l'AV2 que s'il le demande en premier. Le serveur l'encode alors en mode Q à qp 120 (depuis cette version ; avant : CQ à qp 100, qui paraissait flou). Chaque type d'image a sa propre qualité : l'image reste nette à un débit modéré, mais une zone qui vient de changer peut paraître floue quelques secondes, jusqu'à l'image plus nette suivante. Pour donner la même qualité à toutes les images (plus de netteté tardive ; un changement de plan un peu plus doux), mettez `FREERDP_SHADOW_CODEC=av2:fixed-qp:on` dans le fichier `~/.config/freerdp/shadow/shadow.conf` du serveur, ou lancez-le avec `/codec:av2:fixed-qp:on`.
+
 ### Ce qu'il ne fait pas
 
 - **Il conserve la taille propre de l'écran.** Les moniteurs, leur résolution et leur échelle restent

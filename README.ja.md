@@ -147,6 +147,8 @@ RDP Kit Clientで127.0.0.1:13388を指定して接続することもできます
 `/codec-first:software` または `/codec-first:hardware:<id>` で1つを選べます。使用中のエンコーダーはログに記録されます。例:
 `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT (hardware, …), libaom as fallback`。
 
+**AV2の画面：**クライアントがAV2を最初に求めたときだけAV2が使われます。そのときサーバーはQモード、qp 120でエンコードします(このリリースから。以前はqp 100のCQモードで、ぼやけて見えました)。フレームの種類ごとに画質が違うので、ほどほどのビットレートでも画面はくっきりしますが、変わったばかりの部分は、次のくっきりしたフレームまで数秒ぼやけて見えることがあります。どのフレームも同じ画質にするには(後からくっきりすることはなくなり、場面の切り替わりが少し柔らかくなります)、サーバーの `~/.config/freerdp/shadow/shadow.conf` に `FREERDP_SHADOW_CODEC=av2:fixed-qp:on` と書くか、`/codec:av2:fixed-qp:on` を付けて起動します。
+
 ### できないこと
 
 - **画面そのもののサイズのままです。** モニター、その解像度、スケールは、コンピューターの設定のままで、
