@@ -250,6 +250,9 @@ SESMAN=/opt/kwin-shadow/sbin/freerdp-shadow-sesman
 groupadd rdp-desktops
 useradd -m -s /bin/bash -G rdp-desktops kdeuser && echo "kdeuser:$PW" | chpasswd
 useradd -m -s /bin/bash oddone && echo "oddone:$PW" | chpasswd
+useradd -m -s /bin/bash fifouser
+mkdir -p /home/fifouser/.config/freerdp/sesman && mkfifo /home/fifouser/.config/freerdp/sesman/desktop \
+    && chown -R fifouser: /home/fifouser/.config
 for u in kdeuser:plasma oddone:fluxbox; do
     d=/home/${u%%:*}/.config/freerdp/sesman
     mkdir -p "$d" && echo "${u#*:}" > "$d/desktop" && chown -R "${u%%:*}:" "/home/${u%%:*}/.config"
@@ -295,5 +298,15 @@ for _ in $(seq 20); do grep -q "oddone has no" "$OUT/sesman.log" && break; sleep
 kill $CPID 2> /dev/null
 check "sesman: an unknown word in the file: one log line, then the default (gnome; refused here)" \
     'grep -qF "oddone/.config/freerdp/sesman/desktop says \"fluxbox\", which isn'"'"'t gnome, plasma or sway: starting gnome" "$OUT/sesman.log" && grep -q "oddone has no GNOME session: refused" "$OUT/sesman.log"'
+# a FIFO as the file (it would block a reader): not a regular file, so no choice: the default
+# at once (refused here), the connection does not hang
+t0=$(date +%s)
+sconnect sesman-fifo fifouser
+for _ in $(seq 15); do grep -q "fifouser has no" "$OUT/sesman.log" && break; sleep 1; done
+t1=$(date +%s)
+kill $CPID 2> /dev/null
+check "sesman: a FIFO as the file: the default (refused here) within 10 s, no hang" \
+    'grep -q "fifouser has no GNOME session: refused" "$OUT/sesman.log" && [ $((t1 - t0)) -le 10 ]' \
+    "$((t1 - t0)) s"
 systemctl stop kit-sesman "freerdp-sesman-plasma-kdeuser" 2> /dev/null
 finish
