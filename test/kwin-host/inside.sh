@@ -144,7 +144,7 @@ as "systemd-run --user --unit=kit-scroll -E WAYLAND_DISPLAY=$WL foot -e sh /tmp/
 sleep 8
 DISPLAY=:99 import -window root "$OUT/client-3-resized.png" 2> /dev/null
 check "a client's window resize reaches KWin's output, same connection, frames go on" \
-    'grep -q "the client asks for 1100x700" "$OUT/server.log" && read -r w h <<< "$(stream_size)" && near "$w" "$h" 1100 700 && kill -0 $CPID && [ "$(frames)" -gt "$n" ]' \
+    'grep -q "the client asks for .*1100x700" "$OUT/server.log" && read -r w h <<< "$(stream_size)" && near "$w" "$h" 1100 700 && kill -0 $CPID && [ "$(frames)" -gt "$n" ]' \
     "stream $(stream_size); $(grep -oE "(KWin.s output (to|is)|waiting for a|KWin applied)[^\"]{0,80}" "$OUT/server.log" | tail -3 | tr '\n' ';') $n -> $(frames) frames"
 record "the server's subsystem line: $(grep -oE "(subsystem|KWin)[^\"]{0,120}" "$OUT/server.log" | head -3 | tr '\n' ';')"
 
@@ -172,7 +172,8 @@ if [ -n "$sock" ] && [ -n "$swl" ]; then
     SWAYSOCK=$sock swaymsg "output HEADLESS-1 mode --custom 1280x800" >> "$OUT/swaymsg.log" 2>&1
     SWAYSOCK=$sock swaymsg create_output >> "$OUT/swaymsg.log" 2>&1
     sleep 1
-    SWAYSOCK=$sock swaymsg "output HEADLESS-2 mode --custom 1024x768" >> "$OUT/swaymsg.log" 2>&1
+    # not a multiple of 8: does KWin make an output of the size asked for (the PO's question)?
+    SWAYSOCK=$sock swaymsg "output HEADLESS-2 mode --custom 1030x770" >> "$OUT/swaymsg.log" 2>&1
     sleep 1
     before=$(wc -l < "$OUT/server.log")
     SDL_VIDEO_DRIVER=wayland WAYLAND_DISPLAY=$swl XDG_RUNTIME_DIR=$rt \
@@ -185,8 +186,11 @@ if [ -n "$sock" ] && [ -n "$swl" ]; then
     sleep 5
     new() { tail -n +"$((before + 1))" "$OUT/server.log"; }
     mframes() { grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/multimon.wlog" 2> /dev/null || true; }
+    # the second output's stream size: "<w> <h>" (used in the check's condition)
+    # shellcheck disable=SC2329
+    second() { new | grep -oE "stream of output 1 at [0-9]+,[0-9]+: [0-9]+x[0-9]+" | tail -1 | sed 's/.*: //; s/x/ /'; }
     check "two screens: an output of KWin for the second monitor, its stream at its place" \
-        'new | grep -q "an output of KWin for monitor 1: freerdp-[0-9]*, 1024x768" && new | grep -q "stream of output 1 at [0-9]*,[0-9]*: 1024x768"' \
+        'new | grep -q "an output of KWin for monitor 1: freerdp-[0-9]*, 1030x770" && read -r sw sh <<< "$(second)" && near "$sw" "$sh" 1030 770' \
         "$(new | grep -oE "(the client asks for [0-9]+ monitor|an output of KWin for monitor 1[^\"]{0,60}|stream of output [0-9] at [^\"]{0,40})" | tr '\n' ';')"
     check "two screens: KWin takes the client's layout (places and order)" \
         'new | grep -q "KWin has the client.s layout: 2 outputs"' \
