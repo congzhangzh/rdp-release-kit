@@ -26,7 +26,9 @@ case $KIND in
         PACKAGES=(cmake ninja-build meson nasm pkg-config python3 zip file curl git gnupg
                   xz-utils ca-certificates ccache rsync make gcc libc6-dev) ;;
     wasm)
-        PACKAGES=(ninja-build meson pkg-config zip ccache rsync) ;;
+        # gnupg: a signed source (libusb, USB_PROBE=1) is checked with gpg --verify (lib.sh), which
+        # the emsdk image lacks (it has gpgv only)
+        PACKAGES=(ninja-build meson pkg-config zip ccache rsync gnupg) ;;
     xrdp)
         # the first word of each line in deps/<family>.txt
         mapfile -t PACKAGES < <(grep -h -v -E '^\s*(#|$)' "$KIT/deps/$FAMILY.txt" | awk '{print $1}' |

@@ -51,6 +51,31 @@ wasm_dep() {
 }
 
 wasm_dep zlib -DZLIB_BUILD_TESTING=OFF -DZLIB_BUILD_SHARED=OFF
+# USB_PROBE=1 (build-wasm.sh): libusb with its Emscripten backend (WebUSB, emscripten_webusb.cpp:
+# embind and C++20 coroutines; device calls go to the browser's main thread, proxied from others),
+# static, with -pthread (so _REENTRANT: a worker blocks by proxying, not by Asyncify). It sees only
+# the devices the page already holds (navigator.usb.getDevices()), has no hotplug and no
+# isochronous transfers (libusb 1.0.30)
+USB_FLAGS=(-DCHANNEL_URBDRC=OFF)
+if [ -n "${USB_PROBE:-}" ]; then
+    if ! built libusb; then
+        src=$(unpack libusb)
+        # its configure links every test with its own "--bind -s ASYNCIFY": embind needs the C++
+        # runtime, which emcc as a C linker leaves out, so each test fails ("clock_gettime() is
+        # required"); -sDEFAULT_TO_CXX links them as C++ (emcc's own hint). Only its tests and
+        # programs see these flags; the client's link is FreeRDP's (JSPI, -lembind below)
+        (cd "$src" && LDFLAGS="$LDFLAGS -sDEFAULT_TO_CXX" \
+             emconfigure ./configure --host=wasm32-emscripten --prefix="$DEPS" \
+             --libdir="$DEPS/lib" --disable-shared --enable-static --disable-examples-build \
+             --disable-tests-build && emmake make -j"$JOBS" install) > "$WORK/log/libusb.log" 2>&1
+        stamp libusb
+    fi
+    # its libusb-1.0.pc names its own link flags as libraries ("Libs.private: --bind -s ASYNCIFY",
+    # configure.ac:239): FreeRDP's static finder then links "-lASYNCIFY", and Asyncify is not this
+    # client's way (JSPI). Embind comes with the client's own link (-lembind below)
+    sed -i 's/^Libs\.private:.*/Libs.private:/' "$DEPS/lib/pkgconfig/libusb-1.0.pc"
+    USB_FLAGS=(-DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON -DCHANNEL_URBDRC_SERVER=OFF)
+fi
 wasm_dep libressl -DLIBRESSL_APPS=OFF -DLIBRESSL_TESTS=OFF
 wasm_dep opus -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -DOPUS_DISABLE_INTRINSICS=ON
 wasm_dep jansson -DJANSSON_BUILD_DOCS=OFF -DJANSSON_WITHOUT_TESTS=ON -DJANSSON_EXAMPLES=OFF
@@ -124,7 +149,7 @@ configure "$WORK/build/freerdp" \
     -DWITH_PLATFORM_SERVER=OFF -DWITH_X11=OFF -DWITH_WAYLAND=OFF -DWITH_ALSA=OFF \
     -DWITH_PULSE=OFF -DWITH_OSS=OFF -DWITH_CUPS=OFF -DWITH_PCSC=OFF -DWITH_KRB5=OFF \
     -DWITH_FUSE=OFF -DWITH_SYSTEMD=OFF -DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF \
-    -DWITH_DSP_FFMPEG=OFF -DWITH_OPENH264=OFF -DCHANNEL_URBDRC=OFF -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON \
+    -DWITH_DSP_FFMPEG=OFF -DWITH_OPENH264=OFF "${USB_FLAGS[@]}" -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON \
     -DWITH_SIMD=ON -DWITH_AVX2=OFF -DWITH_MANPAGES=OFF -DWITH_TIMEZONE_ICU=OFF -DWITH_UNICODE_BUILTIN=ON \
     -DUSE_UNWIND=OFF -DWITH_OPUS=ON -DWITH_GFX_AV1=ON -DWITH_DAV1D=ON -DWITH_GFX_AZURE=ON \
     -DWITH_GFX_AV2=ON -DWITH_AVM=ON -DWITH_AVM_ENCODER=OFF \
@@ -142,6 +167,12 @@ for found in "CHANNEL_RDPECAM:BOOL=ON" "CHANNEL_RDPECAM_CLIENT:BOOL=ON"; do
     grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
         { echo "freerdp: no $found in its CMake cache, no camera (log/freerdp.log)" >&2; exit 1; }
 done
+if [ -n "${USB_PROBE:-}" ]; then
+    for found in "CHANNEL_URBDRC_CLIENT:BOOL=ON" "LIBUSB_1_LIBRARY:FILEPATH=$DEPS/lib/libusb-1.0.a"; do
+        grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
+            { echo "USB_PROBE: no $found in its CMake cache (log/freerdp.log)" >&2; exit 1; }
+    done
+fi
 cmake --build "$WORK/build/freerdp" --target sdl3-freerdp >> "$WORK/log/freerdp.log" 2>&1
 # and its JavaScript side linked in (camera_emscripten.js). A FreeRDP without the emscripten
 # backend stops at configure instead ("libv4l-dev required for CHANNEL_RDPECAM_CLIENT"): this kit
@@ -155,10 +186,22 @@ grep -q -F "_cam_web_start" "$WORK/build/freerdp/client/SDL/SDL3/sdl-freerdp.js"
 : > "$WORK/log/freerdp.log"
 CLIENT_DIR=$WORK/build/freerdp/client/SDL/SDL3
 mkdir -p "$WORK/client/jspi"
-freerdp_link "-sJSPI"
-cp "$CLIENT_DIR/sdl-freerdp.js" "$CLIENT_DIR/sdl-freerdp.wasm" "$WORK/client/jspi/"
-freerdp_link "-sASYNCIFY -sASYNCIFY_STACK_SIZE=131072"
-cp "$CLIENT_DIR/sdl-freerdp.js" "$CLIENT_DIR/sdl-freerdp.wasm" "$WORK/client/"
+if [ -n "${USB_PROBE:-}" ]; then
+    # JSPI only (WebUSB is Chrome's, and Chrome has JSPI); embind for libusb's backend (its own
+    # build links with --bind), and -sDEFAULT_TO_CXX with it: these flags go to CMake's check links
+    # too (C programs), which embind's C++ runtime would otherwise fail one by one ("Could NOT find
+    # Threads"). The same files stand in for the Asyncify ones: a probe, Chrome only
+    freerdp_link "-sJSPI -lembind -sDEFAULT_TO_CXX"
+    grep -a -q -F "com.freerdp.channels.urbdrc.client" "$CLIENT_DIR/sdl-freerdp.wasm" ||
+        { echo "USB_PROBE: no urbdrc channel in sdl-freerdp.wasm (log/freerdp.log)" >&2; exit 1; }
+    cp "$CLIENT_DIR/sdl-freerdp.js" "$CLIENT_DIR/sdl-freerdp.wasm" "$WORK/client/jspi/"
+    cp "$CLIENT_DIR/sdl-freerdp.js" "$CLIENT_DIR/sdl-freerdp.wasm" "$WORK/client/"
+else
+    freerdp_link "-sJSPI"
+    cp "$CLIENT_DIR/sdl-freerdp.js" "$CLIENT_DIR/sdl-freerdp.wasm" "$WORK/client/jspi/"
+    freerdp_link "-sASYNCIFY -sASYNCIFY_STACK_SIZE=131072"
+    cp "$CLIENT_DIR/sdl-freerdp.js" "$CLIENT_DIR/sdl-freerdp.wasm" "$WORK/client/"
+fi
 ccache_stats
 
 # --- the page: freerdp-web's web/ plus the client

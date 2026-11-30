@@ -13,6 +13,14 @@ set -euo pipefail
 
 KIT=$(cd "$(dirname "$0")" && pwd)
 OUT=$KIT/dist/wasm
+# USB_PROBE=1: the browser USB experiment (WebUSB through libusb's Emscripten backend and FreeRDP's
+# urbdrc), the JSPI client only, in its own dist/wasm-usb-probe and work tree: never dist/wasm/web,
+# never the site or a release (Boss Cong 2026-11-29: "1 yes, 2 jspi only")
+USB_PROBE=${USB_PROBE:-}
+if [ -n "$USB_PROBE" ]; then
+    OUT=$KIT/dist/wasm-usb-probe
+    WORK=${WORK:-$HOME/.cache/rdp-release-kit/wasm-usb-probe}
+fi
 SOURCES=${SOURCES:-$HOME/.cache/rdp-release-kit/sources}
 # docker first: the builds are tested with it (podman: see README)
 ENGINE=${ENGINE:-$(command -v docker || command -v podman)}
@@ -46,7 +54,7 @@ if [ -n "${PAGE_SRC:-}" ]; then
 fi
 # the single quotes are for the container's shell
 # shellcheck disable=SC2016
-"$ENGINE" run --rm -e GITHUB_SHA="${GITHUB_SHA:-$(git -C "$KIT" rev-parse HEAD 2> /dev/null)}" -v "$KIT":/kit:ro -v "$SOURCES":/sources -v "$OUT":/out -v "$WORK":/work \
+"$ENGINE" run --rm -e USB_PROBE="$USB_PROBE" -e GITHUB_SHA="${GITHUB_SHA:-$(git -C "$KIT" rev-parse HEAD 2> /dev/null)}" -v "$KIT":/kit:ro -v "$SOURCES":/sources -v "$OUT":/out -v "$WORK":/work \
     "${PAGE[@]}" "${CACHE[@]}" "${OVERRIDE[@]}" -e OWNER="$(owner)" "$IMAGE" \
     bash -c '[ -n "${KIT_TOOLS:-}" ] || /kit/build/tools.sh /kit wasm
              /kit/build/build-wasm-client.sh /kit /sources /out; rc=$?
