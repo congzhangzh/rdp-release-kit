@@ -83,8 +83,9 @@ jobs:
       - name: The page alone, a fake USB device (no client)
         continue-on-error: true
         run: |
-          t=page/web/tests/test-usb.mjs
-          if [ -f "$t" ]; then node "$t" dist/wasm-usb-probe/web 2>&1 | tee test-usb.log; else echo "no $t"; fi
+          # the page's own test (freerdp-web test-usb.mjs): headless Chrome, a fake USBDevice, no
+          # client or server; it prints PASSED and its exit code says the same
+          node page/test-usb.mjs out-test-usb 2>&1 | tee test-usb.log
 
       - name: The browser lends a device to our host
         run: test/usb-web/usb-web-e2e.sh host dist/wasm-usb-probe/web test/usb-web/usb-web.mjs out
@@ -101,5 +102,6 @@ jobs:
           name: probe-web-usb-logs
           path: |
             out/
+            out-test-usb/
             test-usb.log
           retention-days: 30
