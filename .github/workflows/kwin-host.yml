@@ -4,6 +4,10 @@
 # Publishes nothing.
 name: kwin-host
 on:
+  # a new workflow can be dispatched only once it is on the default branch: on this branch it
+  # runs on its own push, building the commit named in KWIN_DEFAULT_FREERDP below
+  push:
+    branches: [kit-kwin-k1]
   workflow_dispatch:
     inputs:
       freerdp:
@@ -38,7 +42,7 @@ jobs:
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-          KWIN_FREERDP: ${{ inputs.freerdp }}
+          KWIN_FREERDP: ${{ inputs.freerdp || 'bbf6ca23edd58f43649c72d788417f2038763b07' }}
         run: test/kwin-host.sh "$(ls dl/client/sdl3-freerdp-*-linux-x86_64.tar.xz)" out
       - uses: actions/upload-artifact@v7
         if: always()
