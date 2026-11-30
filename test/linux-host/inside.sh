@@ -60,13 +60,86 @@ install_host() {
 # whose addresses are hex: 0100007F is 127.0.0.1, 00000000 any address
 listeners() { awk -v port=":${1:-0D3C}\$" '$4 == "0A" && $2 ~ port { print $2 }' /proc/net/tcp /proc/net/tcp6; }
 # udp_sockets <pid>: the UDP sockets that process holds (local address:port, hex), from its
-# descriptors' socket inodes and /proc/net/udp{,6}: the host is built without UDP (phase 1),
-# so none
+# descriptors' socket inodes and /proc/net/udp{,6}: the host has UDP built in, but its unit
+# offers none until `rdp-kit-server install --udp` adds /multitransport, so none before that
 udp_sockets() {
     local i
     for i in $(ls -l "/proc/$1/fd" 2> /dev/null | sed -n 's/.*socket:\[\([0-9]*\)\]$/\1/p'); do
         awk -v i="$i" '$10 == i { print $2 }' /proc/net/udp /proc/net/udp6
     done
+}
+# udp_session <command printing the server's log>: RDP's UDP (MS-RDPEMT's reliable tunnel, UDP
+# phase 2) against the server $SPID, started with /multitransport as `rdp-kit-server install
+# --udp` writes it. Something on the screen must change meanwhile. Three clients in turn:
+# - one that keeps to TCP (/multitransport:tcp-only, what the kit's client does unless its box
+#   is ticked): offered the tunnel, it declines, and the session holds on TCP;
+# - one that asks for UDP: the tunnel comes up on the TCP connection's own address and port,
+#   Soft-Sync moves the dynamic channels (the picture) onto it, and frames keep coming;
+# - the same, with UDP to and from the port dropped in the middle (tc on lo: NET_ADMIN in the
+#   container): Soft-Sync has no way back to TCP, so the connection ends, and the client
+#   (+auto-reconnect) comes back by itself on TCP; the desktop goes on.
+udp_session() {
+    local log=$1 before n n1 n2 since_drop acts tcp_only
+    since() { eval "$log" | tail -n +$((before + 1)); }
+    before=$(eval "$log" | wc -l)
+    connect udp-tcp-only /gfx:AV2:off /multitransport:tcp-only
+    sleep 15
+    n=$(frames udp-tcp-only AV1)
+    check "udp offered, a client that keeps to TCP: the session holds, no channel moves" \
+        'kill -0 $CPID && since | grep -q "proposing a reliable UDP tunnel" && ! since | grep -q "Soft-Sync Request"'
+    check "udp offered, a client that keeps to TCP: at least 20 frames in AV1" '[ "${n:-0}" -ge 20 ]' \
+        "$(codecs udp-tcp-only)"
+    record "udp offered, tcp-only client, the server's last word on the offer: $(since | grep -o -E \
+        'client rejected the UDP tunnel[^"]*|multi-transport response timed out[^"]*' | tail -1)"
+    kill $CPID 2> /dev/null; sleep 2
+
+    before=$(eval "$log" | wc -l)
+    connect udp-on /gfx:AV2:off /multitransport:udp +auto-reconnect
+    sleep 15
+    n1=$(frames udp-on AV1)
+    sleep 10
+    n2=$(frames udp-on AV1)
+    check "udp: the server proposes a reliable UDP tunnel and the client accepts it" \
+        'since | grep -q "proposing a reliable UDP tunnel" && since | grep -q "client accepted the reliable UDP tunnel"'
+    check "udp: Soft-Sync moves the dynamic channels onto the tunnel, the client writes on it" \
+        'since | grep -q -E "Soft-Sync Request: [1-9][0-9]* dynamic channel" &&
+            since | grep -q "Soft-Sync Response: the client writes on the reliable UDP tunnel"' \
+        "$(since | grep -o -E 'Soft-Sync Request: [0-9]+' | tail -1)"
+    check "udp: the server's UDP socket is on the connection's own address (127.0.0.1:3388)" \
+        'udp_sockets $SPID | grep -q -x "0100007F:0D3C"' "$(udp_sockets "$SPID" | tr '\n' ' ')"
+    check "udp: the session holds" 'kill -0 $CPID'
+    check "udp: at least 20 frames in AV1, and more than 5 in the last 10 s (the picture on UDP)" \
+        '[ "${n1:-0}" -ge 20 ] && [ $((n2 - n1)) -gt 5 ]' "$n1 then $n2; $(codecs udp-on)"
+
+    # UDP to and from the port dropped, TCP untouched
+    before=$(eval "$log" | wc -l)
+    acts=$(grep -c "is activated" <<< "$(eval "$log")")
+    if tc qdisc add dev lo root handle 1: prio 2> "$OUT/tc.log" &&
+        tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip protocol 17 0xff \
+            match ip dport 3388 0xffff action drop 2>> "$OUT/tc.log" &&
+        tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip protocol 17 0xff \
+            match ip sport 3388 0xffff action drop 2>> "$OUT/tc.log"; then
+        since_drop=1
+    else
+        since_drop=0
+    fi
+    check "udp lost: UDP on port 3388 dropped (tc on lo)" '[ "$since_drop" = 1 ]' "$(tr '\n' ' ' < "$OUT/tc.log")"
+    sleep 45
+    n1=$(frames udp-on AV1)
+    sleep 10
+    n2=$(frames udp-on AV1)
+    check "udp lost: the connection the tunnel carried ends" \
+        'since | grep -q "UDP tunnel carrying channels failed" || grep -q "the UDP tunnel broke down" "$OUT/udp-on.wlog"'
+    check "udp lost: the client came back by itself (a second login), and holds" \
+        'kill -0 $CPID && [ "$(grep -c "is activated" <<< "$(eval "$log")")" -gt "$acts" ]'
+    check "udp lost: frames keep coming after the reconnect (more than 5 in 10 s)" '[ $((n2 - n1)) -gt 5 ]' \
+        "$n1 then $n2"
+    grep -q "reconnecting over TCP only" "$OUT/udp-on.wlog" && tcp_only=yes || tcp_only=no
+    record "udp lost: the client said it reconnects over TCP only: $tcp_only; it declined UDP after: $(grep -c \
+        'declining UDP, switching transport disabled' "$OUT/udp-on.wlog")"
+    tc qdisc del dev lo root 2> /dev/null
+    kill $CPID 2> /dev/null; sleep 2
+    check "udp: the server still runs" 'kill -0 $SPID'
 }
 # connect <name> [client options...]: a client in the background, its log in
 # /out/<name>.wlog (DEBUG: it names the codec of each frame)
@@ -409,7 +482,7 @@ if [ "$MODE" = gnome ]; then
     SPID=$(unit MainPID)
     check "the unit runs the server" '[ "$(unit ActiveState)" = active ] && [ "${SPID:-0}" -gt 0 ]' "pid $SPID"
     check "it listens on 127.0.0.1:3388 only" '[ "$(listeners)" = "0100007F:0D3C" ]' "$(listeners | tr '\n' ' ')"
-    check "it holds no UDP socket (no UDP server side)" '[ -d /proc/$SPID ] && [ -z "$(udp_sockets $SPID)" ]' \
+    check "it holds no UDP socket (the unit as shipped offers no UDP)" '[ -d /proc/$SPID ] && [ -z "$(udp_sockets $SPID)" ]' \
         "$(udp_sockets "$SPID" | tr '\n' ' ')"
     check "default subsystem: Mutter" 'journal | grep -q "subsystem: Mutter"'
     as "WLOG_LEVEL=INFO $SERVER /subsystem" > "$OUT/subsystem-list.txt" 2>&1
@@ -504,6 +577,23 @@ if [ "$MODE" = gnome ]; then
     kill $CPID 2> /dev/null; sleep 2
     check "sound: a tone already playing reaches the first client" \
         '[ "$(tone_waves sound-first)" -ge 60 ]' "$(tone_waves sound-first) waves with sound"
+
+    # RDP's UDP: the unit's ExecStart gets /multitransport, as `rdp-kit-server install --udp`
+    # writes it; what follows (another account, the stop) then runs on a server that offers UDP.
+    # (a restart by hand: NRestarts, which the stop's check reads, counts only Restart=)
+    listening=$(journal | grep -c "Listening on")
+    as "sed -i '/^ExecStart=/ s|\$| /multitransport|' ~/.config/systemd/user/freerdp-shadow.service \
+        && systemctl --user daemon-reload && systemctl --user restart freerdp-shadow.service" \
+        >> "$OUT/install.log" 2>&1
+    for _ in $(seq 60); do [ "$(journal | grep -c "Listening on")" -gt "$listening" ] && break; sleep 1; done
+    SPID=$(unit MainPID)
+    check "udp: the unit with /multitransport runs the server" \
+        '[ "$(unit ActiveState)" = active ] && unit ExecStart | grep -q -- "/multitransport"' "pid $SPID"
+    check "udp: no UDP socket before a client connects" '[ -d /proc/$SPID ] && [ -z "$(udp_sockets $SPID)" ]' \
+        "$(udp_sockets "$SPID" | tr '\n' ' ')"
+    as "nohup foot sh -c '$CLOCK' > /tmp/foot-clock.log 2>&1 &"
+    udp_session journal
+    as "pkill -x foot"
 
     # another account: refused, the screen is tester's
     USER_=other PASS_=other-pw connect other
@@ -689,7 +779,7 @@ else
     for _ in $(seq 30); do grep -q "Listening on" "$OUT/server.log" 2> /dev/null && break; sleep 1; done
     SPID=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address" | head -1)
     check "it listens on 127.0.0.1:3388 only" '[ "$(listeners)" = "0100007F:0D3C" ]' "$(listeners | tr '\n' ' ')"
-    check "it holds no UDP socket (no UDP server side)" '[ -d /proc/$SPID ] && [ -z "$(udp_sockets $SPID)" ]' \
+    check "it holds no UDP socket (the unit as shipped offers no UDP)" '[ -d /proc/$SPID ] && [ -z "$(udp_sockets $SPID)" ]' \
         "$(udp_sockets "$SPID" | tr '\n' ' ')"
     check "/subsystem:x11: subsystem X11" 'grep -q "subsystem: X11" "$OUT/server.log"'
     as "nohup xterm -geometry 60x20+100+100 -e sh -c '$CLOCK' > /tmp/xterm.log 2>&1 &"
@@ -704,15 +794,30 @@ else
         '[ "$(convert "$OUT/av1.png" -format "%k" info: 2> /dev/null)" -gt 1 ]'
     echo "INFO  the server's CPU with one client and a changing xterm: $(cpu "$SPID" 5) %"
     kill $CPID 2> /dev/null; sleep 2
-    # UDP asked for (/multitransport:udp) from a server without UDP: the session stays on TCP,
-    # no crash, no hang (the light check of UDP phase 1; real UDP needs Windows' own server)
+    # UDP asked for (/multitransport:udp) from a server that offers none (the unit as shipped,
+    # no /multitransport): the session stays on TCP, no crash, no hang, no UDP socket
     connect udp /gfx:AV2:off /multitransport:udp
     sleep 15
     n=$(frames udp AV1)
-    check "udp: /multitransport:udp to a server without UDP, the session holds on TCP" 'kill -0 $CPID'
+    check "udp: /multitransport:udp to a server that offers no UDP, the session holds on TCP" 'kill -0 $CPID'
     check "udp: at least 20 frames in AV1" '[ "${n:-0}" -ge 20 ]' "$(codecs udp)"
+    check "udp: a server that offers no UDP opens no UDP socket" '[ -z "$(udp_sockets $SPID)" ]' \
+        "$(udp_sockets "$SPID" | tr '\n' ' ')"
     kill $CPID 2> /dev/null; sleep 2
     check "udp: the server still runs" 'kill -0 $SPID'
+    # the same server with /multitransport (`rdp-kit-server install --udp`); everything after this
+    # runs on a server that offers UDP. Its log goes on in the same file (WLog appends).
+    kill $SPID 2> /dev/null
+    for _ in $(seq 10); do kill -0 $SPID 2> /dev/null || break; sleep 1; done
+    listening=$(grep -c "Listening on" "$OUT/server.log")
+    as "WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server.log WLOG_FILTER=com.freerdp.codec.av1:DEBUG nohup $ARGS /multitransport /subsystem:x11 >> $OUT/server.out 2>&1 &"
+    for _ in $(seq 30); do [ "$(grep -c "Listening on" "$OUT/server.log")" -gt "$listening" ] && break; sleep 1; done
+    SPID=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address" | head -1)
+    check "udp: the server with /multitransport runs, no UDP socket before a client connects" \
+        '[ -d /proc/$SPID ] && grep -q -- "/multitransport" /proc/$SPID/cmdline && [ -z "$(udp_sockets $SPID)" ]' \
+        "pid $SPID"
+    udp_session "cat $OUT/server.log"
     # AV1 4:2:0, the xterm's clock changing
     i420 "cat $OUT/server.log"
     multimon_one "cat $OUT/server.log"
