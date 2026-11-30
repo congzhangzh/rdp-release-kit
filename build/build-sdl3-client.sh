@@ -208,7 +208,17 @@ if [ -n "${HOST:-}" ]; then
         -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=OFF -DCHANNEL_URBDRC_SERVER=ON -DWITH_SHADOW_USB=ON \
         -DCHANNEL_RDPDR=ON -DCHANNEL_RDPDR_SERVER=ON -DWITH_SHADOW_DRIVE=ON \
         -DWITHOUT_WINPR_3x_DEPRECATED=ON -DWITHOUT_FREERDP_3x_DEPRECATED=ON \
+        -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_SERVER=ON -DWITH_RDPEUDP_DEFAULT=OFF \
         -DWITH_MANPAGES=OFF "${CAMERA_OPTS[@]}" "${DEV[@]}" > "$WORK/log/freerdp.log" 2>&1
+    # RDP's UDP (MS-RDPEMT reliable tunnel, FreeRDP's experimental WITH_RDPEUDP_SERVER, needs the
+    # OpenSSL this host has): built in, offered only with /multitransport, which the unit has only
+    # after `rdp-kit-server install --udp`. The server opens a UDP socket only when a client that
+    # asked for UDP connects, on that connection's own address and port (a mesh address given by
+    # --bind); through the session manager (a unix socket) it offers none and stays on TCP.
+    for found in "WITH_RDPEUDP:BOOL=ON" "WITH_RDPEUDP_SERVER:BOOL=ON"; do
+        grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+            { echo "HOST=1: no $found in the CMake cache, no UDP (log/freerdp.log)" >&2; exit 1; }
+    done
     # USB from a client (MS-RDPEUSB's server side, the bridge to the kernel's vhci-hcd): built in,
     # off at run time unless the host's admin turns it on (FREERDP_SHADOW_USB=on and an allow list:
     # README); no libusb here, the host only receives devices
@@ -279,6 +289,10 @@ if [ -n "${HOST:-}" ]; then
     # (check-portable.sh above: only HOST_LIBS)
     grep -a -q -F "com.freerdp.server.shadow.drive" "$PKG/bin/freerdp-shadow-cli" ||
         { echo "HOST=1: no shared drives (com.freerdp.server.shadow.drive) in freerdp-shadow-cli" >&2; exit 1; }
+    # UDP is in the server: its /multitransport switch, and the tunnel's own words
+    grep -a -q -F "Offer clients the UDP multitransport tunnel" "$PKG/bin/freerdp-shadow-cli" &&
+        grep -a -q -F "proposing a reliable UDP tunnel" "$PKG/bin/freerdp-shadow-cli" ||
+        { echo "HOST=1: no UDP (/multitransport) in freerdp-shadow-cli" >&2; exit 1; }
     # the USB bridge is in the server (its log tag)
     grep -a -q -F "com.freerdp.server.shadow.usb" "$PKG/bin/freerdp-shadow-cli" ||
         { echo "HOST=1: no USB bridge (com.freerdp.server.shadow.usb) in freerdp-shadow-cli" >&2; exit 1; }

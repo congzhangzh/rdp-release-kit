@@ -55,6 +55,9 @@ MOUNTS=(-v "$HOST_ARCHIVE":/host.tar.xz:ro -v "$CLIENT_ARCHIVE":/client.tar.xz:r
 # container (not --privileged: no other device, no other capability)
 FUSE=()
 [ -c /dev/fuse ] && FUSE=(--device /dev/fuse --cap-add SYS_ADMIN)
+# the UDP check drops UDP on the container's own loopback in the middle of a session (tc):
+# CAP_NET_ADMIN in the container, whose network namespace is its own
+FUSE+=(--cap-add NET_ADMIN)
 echo "== $MODE: $(basename "$HOST_ARCHIVE"), client $(basename "$CLIENT_ARCHIVE")"
 if [ "$MODE" = gnome ]; then
     $PODMAN run -d --name "$NAME" --hostname linux-host-test --systemd=always "${RUN_OPTS[@]}" "${FUSE[@]}" \
