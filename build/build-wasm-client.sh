@@ -126,9 +126,16 @@ grep -qx "CMAKE_HOME_DIRECTORY:INTERNAL=$src" "$WORK/build/freerdp/CMakeCache.tx
 # a local FreeRDP keeps ThinLTO's code generation between links: a relink
 # redoes only the changed modules
 DEV=()
+# USB_PROBE: libusb_get_version exported too, the page's sign that this client has USB (as
+# _camera_emscripten_release is the camera's). Only in the Release link flags: CMake's check
+# programs get CMAKE_EXE_LINKER_FLAGS and have no libusb, so an export there fails every check.
+# The Release flags come after the others, and emcc keeps the last -sEXPORTED_FUNCTIONS: the whole list
+REL_LDFLAGS=
+[ -z "${USB_PROBE:-}" ] || REL_LDFLAGS="-sEXPORTED_FUNCTIONS=_main,_malloc,_free,_libusb_get_version"
 if overridden freerdp; then
-    DEV=(-DCMAKE_EXE_LINKER_FLAGS_RELEASE="-Wl,--thinlto-cache-dir=$WORK/thinlto")
+    REL_LDFLAGS="-Wl,--thinlto-cache-dir=$WORK/thinlto${REL_LDFLAGS:+ $REL_LDFLAGS}"
 fi
+[ -z "$REL_LDFLAGS" ] || DEV=(-DCMAKE_EXE_LINKER_FLAGS_RELEASE="$REL_LDFLAGS")
 # freerdp_link <engine's link flags>: the client linked for one way of
 # suspending WebAssembly (both are link options: the objects are the same)
 # FreeRDP with wasm SIMD (Boss Cong 2026-11-19, "A"): its SSE primitives built with -msimd128
