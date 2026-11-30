@@ -42,7 +42,7 @@ RUN pacman -Syu --noconfirm --needed systemd polkit procps-ng psmisc iproute2 \
         xorg-server-xvfb xorg-xauth xdotool imagemagick \
         libxcursor libxi libxrandr libxss libxkbcommon libxdamage libxinerama libxtst \
         libxfixes libxext libpulse \
-        openssl pam aom wayland zlib xz > /dev/null \
+        openssl pam aom wayland zlib xz fuse3 > /dev/null \
     && pacman -Scc --noconfirm > /dev/null
 COPY --from=build /opt/kwin-shadow /opt/kwin-shadow
 RUN /opt/kwin-shadow/bin/freerdp-shadow-cli /help > /dev/null 2>&1 || true; \

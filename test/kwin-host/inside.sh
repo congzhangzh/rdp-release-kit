@@ -36,7 +36,12 @@ echo "tester:$PW" | chpasswd
 [ ! -e /dev/udmabuf ] || chmod 666 /dev/udmabuf
 record "kwin: $(kwin_wayland --version 2>&1 | head -1); udmabuf: $(ls -l /dev/udmabuf 2>&1)"
 
-# the user's systemd and its session bus
+# systemd as PID 1 first (the system bus, logind), then the user's systemd and its session bus
+for _ in $(seq 60); do
+    systemctl is-system-running 2> /dev/null | grep -q -E 'running|degraded' && break
+    sleep 1
+done
+record "systemd: $(systemctl is-system-running 2>&1)"
 loginctl enable-linger tester
 for _ in $(seq 60); do [ -S "$RUN/bus" ] && break; sleep 1; done
 check "the user's systemd and session bus" '[ -S "$RUN/bus" ]'
@@ -61,7 +66,7 @@ record "KWin's globals: $(grep -oE "'(zkde_screencast_unstable_v1|org_kde_kwin_f
 
 # the server, in the session: the KWin subsystem by name, its log in the out folder
 as "systemd-run --user --unit=kit-shadow -p StandardOutput=append:$OUT/server.log \
-    -p StandardError=append:$OUT/server.log -E WLOG_LEVEL=INFO \
+    -p StandardError=append:$OUT/server.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=wayland-0 \
     /opt/kwin-shadow/bin/freerdp-shadow-cli /port:3388 /subsystem:KWin" >> "$OUT/systemd-run.log" 2>&1
 for _ in $(seq 30); do grep -qiE ":0D3C [0:]+ 0A" /proc/net/tcp /proc/net/tcp6 && break; sleep 1; done
 check "the server picks KWin and shares its output" \
