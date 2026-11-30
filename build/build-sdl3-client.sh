@@ -183,6 +183,9 @@ if [ -n "${HOST:-}" ]; then
             DEV=(-UCMAKE_INTERPROCEDURAL_OPTIMIZATION)
         fi
     fi
+    # KDE Plasma (the KWin subsystem): the protocol files, compiled in with wayland-scanner
+    PLASMA_WP=$(unpack plasma-wayland-protocols)
+    WAYLAND_P=$(unpack wayland-protocols)
     # pkg-config sees /deps first, then the host's PipeWire and libsystemd
     # (sd-bus, and the journal for WLog's journald appender, WITH_SYSTEMD);
     # every other library FreeRDP could pick up from the image is turned off
@@ -197,6 +200,8 @@ if [ -n "${HOST:-}" ]; then
         -DWITH_CLIENT=OFF -DWITH_CLIENT_COMMON=OFF -DWITH_CLIENT_CHANNELS=OFF \
         -DWITH_SERVER=ON -DWITH_SHADOW=ON -DWITH_SHADOW_X11=ON -DWITH_SHADOW_MUTTER=ON \
         -DWITH_SHADOW_SESMAN=ON -DWITH_SHADOW_PIPEWIRE=ON -DWINPR_UTILS_IMAGE_PNG=ON \
+        -DWITH_SHADOW_KWIN=ON -DPLASMA_WAYLAND_PROTOCOLS_DIR="$PLASMA_WP/src/protocols" \
+        -DWAYLAND_PROTOCOLS_DIR="$WAYLAND_P" \
         -DWITH_PROXY=OFF -DWITH_PLATFORM_SERVER=OFF -DWITH_SAMPLE=OFF -DWITH_WINPR_TOOLS=ON \
         -DWITH_X11=ON -DWITH_WAYLAND=OFF -DWITH_XCURSOR=OFF -DWITH_XRANDR=OFF \
         -DWITH_PULSE=OFF -DWITH_ALSA=OFF -DWITH_OSS=OFF -DWITH_CUPS=OFF -DWITH_PCSC=OFF \
@@ -242,6 +247,13 @@ if [ -n "${HOST:-}" ]; then
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "HOST=1: no $found in the CMake cache, no camera (log/freerdp.log)" >&2; exit 1; }
     done
+    # KDE Plasma: the KWin subsystem is in, with its clipboard (ext-data-control-v1 found)
+    grep -q -x -F "WITH_SHADOW_KWIN:BOOL=ON" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+        { echo "HOST=1: no WITH_SHADOW_KWIN in the CMake cache, no KDE Plasma (log/freerdp.log)" >&2; exit 1; }
+    if grep -q "no ext-data-control-v1.xml" "$WORK/log/freerdp.log"; then
+        echo "HOST=1: the KWin subsystem has no clipboard (no ext-data-control-v1.xml)" >&2
+        exit 1
+    fi
     # what the host must have found: both subsystems' libraries and the encoders
     for found in PIPEWIRE SYSTEMD LIBEI PC_AOM PC_AVM; do
         grep -q "^${found}_FOUND:INTERNAL=1" "$WORK/build/$FREERDP/CMakeCache.txt" ||
@@ -265,7 +277,7 @@ if [ -n "${HOST:-}" ]; then
     mkdir -p "$PKG/bin" "$PKG/licenses"
     # what a desktop has: PAM, libsystemd (sd-bus, the journal), PipeWire, X11
     # and its extensions
-    HOST_LIBS='libpam\.so\.0|libsystemd\.so\.0|libpipewire-0\.3\.so\.0|libX11\.so\.6|libXext\.so\.6|libXdamage\.so\.1|libXfixes\.so\.3|libXinerama\.so\.1|libXtst\.so\.6'
+    HOST_LIBS='libpam\.so\.0|libsystemd\.so\.0|libpipewire-0\.3\.so\.0|libwayland-client\.so\.0|libX11\.so\.6|libXext\.so\.6|libXdamage\.so\.1|libXfixes\.so\.3|libXinerama\.so\.1|libXtst\.so\.6'
     # freerdp-shadow-sesman: its own README section and unit; the unit names the
     # shadow server's path (/opt/freerdp-host/bin), so its built-in default
     # (the install prefix) does not count
@@ -307,7 +319,14 @@ if [ -n "${HOST:-}" ]; then
     cp "$WORK/src/ffmpeg/LICENSE.md" "$WORK/src/ffmpeg/COPYING.LGPLv2.1" "$PKG/licenses/ffmpeg/"
     cp "$KIT/build/linux/freerdp-shadow.service" "$KIT/build/linux/freerdp-shadow-sesman.service" "$PKG/"
     cp "$KIT/build/linux/host-README.txt" "$PKG/README.txt"
-    licenses "$PKG/licenses" "$FREERDP" openssl opus dav1d aom avm libei libpng zlib jansson libfuse
+    licenses "$PKG/licenses" "$FREERDP" openssl opus dav1d aom avm libei libpng zlib jansson libfuse \
+        plasma-wayland-protocols wayland-protocols
+    # the two licences of the KDE protocol files compiled in (LICENSES/, which licenses() skips)
+    cp "$PLASMA_WP/LICENSES/LGPL-2.1-or-later.txt" "$PLASMA_WP/LICENSES/MIT-CMU.txt" \
+        "$PKG/licenses/plasma-wayland-protocols/"
+    # the KWin subsystem's code is in the server (its log tag)
+    grep -a -q -F "com.freerdp.server.shadow.kwin" "$PKG/bin/freerdp-shadow-cli" ||
+        { echo "HOST=1: no KWin subsystem (com.freerdp.server.shadow.kwin) in freerdp-shadow-cli" >&2; exit 1; }
     {
         echo "FreeRDP's shadow server for Linux ${VERSION[$FREERDP]}, $ARCH, built $(date -u +%F)"
         # shellcheck source=/dev/null
@@ -318,7 +337,8 @@ if [ -n "${HOST:-}" ]; then
         manifest_kit_line
         manifest_upstream_line
         echo "sources (sources.lock):"
-        for name in "$FREERDP" openssl opus dav1d aom avm libei libpng zlib jansson libfuse ffmpeg; do
+        for name in "$FREERDP" openssl opus dav1d aom avm libei libpng zlib jansson libfuse ffmpeg \
+            plasma-wayland-protocols wayland-protocols; do
             printf '  %-18s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
         echo "ffmpeg configuration: $(sed -n 's/^#define FFMPEG_CONFIGURATION "\(.*\)"$/\1/p' "$WORK/build/ffmpeg/config.h")"

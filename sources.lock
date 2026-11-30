@@ -209,6 +209,14 @@ ffmpeg      8.1.3    https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz            
 # libei, the Linux host's input through GNOME's RemoteDesktop (ConnectToEIS):
 # its client library, static (AlmaLinux 9 has none), by its release tag's commit
 libei       1.6.0    git+https://gitlab.freedesktop.org/libinput/libei.git                                   8a46bf3d4b6af7f25a61be53386cf618218114ef
+# KDE Plasma on the Linux host (FreeRDP's WITH_SHADOW_KWIN): the protocol files its KWin
+# subsystem compiles in, with wayland-scanner. plasma-wayland-protocols: fake-input and
+# zkde-screencast (LGPL-2.1-or-later: their source goes out as the release's GPL-sources asset),
+# kde-output-device-v2 and kde-output-management-v2 (MIT-CMU); KDE's tarball, its hash checked
+# against the one recorded at K1. wayland-protocols: ext-data-control-v1, the clipboard (MIT;
+# AlmaLinux 9 has 1.32, the protocol came in 1.39); its hash as downloaded on 2026-11-30
+plasma-wayland-protocols 1.23.0 https://download.kde.org/stable/plasma-wayland-protocols/plasma-wayland-protocols-1.23.0.tar.xz 16c5ad917bde2ed795942dacba76654819ddc6a1566842325ef34e0b553ef138
+wayland-protocols 1.45 https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.45/downloads/wayland-protocols-1.45.tar.xz 4d2b2a9e3e099d017dc8107bf1c334d27bb87d9e4aff19a0c8d856d17cd41ef0
 # libpng, the Linux host's PNG <-> bitmap for the clipboard (WinPR's
 # WINPR_UTILS_IMAGE_PNG): static, by its release tag's commit
 libpng      1.6.59   git+https://github.com/pnggroup/libpng.git                                              cd952f49f95bb27154ae77dbb103032d95f6e580
