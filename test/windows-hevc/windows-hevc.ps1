@@ -3,7 +3,7 @@
 #   ./test/windows-hevc/windows-hevc.ps1 <kit-hevc-decode exe> <streams dir> <out dir>
 #
 # Runs kit-hevc-decode.exe (built in the client's own build tree, build/build-windows-client.sh)
-# on make-streams.sh's two pictures with FreeRDP's log at DEBUG, keeps each log in <out dir>.
+# on make-streams.sh's four pictures with FreeRDP's log at DEBUG, keeps each log in <out dir>.
 # Which decoder takes HEVC 4:2:0 depends on the machine: Media Foundation when Windows has an
 # HEVC decoder for it (the HEVC Video Extensions; GitHub's Windows 11 on ARM image has one, kit
 # probe run 46029095346), else FFmpeg. So each run passes only when:
@@ -13,6 +13,11 @@
 #    MediaFoundation HEVC decoder found"). Which one is printed: the record of this machine.
 #  - 4:4:4: PASS, decoded by FFmpeg ("HEVC 4:4:4 decoder: libavcodec (software)") after Media
 #    Foundation refused it at once ("MediaFoundation has no HEVC 4:4:4"; it outputs 4:2:0 only).
+#  - 4:2:0 10-bit (Main 10), the exe opening the decoder for 10 bits: PASS, decoded by FFmpeg
+#    ("HEVC 10-bit decoder: libavcodec (software)") after Media Foundation declined it at once
+#    ("MediaFoundation is not used for 10-bit HEVC"; it outputs 8 bits only), on every machine.
+#  - 4:4:4 10-bit (Main 4:4:4 10): PASS, decoded by FFmpeg ("HEVC 4:4:4 10-bit decoder:
+#    libavcodec (software)").
 #  - 4:2:0 once more, the exe copied beside a planted "mfplat.dll" (not a DLL at all): the same
 #    Media Foundation evidence as the run above. FreeRDP must load Windows' own (System32); with
 #    the DLL search order (LoadLibraryA) the planted file comes first, its load fails, and Media
@@ -65,6 +70,13 @@ if ($viaMF) {
 $text = Decode '444' '444' $Exe
 Check "444: HEVC 4:4:4 decoder: libavcodec (software)" $text.Contains('HEVC 4:4:4 decoder: libavcodec (software)')
 Check "444: MediaFoundation has no HEVC 4:4:4" $text.Contains('MediaFoundation has no HEVC 4:4:4')
+
+# 10 bits: always FFmpeg, Media Foundation declines them
+$text = Decode '420-10' '420-10' $Exe
+Check "420-10: HEVC 10-bit decoder: libavcodec (software)" $text.Contains('HEVC 10-bit decoder: libavcodec (software)')
+Check "420-10: MediaFoundation is not used for 10-bit HEVC" $text.Contains('MediaFoundation is not used for 10-bit HEVC')
+$text = Decode '444-10' '444-10' $Exe
+Check "444-10: HEVC 4:4:4 10-bit decoder: libavcodec (software)" $text.Contains('HEVC 4:4:4 10-bit decoder: libavcodec (software)')
 
 # a planted mfplat.dll beside the program is not loaded: the same Media Foundation evidence
 $known = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\KnownDLLs').PSObject.Properties |

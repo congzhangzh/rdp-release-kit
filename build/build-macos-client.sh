@@ -305,6 +305,42 @@ if [ -n "${HOST:-}" ] && [ -d "$CAMERA_SRC" ]; then
         { cat "$WORK/log/camera-ctest.log" >&2; exit 1; }
     grep -E "tests passed|SKIP" "$WORK/log/camera-ctest.log" || true
 fi
+
+# the client: its 10-bit HEVC decode, by FreeRDP's own unit tests from the same source, in a second
+# build tree with the tests on (the client's has none), built and run, never shipped. Only libfreerdp
+# and the two test programs are built: TestPrimitivesYUV (10-bit YUV to RGB) and
+# TestFreeRDPCodecH264, whose Main 10 test stream VideoToolbox must decode to its source picture (a
+# mode no decoder takes is skipped and still says SUCCESS, so VideoToolbox's 10-bit line is
+# required; the 4:4:4 modes are skipped here: VideoToolbox decodes 4:2:0 only, and no FFmpeg)
+if [ -z "${HOST:-}" ]; then
+    TESTS_BUILD=$WORK/build/freerdp-tests
+    echo "== $FREERDP unit tests (HEVC 10-bit; built and run, not shipped)"
+    rm -rf "$TESTS_BUILD"
+    OBJC_LAUNCHER=()
+    [ ${#LAUNCHER[@]} = 0 ] || OBJC_LAUNCHER=(-DCMAKE_OBJC_COMPILER_LAUNCHER=ccache)
+    cmake -G Ninja -S "$src" -B "$TESTS_BUILD" -DCMAKE_BUILD_TYPE=Release "${LAUNCHER[@]}" \
+        "${OBJC_LAUNCHER[@]}" "${MAC[@]}" -DCMAKE_PREFIX_PATH="$DEPS" -DBUILD_SHARED_LIBS=OFF \
+        -DBUILD_TESTING=ON -DBUILD_TESTING_INTERNAL=ON -DWITH_GFX_AZURE=ON \
+        -DWITH_APPLE_VIDEOTOOLBOX=ON -DOPENSSL_ROOT_DIR="$DEPS" -DOPENSSL_USE_STATIC_LIBS=ON \
+        -DWITH_CLIENT=OFF -DWITH_SERVER=OFF -DWITH_CHANNELS=OFF -DWITH_SAMPLE=OFF \
+        -DCMAKE_DISABLE_FIND_PACKAGE_X11=ON -DWITH_X11=OFF -DWITH_WAYLAND=OFF \
+        -DWITH_MACAUDIO=OFF -DWITH_PULSE=OFF -DWITH_ALSA=OFF -DWITH_OSS=OFF -DWITH_CUPS=OFF \
+        -DWITH_PCSC=OFF -DWITH_KRB5=OFF -DWITH_FUSE=OFF -DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF \
+        -DWITH_OPENH264=OFF -DWITH_GFX_AV1=OFF -DWITH_GFX_AV2=OFF -DWITH_OPUS=OFF \
+        -DWITH_JSON_DISABLED=ON -DWITH_SYSTEMD=OFF -DWITH_UNICODE_BUILTIN=ON \
+        -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF \
+        -DWITH_MANPAGES=OFF > "$WORK/log/freerdp-tests.log" 2>&1
+    cmake --build "$TESTS_BUILD" --target TestPrimitives TestFreeRDPCodec >> "$WORK/log/freerdp-tests.log" 2>&1
+    for t in TestPrimitives:TestPrimitivesYUV TestFreeRDPCodec:TestFreeRDPCodecH264; do
+        WLOG_LEVEL=INFO "$TESTS_BUILD/Testing/${t%%:*}" "${t#*:}" > "$WORK/log/${t#*:}.log" 2>&1 ||
+            { cat "$WORK/log/${t#*:}.log" >&2; echo "${t#*:} failed" >&2; exit 1; }
+        echo "${t#*:}: passed"
+    done
+    for line in "testDecodeHEVCModes 4:2:0 10-bit: SUCCESS" "HEVC 10-bit decoder: VideoToolbox"; do
+        grep -F "$line" "$WORK/log/TestFreeRDPCodecH264.log" ||
+            { echo "TestFreeRDPCodecH264: no \"$line\" (log/TestFreeRDPCodecH264.log)" >&2; exit 1; }
+    done
+fi
 ccache_stats
 
 # --- HOST=1: the host's app, LaunchAgent, README, licences, manifest; then done

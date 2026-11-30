@@ -1,12 +1,14 @@
 /* The CI's HEVC decode test for the kit's Windows client (test/windows-hevc):
  *
- *   kit-hevc-decode.exe <stream.hevc> <420|444>
+ *   kit-hevc-decode.exe <stream.hevc> <420|444|420-10|444-10>
  *
  * decodes one HEVC picture (make-streams.sh) through FreeRDP's freerdp_hevc_* API, linked from the
  * client's own build tree (inject.cmake), so the decoder FreeRDP picks is the one the shipped
  * client would pick on this machine: Media Foundation when Windows has an HEVC decoder for it,
- * else FFmpeg's libavcodec. Then it checks the centre of each quadrant against its colour and says
- * which decoder ran. Exit code 0: decoded, every quadrant right; 1 otherwise. */
+ * else FFmpeg's libavcodec. A 10-bit stream (420-10, 444-10) is opened with
+ * FREERDP_HEVC_CONTEXT_OPTION_BIT_DEPTH 10, as the client's gdi opens it. Then it checks the centre
+ * of each quadrant against its colour and says which decoder ran. Exit code 0: decoded, every
+ * quadrant right; 1 otherwise. */
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,13 +52,27 @@ static BYTE* read_file(const char* path, size_t* size)
 
 int main(int argc, char* argv[])
 {
-	if ((argc != 3) || ((strcmp(argv[2], "420") != 0) && (strcmp(argv[2], "444") != 0)))
+	static const struct
 	{
-		(void)fprintf(stderr, "usage: %s <stream.hevc> <420|444>\n", argv[0]);
+		const char* arg;
+		const char* name;
+		UINT32 profile;
+		UINT32 bitDepth;
+	} modes[] = { { "420", "HEVC 4:2:0", 0, 8 },
+		          { "444", "HEVC 4:4:4", 1, 8 },
+		          { "420-10", "HEVC 4:2:0 10-bit", 0, 10 },
+		          { "444-10", "HEVC 4:4:4 10-bit", 1, 10 } };
+	const size_t count = sizeof(modes) / sizeof(modes[0]);
+	size_t m = 0;
+	while ((argc == 3) && (m < count) && (strcmp(argv[2], modes[m].arg) != 0))
+		m++;
+	if ((argc != 3) || (m == count))
+	{
+		(void)fprintf(stderr, "usage: %s <stream.hevc> <420|444|420-10|444-10>\n", argv[0]);
 		return 1;
 	}
-	const UINT32 profile = (strcmp(argv[2], "444") == 0) ? 1 : 0;
-	const char* name = profile ? "HEVC 4:4:4" : "HEVC 4:2:0";
+	const UINT32 profile = modes[m].profile;
+	const char* name = modes[m].name;
 	const UINT32 step = WIDTH * 4;
 	const RECTANGLE_16 rect = { 0, 0, WIDTH, HEIGHT };
 	int rc = 1;
@@ -76,8 +92,11 @@ int main(int argc, char* argv[])
 		(void)fprintf(stderr, "%s: FAIL: no HEVC decoder in this build\n", name);
 		goto out;
 	}
-	/* 4:4:4 selects the decoder again: Media Foundation declines it (4:2:0 output only) */
+	/* 4:4:4 selects the decoder again: Media Foundation declines it (4:2:0 output only); so does
+	 * 10 bits (8-bit output only) */
 	if (!freerdp_hevc_context_set_option(dec, FREERDP_HEVC_CONTEXT_OPTION_PROFILE, profile) ||
+	    !freerdp_hevc_context_set_option(dec, FREERDP_HEVC_CONTEXT_OPTION_BIT_DEPTH,
+	                                     modes[m].bitDepth) ||
 	    !freerdp_hevc_context_reset(dec, WIDTH, HEIGHT))
 	{
 		(void)fprintf(stderr, "%s: FAIL: no decoder takes this profile\n", name);
@@ -98,6 +117,9 @@ int main(int argc, char* argv[])
 		goto out;
 	}
 
+	/* 8 bits: FreeRDP's floor conversion and lossy coding; 10 bits: exact H.273 planes and one
+	 * rounding, so a range or depth error (an 8-bit step, video range) shows */
+	const int tolerance = (modes[m].bitDepth > 8) ? 4 : 24;
 	rc = 0;
 	for (size_t q = 0; q < 4; q++)
 	{
@@ -114,8 +136,8 @@ int main(int argc, char* argv[])
 		}
 		(void)printf("%s: quadrant %u is (%u, %u, %u), want (%u, %u, %u), off by %d%s\n", name,
 		             (unsigned)q, c[0], c[1], c[2], quadrant_colours[q][0], quadrant_colours[q][1],
-		             quadrant_colours[q][2], worst, (worst > 24) ? ", more than 24: WRONG" : "");
-		if (worst > 24)
+		             quadrant_colours[q][2], worst, (worst > tolerance) ? ": WRONG" : "");
+		if (worst > tolerance)
 			rc = 1;
 	}
 	(void)printf("%s: %s\n", name, rc ? "FAIL" : "PASS");

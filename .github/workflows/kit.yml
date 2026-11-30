@@ -131,7 +131,8 @@ jobs:
           retention-days: 3
 
       # windows-hevc's inputs, never released (the release takes sdl3-freerdp-*): the HEVC decode
-      # test from this build tree, and its two pictures, made with the CI's GPL FFmpeg (libx265)
+      # test from this build tree, and its four pictures (8 and 10 bits), made with the CI's GPL
+      # FFmpeg (libx265)
       # outside the build container and outside dist/
       - uses: actions/upload-artifact@v7
         with:
@@ -242,6 +243,7 @@ jobs:
   # The Windows client's HEVC on Windows without the HEVC Video Extensions (every runner): the
   # decode test, linked in the client's own build tree, decodes HEVC 4:2:0 and 4:4:4 with FFmpeg
   # after Media Foundation declined, and names the decoder (test/windows-hevc/windows-hevc.ps1).
+  # 10 bits (Main 10, Main 4:4:4 10) always with FFmpeg: Media Foundation outputs 8 bits only.
   # Microsoft's extension path (Media Foundation, hardware) is not tested here.
   windows-hevc:
     needs: [windows]
@@ -1010,6 +1012,86 @@ jobs:
           path: out
           retention-days: 7
 
+  # FreeRDP's own unit tests of the clients' 10-bit HEVC decode, built natively from the clients'
+  # FreeRDP commit (sources.lock) against Ubuntu's FFmpeg (libavcodec, software), CI only, nothing
+  # of it ships: TestPrimitivesYUV (10-bit YUV to RGB), TestFreeRDPCodecH264 (the four HEVC test
+  # streams, 4:2:0 and 4:4:4, 8 and 10 bits, each decoded to its source picture) and, with the GFX
+  # Azure extension, TestRdpgfxSurfaceCommands (the client tells the server it decodes 10-bit HEVC).
+  # A mode no decoder takes is skipped and still says SUCCESS, so the 10-bit decoder lines are
+  # required too. WITH_GFX_AZURE on and off, as FreeRDP's commits were tested
+  hevc-10bit-tests:
+    needs: [releases]
+    if: needs.releases.outputs.scope == 'all'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - azure: 'ON'
+            targets: TestPrimitives TestFreeRDPCodec TestChannelRdpgfx
+            tests: TestPrimitivesYUV TestFreeRDPCodecH264 TestRdpgfxSurfaceCommands
+          - azure: 'OFF'
+            targets: TestPrimitives TestFreeRDPCodec
+            tests: TestPrimitivesYUV TestFreeRDPCodecH264
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: FreeRDP, the clients' commit
+        run: |
+          mkdir -p logs
+          read -r _ _ url sha < <(awk '$1 == "freerdp"' sources.lock)
+          git init -q freerdp
+          git -C freerdp fetch -q --depth 1 "${url#git+}" "$sha"
+          git -C freerdp checkout -q FETCH_HEAD
+          git -C freerdp rev-parse HEAD | tee logs/freerdp-commit.txt
+          [ "$(git -C freerdp rev-parse HEAD)" = "$sha" ]
+      - name: Ubuntu's packages
+        run: |
+          sudo apt-get update -q
+          # shellcheck disable=SC2024  # the log is ours
+          sudo apt-get install -y -q --no-install-recommends build-essential cmake ninja-build \
+              pkg-config libssl-dev zlib1g-dev libavcodec-dev libavutil-dev libswscale-dev \
+              libswresample-dev libcjson-dev uuid-dev libkrb5-dev > logs/apt.log 2>&1
+      - name: The tests (WITH_GFX_AZURE=${{ matrix.azure }})
+        env:
+          AZURE: ${{ matrix.azure }}
+          TARGETS: ${{ matrix.targets }}
+        run: |
+          cmake -G Ninja -S freerdp -B build -DCMAKE_BUILD_TYPE=Debug -DWITH_GFX_AZURE="$AZURE" \
+              -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON -DWITH_DSP_FFMPEG=OFF -DWITH_SWSCALE=ON \
+              -DBUILD_TESTING=ON -DBUILD_TESTING_INTERNAL=ON -DWITH_CLIENT=ON -DWITH_CLIENT_COMMON=ON \
+              -DWITH_CHANNELS=ON -DCHANNEL_URBDRC=OFF -DWITH_CLIENT_INTERFACE=OFF -DWITH_SERVER=OFF \
+              -DWITH_SHADOW=OFF -DWITH_PROXY=OFF -DWITH_X11=OFF -DWITH_WAYLAND=OFF -DWITH_CUPS=OFF \
+              -DWITH_PULSE=OFF -DWITH_ALSA=OFF -DWITH_OSS=OFF -DWITH_FUSE=OFF -DWITH_PCSC=OFF \
+              -DWITH_OPENH264=OFF -DWITH_DAV1D=OFF -DWITH_AOM=OFF -DWITH_AV1=OFF -DWITH_AVM=OFF \
+              -DWITH_SDL=OFF -DWITH_CLIENT_SDL=OFF -DWITH_MANPAGES=OFF -DWITH_KRB5=OFF \
+              -DWITH_UNICODE_BUILTIN=ON -DWITH_JSON_DISABLED=ON > logs/configure.log 2>&1 ||
+              { tail -40 logs/configure.log; exit 1; }
+          # shellcheck disable=SC2086  # one target per word
+          cmake --build build --target $TARGETS > logs/build.log 2>&1 || { tail -40 logs/build.log; exit 1; }
+      - name: Run them, FreeRDP's log at INFO (the decoder lines)
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: |
+          WLOG_LEVEL=INFO ctest --test-dir build -R "^(${TESTS// /|})\$" --output-on-failure -V \
+              > logs/ctest.log 2>&1 || { tail -80 logs/ctest.log; exit 1; }
+          for t in $TESTS; do
+              grep -E "Test +#[0-9]+: $t \.+ +Passed" logs/ctest.log ||
+                  { echo "::error::$t did not run and pass (logs/ctest.log)"; exit 1; }
+          done
+          for line in "testDecodeHEVCModes 4:2:0 8-bit: SUCCESS" "testDecodeHEVCModes 4:2:0 10-bit: SUCCESS" \
+              "testDecodeHEVCModes 4:4:4 8-bit: SUCCESS" "testDecodeHEVCModes 4:4:4 10-bit: SUCCESS" \
+              "HEVC 10-bit decoder: libavcodec (software)" "HEVC 4:4:4 10-bit decoder: libavcodec (software)"; do
+              grep -q -F "$line" logs/ctest.log || { echo "::error::no \"$line\" (logs/ctest.log)"; exit 1; }
+              echo "ok   $line"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hevc-10bit-tests-azure-${{ matrix.azure }}
+          path: logs
+          retention-days: 7
+
   # The camera on Linux (test/linux-camera/), the client's and the host's: a CI-only client for
   # the H.264 case, never shipped: xfreerdp with the rdpecam GStreamer backend, built natively
   # from the Linux host's FreeRDP commit (sources.lock) against Ubuntu's packages, whose FFmpeg
@@ -1698,7 +1780,7 @@ jobs:
   # download (docs/RELEASE.md, "Products and channels")
   release:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: [build, windows, windows-hevc, windows-camera, macos, mac-host, mac-host-test, mac-sign, linux-host, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, xrdp, mutter, wasm, demo, windows-host]
+    needs: [build, windows, windows-hevc, windows-camera, macos, mac-host, mac-host-test, mac-sign, linux-host, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, hevc-10bit-tests, xrdp, mutter, wasm, demo, windows-host]
     runs-on: ubuntu-24.04
     # one at a time across commits: each counts N from the releases before it,
     # so two pushes close together get .1 and .2, not both .1 (the second
