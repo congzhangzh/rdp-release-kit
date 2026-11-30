@@ -152,6 +152,44 @@ udp_session() {
     kill $CPID 2> /dev/null; sleep 2
     check "udp: the server still runs" 'kill -0 $SPID'
 }
+# udp_loss <command printing the server's log>: the picture on a lossy link. Port 3388 (TCP and
+# UDP, both ways) on lo loses 2 % and waits 20 ms each way (tc netem, NET_ADMIN), a clock
+# changes the screen, and the server's periods line (/gfx-stats-period:5) tells each frame's
+# send-to-acknowledgement delay. Over UDP the frames wait in front of the tunnel when its queue
+# holds more than a round trip (FreeRDP's T2a-1), so the worst delay of a period stays bounded:
+# a check. The same over TCP is a record beside it, not a race.
+udp_loss() {
+    local log=$1 before line max way
+    since() { eval "$log" | tail -n +$((before + 1)); }
+    if ! { tc qdisc add dev lo root handle 1: prio &&
+        tc qdisc add dev lo parent 1:3 handle 30: netem loss 2% delay 20ms &&
+        tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip dport 3388 0xffff flowid 1:3 &&
+        tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip sport 3388 0xffff flowid 1:3; } \
+        2> "$OUT/tc-loss.log"; then
+        check "loss: 2 % loss and 20 ms on port 3388 (tc netem on lo)" false "$(tr '\n' ' ' < "$OUT/tc-loss.log")"
+        tc qdisc del dev lo root 2> /dev/null
+        return
+    fi
+    for way in udp tcp-only; do
+        before=$(eval "$log" | wc -l)
+        connect "loss-$way" /gfx:AV2:off "/multitransport:$way"
+        sleep 32
+        # the last whole period's line
+        line=$(since | grep -o "gfx [0-9.]* s: captured .*" | tail -1)
+        max=$(sed -n 's/.*ack delay avg [0-9]* ms max \([0-9]*\) ms.*/\1/p' <<< "$line")
+        record "loss $way: ${line:-no periods line}"
+        if [ "$way" = udp ]; then
+            check "loss udp: the session is on the tunnel (Soft-Sync), and holds" \
+                'kill -0 $CPID && since | grep -q "Soft-Sync Response: the client writes on the reliable UDP tunnel"'
+            check "loss udp: frames go on, the worst acknowledgement of the last period within 1500 ms" \
+                '[ -n "$max" ] && [ "$max" -le 1500 ] && [ "$(frames loss-udp AV1)" -ge 20 ]' \
+                "max ${max:-?} ms, $(frames loss-udp AV1) frames"
+        fi
+        kill $CPID 2> /dev/null; sleep 2
+    done
+    tc qdisc del dev lo root 2> /dev/null
+    check "loss: the server still runs" 'kill -0 $SPID'
+}
 # connect <name> [client options...]: a client in the background, its log in
 # /out/<name>.wlog (DEBUG: it names the codec of each frame)
 connect() {
@@ -885,13 +923,14 @@ else
     for _ in $(seq 10); do kill -0 $SPID 2> /dev/null || break; sleep 1; done
     listening=$(grep -c "Listening on" "$OUT/server.log")
     as "WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
-        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server.log WLOG_FILTER=com.freerdp.codec.av1:DEBUG nohup $ARGS /multitransport /subsystem:x11 >> $OUT/server.out 2>&1 &"
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server.log WLOG_FILTER=com.freerdp.codec.av1:DEBUG nohup $ARGS /multitransport /gfx-stats-period:5 /subsystem:x11 >> $OUT/server.out 2>&1 &"
     for _ in $(seq 30); do [ "$(grep -c "Listening on" "$OUT/server.log")" -gt "$listening" ] && break; sleep 1; done
     SPID=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address" | head -1)
     check "udp: the server with /multitransport runs, no UDP socket before a client connects" \
         '[ -d /proc/$SPID ] && grep -q -- "/multitransport" /proc/$SPID/cmdline && [ -z "$(udp_sockets $SPID)" ]' \
         "pid $SPID"
     udp_session "cat $OUT/server.log"
+    udp_loss "cat $OUT/server.log"
     # AV1 4:2:0, the xterm's clock changing
     i420 "cat $OUT/server.log"
     multimon_one "cat $OUT/server.log"
