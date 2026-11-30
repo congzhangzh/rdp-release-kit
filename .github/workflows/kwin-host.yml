@@ -4,6 +4,9 @@
 # (by default the freerdp_linux_host pin). Publishes nothing.
 name: kwin-host
 on:
+  # the speaker's tries (removed with the last of them): a branch's push runs the commit below
+  push:
+    branches: [kit-shadow-speaker]
   workflow_dispatch:
     inputs:
       freerdp:
@@ -38,7 +41,7 @@ jobs:
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-          KWIN_FREERDP: ${{ inputs.freerdp }}
+          KWIN_FREERDP: ${{ inputs.freerdp || 'a67a8597b26cc604811764a12442625b6bcd6bea' }}
         run: test/kwin-host.sh "$(ls dl/client/sdl3-freerdp-*-linux-x86_64.tar.xz)" out
       - uses: actions/upload-artifact@v7
         if: always()

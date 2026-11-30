@@ -270,19 +270,22 @@ head -c 3000000 /dev/urandom > "$DIR/known.bin"
 want=$(sha256sum < "$DIR/known.bin" | cut -d' ' -f1)
 printf 'kwin-file-%s\n' $((8*8)) > /tmp/clip-file.txt
 # The server records the default sink's monitor. With no sound card the session's only sink is
-# the Dummy Output (auto_null), which appears once pipewire-pulse runs: GNOME starts it, the
-# headless Plasma here had not by the first client (try 46527709539: no sink, "no target node
-# available"; try 46528699770: auto_null right after pactl started it). Started on purpose,
-# recorded, and a null sink if there is still none. The server's own sink when the session has
-# none is the next step (the RM's decision (a), 2026-11-30)
-as "systemctl --user start pipewire-pulse.service" >> "$OUT/systemd-run.log" 2>&1
-sleep 2
-record "k5: the session's sinks: $(as "pactl list short sinks 2>&1" | tr '\n' ';')"
-if ! as "pactl list short sinks" 2> /dev/null | grep -q .; then
-    as "pactl load-module module-null-sink sink_name=kit-null-sink && pactl set-default-sink kit-null-sink" \
-        >> "$OUT/pactl.log" 2>&1
-    record "k5: no sink in the session: the bed made kit-null-sink ($(as "pactl get-default-sink" 2>&1))"
-fi
+# the Dummy Output (auto_null), which appears only once pipewire-pulse runs: GNOME starts it,
+# the headless Plasma here had not (try 46527709539: no sink, no sound). The server then makes
+# its own, "FreeRDP speaker" (node freerdp-speaker). pw-cli, not pactl: pactl would start
+# pipewire-pulse
+# the session's Audio/Sink nodes by name: each "id N," block of pw-cli, its name and class in any order
+sinks() {
+    as "pw-cli ls Node" 2> /dev/null | awk '
+        /^[[:space:]]*id [0-9]+,/ { if (c == "Audio/Sink") print n; n = ""; c = "" }
+        /node\.name = / { n = $0; sub(/.*= "/, "", n); sub(/"$/, "", n) }
+        /media\.class = / { c = $0; sub(/.*= "/, "", c); sub(/"$/, "", c) }
+        END { if (c == "Audio/Sink") print n }' | tr '\n' ' '
+}
+record "sound: the session's sinks: $(sinks)"
+check "sound: a session with no sound output gets the server's own, FreeRDP speaker" \
+    'grep -q "the server made its own, \"FreeRDP speaker\"" "$OUT/server.log" && sinks | grep -q freerdp-speaker' \
+    "$(sinks)"
 WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
     WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="k5.wlog" DISPLAY=:99 \
     "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1024x768 +clipboard \
@@ -328,6 +331,22 @@ check "drive: a file written there reaches the client, the same bytes (1 MB)" \
 kill $CPID 2> /dev/null
 for _ in $(seq 20); do { drive_mounted || [ -e "$MNT" ]; } || break; sleep 1; done
 check "drive: after the client goes no mount is left, nor its folder" '! drive_mounted && [ ! -e "$MNT" ]'
+
+# the server's own sink goes with the server, and a server that finds a sink makes none
+as "systemctl --user stop kit-shadow" >> "$OUT/systemd-run.log" 2>&1
+sleep 3
+check "sound: the server's own sink goes with the server" '! sinks | grep -q freerdp-speaker' "$(sinks)"
+as "pactl load-module module-null-sink sink_name=kit-null-sink" >> "$OUT/pactl.log" 2>&1
+sleep 2
+as "systemd-run --user --unit=kit-shadow-2 -p StandardOutput=append:$OUT/server-2.log \
+    -p StandardError=append:$OUT/server-2.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=$WL \
+    /opt/kwin-shadow/bin/freerdp-shadow-cli /port:3388 /subsystem:KWin" >> "$OUT/systemd-run.log" 2>&1
+for _ in $(seq 30); do grep -q "sharing KWin" "$OUT/server-2.log" 2> /dev/null && break; sleep 1; done
+sleep 3
+check "sound: a session that has a sink gets no FreeRDP speaker" \
+    'grep -q "sharing KWin" "$OUT/server-2.log" && ! grep -q "made its own" "$OUT/server-2.log" && ! sinks | grep -q freerdp-speaker' \
+    "$(sinks)"
+as "systemctl --user stop kit-shadow-2" 2> /dev/null
 
 as "systemctl --user stop kit-clip-copy kit-foot kit-shadow kit-plasma" 2> /dev/null
 
