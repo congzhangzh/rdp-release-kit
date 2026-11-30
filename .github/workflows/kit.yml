@@ -1100,7 +1100,7 @@ jobs:
           retention-days: 7
 
   # H2a/H2b (servers' HEVC in software): FreeRDP's unit tests of the Kvazaar encoder, built natively
-  # from the H2a commit with Kvazaar (BSD-3-Clause) at its pinned master commit (4:4:4 and the 8/10
+  # from the pinned FreeRDP commit (sources.lock) with Kvazaar (BSD-3-Clause) at its pinned master commit (4:4:4 and the 8/10
   # bit multilib are on master only since b5f9a7ce0 / 590e64223; recheck at each Kvazaar release),
   # CI only, nothing of it ships. TestFreeRDPCodecH264 encodes each mode (4:2:0, 4:4:4; 8, 10 bit)
   # with Kvazaar at QP 0 and decodes it with Ubuntu's FFmpeg: no mode may be skipped, and the
@@ -1124,20 +1124,19 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
-      FREERDP_H2A_SHA: 31e9a473eaa9bf8c8c269da0afec0582bc681c4a
       KVAZAAR_REPO: https://github.com/ultravideo/kvazaar.git
       KVAZAAR_SHA: 9657b0ba4c2895b00f9490913cd025965bdfad7c
     steps:
       - uses: actions/checkout@v7
-      - name: FreeRDP, the H2a/H2b commit (the fork of sources.lock's freerdp)
+      - name: FreeRDP, the pinned commit (sources.lock)
         run: |
           mkdir -p logs
-          read -r _ _ url _ < <(awk '$1 == "freerdp"' sources.lock)
+          read -r _ _ url sha < <(awk '$1 == "freerdp"' sources.lock)
           git init -q freerdp
-          git -C freerdp fetch -q --depth 1 "${url#git+}" "$FREERDP_H2A_SHA"
+          git -C freerdp fetch -q --depth 1 "${url#git+}" "$sha"
           git -C freerdp checkout -q FETCH_HEAD
-          [ "$(git -C freerdp rev-parse HEAD)" = "$FREERDP_H2A_SHA" ]
-          echo "$FREERDP_H2A_SHA" > logs/freerdp-commit.txt
+          git -C freerdp rev-parse HEAD | tee logs/freerdp-commit.txt
+          [ "$(git -C freerdp rev-parse HEAD)" = "$sha" ]
       - name: Ubuntu's packages
         run: |
           sudo apt-get update -q
