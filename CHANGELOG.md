@@ -13,6 +13,12 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **FreeRDP 20261130.5: monitors on GNOME, polished** (release manager; freerdp-comp-shadow-g8; the product
+  owner's words): unplugging a monitor while connected stops that monitor only; the others keep their pictures (before,
+  the server matched monitors by order, so a middle or the primary one unplugged moved windows to another screen);
+  and a client that sends a display scale (Windows at 150 %, a HiDPI laptop) gets GNOME at that scale, on GNOME 50 and
+  newer (GNOME refusing it gets scale 1.0 as before). TestShadowMonitorList 40/40. README x4: a "Drives" row in the
+  shadow server's table (Linux preview; Windows and macOS not yet). Not yet tried on real screens.
 - **Drive sharing on the Linux host (preview)** (release manager; freerdp-comp-shadow-g8; the product owner's plan): a
   drive the client shares (mstsc's Local Resources -> Drives, FreeRDP's `/drive:<name>,<folder>`) appears in the
   session at `~/RemoteDrives/<name>`, a FUSE mount of the session's user (0700), until the client goes. The host is
