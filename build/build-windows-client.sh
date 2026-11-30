@@ -286,7 +286,10 @@ if [ -z "${HOST:-}" ]; then
             -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON -DWITH_RDPECAM_MOVIE=OFF
             -DWITH_RDPECAM_GSTREAMER=OFF
             -DCMAKE_PROJECT_FreeRDP_INCLUDE="$KIT/test/windows-hevc/inject.cmake")
-    USB=(-DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON -DCHANNEL_URBDRC_SERVER=OFF)
+    # urbdrc's two backends: libusb (the default, a device on WinUSB through Zadig) and usbip
+    # (/usb:sys:usbip: a device usbipd-win shares from this computer, its own driver kept)
+    USB=(-DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON -DCHANNEL_URBDRC_SERVER=OFF
+         -DWITH_URBDRC_USBIP=ON)
 fi
 # TLS, and RDP's UDP (MS-RDPEUDP and MS-RDPEMT's reliable tunnel, experimental in FreeRDP) with
 # OpenSSL: the client has it built in, used only when asked for (/multitransport:udp;
@@ -362,7 +365,8 @@ if [ -z "${HOST:-}" ]; then
             { echo "freerdp: no $found in its CMake cache, no camera (log/freerdp.log)" >&2; exit 1; }
     done
     # USB redirection through our static libusb (CMake only warns about a missing libusb)
-    for found in "CHANNEL_URBDRC_CLIENT:BOOL=ON" "LIBUSB_1_LIBRARY:FILEPATH=$DEPS/lib/libusb-1.0.a"; do
+    for found in "CHANNEL_URBDRC_CLIENT:BOOL=ON" "LIBUSB_1_LIBRARY:FILEPATH=$DEPS/lib/libusb-1.0.a" \
+        "WITH_URBDRC_USBIP:BOOL=ON"; do
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "freerdp: no $found in its CMake cache, no USB (log/freerdp.log)" >&2; exit 1; }
     done
@@ -438,6 +442,9 @@ grep -a -q -F "rdpecam-mf.client" "$PKG/$(basename "$EXE")" ||
 # and the USB channel (urbdrc with its libusb backend)
 grep -a -q -F "com.freerdp.channels.urbdrc.client" "$PKG/$(basename "$EXE")" ||
     { echo "freerdp: no urbdrc (USB) channel in $(basename "$EXE")" >&2; exit 1; }
+# and its usbip backend (its "no server" line: only that backend has it)
+grep -a -q -F "(is usbipd running?)" "$PKG/$(basename "$EXE")" ||
+    { echo "freerdp: no usbip backend for urbdrc in $(basename "$EXE")" >&2; exit 1; }
 licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype "$WIN_TLS" opus dav1d avm zlib jansson \
     libusb llvm_mingw
 # FFmpeg's LGPL texts only: its tarball also carries the GPL ones, for code not built here
