@@ -13,14 +13,14 @@
 # Build context: this directory and freerdp.tar.
 FROM docker.io/library/archlinux:base-devel AS build
 RUN pacman -Syu --noconfirm --needed cmake ninja pkgconf openssl pam wayland \
-        plasma-wayland-protocols wayland-protocols pipewire aom opus fuse3 zlib > /dev/null
+        plasma-wayland-protocols wayland-protocols pipewire aom opus fuse3 zlib systemd-libs libei > /dev/null
 COPY freerdp.tar /tmp/freerdp.tar
 COPY clip-tool.c /tmp/clip-tool.c
 RUN mkdir /src && tar -xf /tmp/freerdp.tar -C /src --strip-components=1 \
     && cmake -G Ninja -S /src -B /build -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/opt/kwin-shadow -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
         -DWITH_CLIENT=OFF -DWITH_CLIENT_COMMON=OFF -DWITH_CLIENT_CHANNELS=OFF \
-        -DWITH_SERVER=ON -DWITH_SHADOW=ON -DWITH_SHADOW_X11=OFF -DWITH_SHADOW_MUTTER=OFF \
+        -DWITH_SERVER=ON -DWITH_SHADOW=ON -DWITH_SHADOW_X11=OFF -DWITH_SHADOW_MUTTER=ON \
         -DWITH_SHADOW_KWIN=ON -DWITH_SHADOW_SESMAN=ON -DWITH_PROXY=OFF \
         -DWITH_PLATFORM_SERVER=OFF -DWITH_SAMPLE=OFF \
         -DWITH_X11=OFF -DWITH_WAYLAND=OFF -DWITH_PULSE=OFF -DWITH_ALSA=OFF -DWITH_OSS=OFF \
@@ -49,7 +49,7 @@ RUN pacman -Syu --noconfirm --needed systemd polkit procps-ng psmisc iproute2 \
         xorg-server-xvfb xorg-xauth xdotool xclip imagemagick \
         libxcursor libxi libxrandr libxss libxkbcommon libxdamage libxinerama libxtst \
         libxfixes libxext libpulse \
-        openssl pam aom opus wayland zlib xz fuse3 > /dev/null \
+        openssl pam aom opus wayland zlib xz fuse3 libei > /dev/null \
     && pacman -Scc --noconfirm > /dev/null
 COPY --from=build /opt/kwin-shadow /opt/kwin-shadow
 RUN /opt/kwin-shadow/bin/freerdp-shadow-cli /help > /dev/null 2>&1 || true; \
