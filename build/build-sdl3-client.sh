@@ -293,6 +293,9 @@ if [ -n "${HOST:-}" ]; then
     grep -a -q -F "Offer clients the UDP multitransport tunnel" "$PKG/bin/freerdp-shadow-cli" &&
         grep -a -q -F "proposing a reliable UDP tunnel" "$PKG/bin/freerdp-shadow-cli" ||
         { echo "HOST=1: no UDP (/multitransport) in freerdp-shadow-cli" >&2; exit 1; }
+    # and the session manager relays it (--udp): FreeRDP's UDP listener in freerdp-shadow-sesman
+    grep -a -q -F "relayed to each user's shadow server" "$PKG/bin/freerdp-shadow-sesman" ||
+        { echo "HOST=1: no UDP relay (--udp) in freerdp-shadow-sesman" >&2; exit 1; }
     # the USB bridge is in the server (its log tag)
     grep -a -q -F "com.freerdp.server.shadow.usb" "$PKG/bin/freerdp-shadow-cli" ||
         { echo "HOST=1: no USB bridge (com.freerdp.server.shadow.usb) in freerdp-shadow-cli" >&2; exit 1; }

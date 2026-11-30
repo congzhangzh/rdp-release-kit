@@ -699,6 +699,69 @@ if [ "$MODE" = gnome ]; then
     check "sesman: a user with no GNOME session is refused, and sees nothing" \
         'sesman | grep -q "other has no GNOME session: refused" && [ "$(frames sesman-other AV1)$(frames sesman-other AV2)" = 00 ]'
 
+    # RDP's UDP through the session manager (--udp): it owns 127.0.0.1:3388/udp as root and relays
+    # each tunnel to the user's shadow server, which it starts with /multitransport (tester's
+    # running one goes first, so that the next connection starts it so). The shadow server holds
+    # no UDP port itself: only its end of a socket pair, which is no inet socket
+    sed -i 's|bin/freerdp-shadow-sesman --bind|bin/freerdp-shadow-sesman --udp --bind|' \
+        /etc/systemd/system/freerdp-shadow-sesman.service
+    as "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
+    for _ in $(seq 30); do sesman | grep -q "relayed to each user's shadow server" && break; sleep 1; done
+    SESMAN_PID=$(systemctl show freerdp-shadow-sesman -p MainPID --value)
+    check "sesman udp: --udp, it owns 127.0.0.1:3388/udp (as root)" \
+        'sesman | grep -q "UDP on 127.0.0.1:3388, relayed to each user" && udp_sockets "$SESMAN_PID" | grep -q -x "0100007F:0D3C"' \
+        "$(udp_sockets "$SESMAN_PID" | tr '\n' ' ')"
+    as "nohup foot sh -c '$CLOCK' > /tmp/foot-clock.log 2>&1 &"
+    before=$(sesman | wc -l); sbefore=$(sesman_shadow | wc -l)
+    since_s() { sesman | tail -n +$((before + 1)); }
+    since_sh() { sesman_shadow | tail -n +$((sbefore + 1)); }
+    connect sesman-udp /gfx:AV2:off /multitransport:udp +auto-reconnect
+    sleep 25
+    n1=$(frames sesman-udp AV1)
+    sleep 10
+    n2=$(frames sesman-udp AV1)
+    check "sesman udp: the shadow server was started with /multitransport" \
+        'grep -q -- "/multitransport" /proc/$(shadow_pid)/cmdline 2> /dev/null' "pid $(shadow_pid)"
+    check "sesman udp: the session manager relays the connection's UDP, the shadow server says so" \
+        'since_s | grep -q "relaying its UDP" && since_sh | grep -q "UDP relayed by the session manager"'
+    check "sesman udp: the tunnel is accepted, Soft-Sync moves the dynamic channels onto it" \
+        'since_sh | grep -q "client accepted the reliable UDP tunnel" && since_sh | grep -q -E "Soft-Sync Request: [1-9][0-9]* dynamic channel" && since_sh | grep -q "Soft-Sync Response: the client writes on the reliable UDP tunnel"' \
+        "$(since_sh | grep -o -E 'Soft-Sync Request: [0-9]+' | tail -1)"
+    check "sesman udp: the user's shadow server holds no UDP port of its own" \
+        '[ -n "$(shadow_pid)" ] && [ -z "$(udp_sockets "$(shadow_pid)")" ]' "$(udp_sockets "$(shadow_pid)" | tr '\n' ' ')"
+    check "sesman udp: the session holds, at least 20 frames in AV1 and more than 5 in the last 10 s" \
+        'kill -0 $CPID && [ "${n1:-0}" -ge 20 ] && [ $((n2 - n1)) -gt 5 ]' "$n1 then $n2; $(codecs sesman-udp)"
+    # the UDP path dropped in the middle (tc on lo): the connection ends, the client comes back by
+    # itself through the session manager on TCP, and the picture goes on
+    acts=$(sesman_shadow | grep -c "is activated")
+    tc qdisc add dev lo root handle 1: prio 2> "$OUT/tc-sesman.log" &&
+        tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip protocol 17 0xff \
+            match ip dport 3388 0xffff action drop 2>> "$OUT/tc-sesman.log" &&
+        tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip protocol 17 0xff \
+            match ip sport 3388 0xffff action drop 2>> "$OUT/tc-sesman.log" && dropped=1 || dropped=0
+    check "sesman udp lost: UDP on port 3388 dropped (tc on lo)" '[ "$dropped" = 1 ]' "$(tr '\n' ' ' < "$OUT/tc-sesman.log")"
+    sleep 45
+    n1=$(frames sesman-udp AV1)
+    sleep 10
+    n2=$(frames sesman-udp AV1)
+    check "sesman udp lost: the client came back by itself (a second login) and the frames go on" \
+        'kill -0 $CPID && [ "$(sesman_shadow | grep -c "is activated")" -gt "$acts" ] && [ $((n2 - n1)) -gt 5 ]' \
+        "$n1 then $n2"
+    grep -q "reconnecting over TCP only" "$OUT/sesman-udp.wlog" && tcp_only=yes || tcp_only=no
+    record "sesman udp lost: the client said it reconnects over TCP only: $tcp_only"
+    tc qdisc del dev lo root 2> /dev/null
+    kill $CPID 2> /dev/null; sleep 2
+    # a client that keeps to TCP (the kit's client unticked) through the same session manager
+    connect sesman-udp-tcp /gfx:AV2:off
+    sleep 15
+    n=$(frames sesman-udp-tcp AV1)
+    check "sesman udp: a client that keeps to TCP holds, at least 20 frames in AV1" \
+        'kill -0 $CPID && [ "${n:-0}" -ge 20 ]' "$(codecs sesman-udp-tcp)"
+    kill $CPID 2> /dev/null; sleep 2
+    as "pkill -x foot"
+    check "sesman udp: the session manager still runs" '[ "$(systemctl show freerdp-shadow-sesman -p ActiveState --value)" = active ]'
+
     # headless: other, now in the unit's group freerdp-headless, gets a GNOME of
     # its own. tester's GNOME stops first: a rootless podman counts every
     # container's inotify instances against one host user (128), too few for two
