@@ -1,0 +1,113 @@
+#!/bin/bash
+# The KWin shadow subsystem's checks, inside its test bed (test/kwin-host/Dockerfile), as root,
+# systemd PID 1. Mounted by test/kwin-host.sh: /client.tar.xz (the kit's Linux client), /out
+# (logs, screenshots), /t (this folder). A headless Plasma runs as the user tester (a unit of
+# the user's systemd), the server in it (another unit), the client as root on an Xvfb of its own.
+#
+# Checked: KWin 6.8 casts for a program that is not sandboxed (no permission setting), the server
+# picks the KWin subsystem (/subsystem:KWin) and shares KWin's output, a login gets AV1 frames, and
+# keys typed in the client reach a terminal in the Plasma session (fake_input).
+# check() evaluates its condition itself: single quotes, variables read only there
+# shellcheck disable=SC2016
+set -u
+OUT=/out
+PW=kit-test-pw
+RUN=/run/user/1000
+chmod 777 "$OUT"
+pass=0
+fail=0
+check() {  # check <name> <condition> [detail]
+    if eval "$2"; then
+        echo "PASS  $1${3:+  ($3)}"; pass=$((pass + 1))
+    else
+        echo "FAIL  $1${3:+  ($3)}"; fail=$((fail + 1))
+    fi
+}
+record() { echo "RECORD  $*"; }
+finish() {
+    echo "== $pass passed, $fail failed"
+    [ "$fail" = 0 ]
+    exit $?
+}
+echo "tester:$PW" | chpasswd
+
+# KWin renders with /dev/udmabuf as tester: a session without a seat gets no device access from
+# logind (a rootful podman made this node for the container alone)
+[ ! -e /dev/udmabuf ] || chmod 666 /dev/udmabuf
+record "kwin: $(kwin_wayland --version 2>&1 | head -1); udmabuf: $(ls -l /dev/udmabuf 2>&1)"
+
+# the user's systemd and its session bus
+loginctl enable-linger tester
+for _ in $(seq 60); do [ -S "$RUN/bus" ] && break; sleep 1; done
+check "the user's systemd and session bus" '[ -S "$RUN/bus" ]'
+[ -S "$RUN/bus" ] || finish
+as() {
+    su tester -s /bin/bash -c "export XDG_RUNTIME_DIR=$RUN DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN/bus \
+        WAYLAND_DISPLAY=wayland-0 HOME=/home/tester; cd; $*"
+}
+
+# Plasma: KWin on its virtual backend at 1280x800, then the shell
+as "systemd-run --user --unit=kit-plasma -p StandardOutput=append:$OUT/plasma.log \
+    -p StandardError=append:$OUT/plasma.log /bin/sh /t/start-plasma.sh" > "$OUT/systemd-run.log" 2>&1
+for _ in $(seq 90); do [ -S "$RUN/wayland-0" ] && pgrep -u tester -x plasmashell > /dev/null && break; sleep 1; done
+check "a headless Plasma: KWin's Wayland socket and plasmashell" \
+    '[ -S "$RUN/wayland-0" ] && pgrep -u tester -x plasmashell > /dev/null' \
+    "$(pgrep -u tester -l -x 'kwin_wayland|plasmashell' | tr '\n' ' ')"
+[ -S "$RUN/wayland-0" ] || finish
+sleep 5
+as "wayland-info" > "$OUT/wayland-info.txt" 2>&1
+record "KWin's globals: $(grep -oE "'(zkde_screencast_unstable_v1|org_kde_kwin_fake_input)'.*version: [0-9]+" \
+    "$OUT/wayland-info.txt" | tr '\n' ' ')"
+
+# the server, in the session: the KWin subsystem by name, its log in the out folder
+as "systemd-run --user --unit=kit-shadow -p StandardOutput=append:$OUT/server.log \
+    -p StandardError=append:$OUT/server.log -E WLOG_LEVEL=INFO \
+    /opt/kwin-shadow/bin/freerdp-shadow-cli /port:3388 /subsystem:KWin" >> "$OUT/systemd-run.log" 2>&1
+for _ in $(seq 30); do grep -qiE ":0D3C [0:]+ 0A" /proc/net/tcp /proc/net/tcp6 && break; sleep 1; done
+check "the server picks KWin and shares its output" \
+    'grep -q "sharing KWin.s output: [0-9]*x[0-9]*" "$OUT/server.log"' \
+    "$(grep -oE "sharing KWin.s output: [^\"]*" "$OUT/server.log" | head -1)"
+check "the server takes input through fake_input (KWin 6.8 trusts it unasked)" \
+    'grep -q "input through fake_input" "$OUT/server.log"' \
+    "$(grep -oE "the compositor offers [^\"]*" "$OUT/server.log" | head -1)"
+grep -qiE ":0D3C [0:]+ 0A" /proc/net/tcp /proc/net/tcp6 || { record "the server does not listen"; finish; }
+
+# the kit's client, on its own X server
+tar -xJf /client.tar.xz -C /opt
+CLIENT=$(ls /opt/sdl3-freerdp-*/bin/sdl-freerdp)
+Xvfb :99 -noreset -screen 0 1600x1000x24 > "$OUT/xvfb-client.log" 2>&1 &
+sleep 2
+WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="session.wlog" DISPLAY=:99 \
+    "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1280x800 \
+    > "$OUT/session.out" 2>&1 &
+CPID=$!
+frames() { grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/session.wlog" 2> /dev/null || true; }
+for _ in $(seq 30); do [ "$(frames)" -ge 1 ] && break; sleep 1; done
+check "a PAM login of tester gets frames in AV1" 'kill -0 $CPID && [ "$(frames)" -ge 1 ]' "$(frames) frame(s)"
+DISPLAY=:99 import -window root "$OUT/client-1-connected.png" 2> /dev/null
+
+# keys: a terminal of its own, a click into it, a line typed
+as "systemd-run --user --unit=kit-foot -E WAYLAND_DISPLAY=wayland-0 foot --maximized" >> "$OUT/systemd-run.log" 2>&1
+sleep 5
+WID=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
+DISPLAY=:99 xdotool mousemove --window "$WID" 640 400 click 1
+sleep 1
+before=$(frames)
+DISPLAY=:99 xdotool type --delay 80 'echo kwin-typed-$((6*7)) > /tmp/typed.txt'
+DISPLAY=:99 xdotool key Return
+sleep 2
+DISPLAY=:99 xdotool type --delay 40 'for i in $(seq 60); do echo line $i; sleep 0.05; done'
+DISPLAY=:99 xdotool key Return
+sleep 5
+DISPLAY=:99 import -window root "$OUT/client-2-typed.png" 2> /dev/null
+check "keys reach Plasma (typed into foot)" 'grep -qx kwin-typed-42 /tmp/typed.txt' \
+    "$(cat /tmp/typed.txt 2> /dev/null || echo 'no /tmp/typed.txt')"
+check "the picture follows the session: at least 20 more AV1 frames while it scrolls" \
+    '[ $(( $(frames) - before )) -ge 20 ] && kill -0 $CPID' "$(( $(frames) - before )) more"
+record "the server's subsystem line: $(grep -oE "(subsystem|KWin)[^\"]{0,120}" "$OUT/server.log" | head -3 | tr '\n' ';')"
+
+kill $CPID 2> /dev/null
+as "systemctl --user stop kit-foot kit-shadow kit-plasma" 2> /dev/null
+journalctl --no-pager > "$OUT/journal.log" 2>&1
+finish
