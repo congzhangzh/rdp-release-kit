@@ -22,6 +22,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
         libpulse0 libxcursor1 libxi6 libxrandr2 libxss1 libxkbcommon0 \
         libxdamage1 libxinerama1 libxtst6 libxfixes3 libxext6 \
         procps psmisc iproute2 xz-utils ca-certificates \
+        fuse3 \
     && rm -rf /var/lib/apt/lists/*
 # what a container has no use for, and what would fail in one
 RUN systemctl mask systemd-udev-trigger.service systemd-networkd.service \

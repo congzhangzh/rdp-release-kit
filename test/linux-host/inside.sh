@@ -187,6 +187,49 @@ modes_one_screen() {
         sleep 2
     done
 }
+
+# drive_share <command printing the server's log>: a folder the client shares (/drive:share,<dir>)
+# at ~/RemoteDrives/share of the server's user, a FUSE mount of the server (FreeRDP's
+# WITH_SHADOW_DRIVE, feature-shadow-drive): the client's file reads the same there, a file
+# written there reaches the client, the folder is the user's alone, and the mount goes with the
+# client. The mount is tester's (no allow_other): only tester reads it, root not even. Needs
+# /dev/fuse in the container (test/linux-host.sh: --device /dev/fuse --cap-add SYS_ADMIN)
+drive_share() {
+    local log=$1 dir=/tmp/drive-share mnt=$T_HOME/RemoteDrives/share want got back_mnt back_client _
+    # mountinfo: <id> <parent> <dev> <root> <mount point> <options> [<optional>...] - <type> ...;
+    # a container's mounts often have no optional field (run 46361107466: " - fuse" right after)
+    drive_mounted() { grep -qE " $mnt [^ ]+ (.* )?- fuse" /proc/self/mountinfo; }
+    check "drive: /dev/fuse and fusermount3 in the test bed" '[ -c /dev/fuse ] && command -v fusermount3 > /dev/null' \
+        "$(fusermount3 -V 2>&1 | head -1)"
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    head -c 3000000 /dev/urandom > "$dir/known.bin"
+    want=$(sha256sum < "$dir/known.bin" | cut -d' ' -f1)
+    connect drive /gfx:AV2:off /drive:share,"$dir"
+    for _ in $(seq 30); do drive_mounted && break; sleep 1; done
+    check "drive: the server mounts the client's folder at ~/RemoteDrives/share" 'drive_mounted' \
+        "$($log | grep -m1 -oE "drive [0-9]+ '[^']*' (is at|could not)[^\"]*" )"
+    got=$(as "sha256sum < ~/RemoteDrives/share/known.bin" 2> "$OUT/drive-read.err" | cut -d' ' -f1)
+    check "drive: the client's file reads the same there (3 MB, sha256)" '[ -n "$got" ] && [ "$got" = "$want" ]' \
+        "$(head -c 200 "$OUT/drive-read.err")"
+    back_mnt=$(as "head -c 1000000 /dev/urandom > ~/RemoteDrives/share/back.bin && sha256sum < ~/RemoteDrives/share/back.bin" \
+        2> "$OUT/drive-write.err" | cut -d' ' -f1)
+    back_client=$(sha256sum < "$dir/back.bin" 2> /dev/null | cut -d' ' -f1)
+    check "drive: a file written there reaches the client, the same bytes (1 MB)" \
+        '[ -n "$back_mnt" ] && [ "$back_mnt" = "$back_client" ]' "$(head -c 200 "$OUT/drive-write.err")"
+    check "drive: ~/RemoteDrives is the user's alone (0700)" \
+        '[ "$(stat -c "%U %a" "$T_HOME/RemoteDrives" 2> /dev/null)" = "tester 700" ]' \
+        "$(stat -c "%U %a" "$T_HOME/RemoteDrives" 2> /dev/null)"
+    grep " $mnt " /proc/self/mountinfo > "$OUT/drive-mountinfo.txt"
+    kill $CPID 2> /dev/null
+    # until the server has unmounted and removed the folder (while mounted, root can't even stat
+    # it: the mount is tester's alone)
+    for _ in $(seq 20); do { drive_mounted || [ -e "$mnt" ]; } || break; sleep 1; done
+    check "drive: after the client goes no mount is left, nor its folder" '! drive_mounted && [ ! -e "$mnt" ]'
+    record "drive: the server's lines: $($log | grep -oE "drive [0-9]+ '[^']*' [a-z ]+[^ ]*" | sort | uniq -c | tr '\n' ';')"
+    sleep 2
+}
+
 # cpu <pid> <seconds>: the process's CPU use over that time, in % of one core
 cpu() {
     local t0 t1
@@ -318,6 +361,8 @@ if [ "$MODE" = gnome ]; then
     multimon_one journal
     # /multimon and /span: both work, neither follows the server onto one screen
     modes_one_screen
+    # a folder the client shares, at ~/RemoteDrives/share
+    drive_share journal
     as "pkill -x foot"
 
     # sound: what the session plays (the tone, 4 s) reaches the client in Opus, as it
@@ -557,6 +602,7 @@ else
     i420 "cat $OUT/server.log"
     multimon_one "cat $OUT/server.log"
     modes_one_screen
+    drive_share "cat $OUT/server.log"
     # (the X11 subsystem checks the login after the activation: what counts is
     # the refusal, and that no frame reached the client)
     before=$(wc -l < "$OUT/server.log")

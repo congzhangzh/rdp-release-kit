@@ -13,6 +13,17 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **Drive sharing on the Linux host (preview)** (release manager; freerdp-comp-shadow-g8; the product owner's plan): a
+  drive the client shares (mstsc's Local Resources -> Drives, FreeRDP's `/drive:<name>,<folder>`) appears in the
+  session at `~/RemoteDrives/<name>`, a FUSE mount of the session's user (0700), until the client goes. The host is
+  built with `-DWITH_SHADOW_DRIVE=ON` (FreeRDP's rdpdr server, 64-bit file offsets, a request with no answer fails
+  after 60 s, no trash on a client drive) and the client's static libfuse 3.18.3 (not the build image's: its
+  `libfuse3.so.3` would keep the server from starting where a distribution has `libfuse3.so.4`); the host's own
+  `fusermount3` mounts; `FREERDP_SHADOW_DRIVE=off` turns it off. Its licence goes in `licenses/libfuse`.
+  `test/linux-host/inside.sh`: the SDL client shares a folder, the user reads its 3 MB file with the same sha256 and
+  writes 1 MB back that the client's folder holds, and after the client goes no mount is left (GNOME and Xfce; the
+  test container gets `/dev/fuse` and CAP_SYS_ADMIN for `fusermount3`, and the image fuse3). Branch run 46361107466:
+  the drive worked on all four. Not yet tried with mstsc.
 - **FreeRDP 20261130.3: /span works again** (release manager; freerdp-comp-shadow-g8; Boss Cong's report): with
   `/span` over two monitors the SDL client put the whole desktop, letterboxed, on one screen and left the other black
   (since 2026-11-25 it followed the server's monitor list with /span too; a span client sends no monitors, so the

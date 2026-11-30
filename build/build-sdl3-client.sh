@@ -74,6 +74,27 @@ if ! built dav1d; then
     stamp dav1d
 fi
 
+# libfuse, for the client's paste of a server's files and the host's shared drives
+# (WITH_SHADOW_DRIVE): the library alone. Symbol versions off: a
+# static library has no version script to resolve them. fusermount3 comes from the
+# host: libfuse tries its bindir, then the PATH (--bindir, so no build path of ours
+# is run on a user's machine); with none, or no /dev/fuse, the client logs it and
+# offers no files, and the host logs it and mounts no drive. Static on the host too: a
+# libfuse3.so of the build image (.so.3) would keep the server from starting where a
+# distribution has another soname (.so.4 since fuse 3.17)
+if ! built libfuse; then
+    src=$(unpack libfuse)
+    rm -rf "$WORK/build/libfuse"
+    {
+        meson setup "$WORK/build/libfuse" "$src" --prefix="$DEPS" --libdir=lib --bindir=/usr/bin \
+            --buildtype=release \
+            --default-library=static -Dutils=false -Dexamples=false -Dtests=false \
+            -Denable-io-uring=false -Ddisable-libc-symbol-version=true
+        ninja -C "$WORK/build/libfuse" -j"$JOBS" install
+    } > "$WORK/log/libfuse.log" 2>&1
+    stamp libfuse
+fi
+
 # --- HOST=1: the shadow server, its package; then done
 if [ -n "${HOST:-}" ]; then
     # libaom, the AV1 encoder (its decoder stays: FreeRDP's av1.c includes
@@ -185,6 +206,7 @@ if [ -n "${HOST:-}" ]; then
         -DWITH_SYSTEMD=ON -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
         -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF \
         -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=OFF -DCHANNEL_URBDRC_SERVER=ON -DWITH_SHADOW_USB=ON \
+        -DCHANNEL_RDPDR=ON -DCHANNEL_RDPDR_SERVER=ON -DWITH_SHADOW_DRIVE=ON \
         -DWITHOUT_WINPR_3x_DEPRECATED=ON -DWITHOUT_FREERDP_3x_DEPRECATED=ON \
         -DWITH_MANPAGES=OFF "${CAMERA_OPTS[@]}" "${DEV[@]}" > "$WORK/log/freerdp.log" 2>&1
     # USB from a client (MS-RDPEUSB's server side, the bridge to the kernel's vhci-hcd): built in,
@@ -194,6 +216,14 @@ if [ -n "${HOST:-}" ]; then
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "HOST=1: no $found in the CMake cache, no USB (log/freerdp.log)" >&2; exit 1; }
     done
+    # a client's shared drives (MS-RDPEFS server side) at ~/RemoteDrives/<name>, with our static
+    # libfuse: on at run time (FREERDP_SHADOW_DRIVE=off turns it off); the host's fusermount3 mounts
+    for found in "CHANNEL_RDPDR_SERVER:BOOL=ON" "WITH_SHADOW_DRIVE:BOOL=ON"; do
+        grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+            { echo "HOST=1: no $found in the CMake cache, no shared drives (log/freerdp.log)" >&2; exit 1; }
+    done
+    grep -q -E "^FUSE3_(STATIC_)?LIBRARY_DIRS:INTERNAL=$DEPS/lib" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+        { echo "HOST=1: not our static libfuse (log/freerdp.log)" >&2; exit 1; }
     # the camera is in, with our static LGPL FFmpeg and never a library of the image
     for found in "WITH_SHADOW_CAMERA:BOOL=ON" "CHANNEL_RDPECAM_SERVER:BOOL=ON" \
         "WITH_SHADOW_MUTTER:BOOL=ON" "WITH_VIDEO_FFMPEG:BOOL=ON" "WITH_SWSCALE:BOOL=ON" \
@@ -245,6 +275,10 @@ if [ -n "${HOST:-}" ]; then
     # goes with it (LICENSE.md and the LGPL 2.1 only, as the client's)
     grep -a -q -F "camera: no v4l2loopback device" "$PKG/bin/freerdp-shadow-cli" ||
         { echo "HOST=1: no camera in freerdp-shadow-cli" >&2; exit 1; }
+    # the shared drives are in the server (their log tag), and libfuse3 is no library of the host's
+    # (check-portable.sh above: only HOST_LIBS)
+    grep -a -q -F "com.freerdp.server.shadow.drive" "$PKG/bin/freerdp-shadow-cli" ||
+        { echo "HOST=1: no shared drives (com.freerdp.server.shadow.drive) in freerdp-shadow-cli" >&2; exit 1; }
     # the USB bridge is in the server (its log tag)
     grep -a -q -F "com.freerdp.server.shadow.usb" "$PKG/bin/freerdp-shadow-cli" ||
         { echo "HOST=1: no USB bridge (com.freerdp.server.shadow.usb) in freerdp-shadow-cli" >&2; exit 1; }
@@ -256,7 +290,7 @@ if [ -n "${HOST:-}" ]; then
     cp "$WORK/src/ffmpeg/LICENSE.md" "$WORK/src/ffmpeg/COPYING.LGPLv2.1" "$PKG/licenses/ffmpeg/"
     cp "$KIT/build/linux/freerdp-shadow.service" "$KIT/build/linux/freerdp-shadow-sesman.service" "$PKG/"
     cp "$KIT/build/linux/host-README.txt" "$PKG/README.txt"
-    licenses "$PKG/licenses" "$FREERDP" openssl opus dav1d aom avm libei libpng zlib jansson
+    licenses "$PKG/licenses" "$FREERDP" openssl opus dav1d aom avm libei libpng zlib jansson libfuse
     {
         echo "FreeRDP's shadow server for Linux ${VERSION[$FREERDP]}, $ARCH, built $(date -u +%F)"
         # shellcheck source=/dev/null
@@ -267,7 +301,7 @@ if [ -n "${HOST:-}" ]; then
         manifest_kit_line
         manifest_upstream_line
         echo "sources (sources.lock):"
-        for name in "$FREERDP" openssl opus dav1d aom avm libei libpng zlib jansson ffmpeg; do
+        for name in "$FREERDP" openssl opus dav1d aom avm libei libpng zlib jansson libfuse ffmpeg; do
             printf '  %-18s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
         echo "ffmpeg configuration: $(sed -n 's/^#define FFMPEG_CONFIGURATION "\(.*\)"$/\1/p' "$WORK/build/ffmpeg/config.h")"
@@ -286,24 +320,6 @@ cmake_dep freetype -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=O
 cmake_dep sdl3 -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
 cmake_dep sdl3_ttf -DSDLTTF_VENDORED=OFF -DSDLTTF_HARFBUZZ=OFF -DSDLTTF_PLUTOSVG=OFF \
     -DSDLTTF_SAMPLES=OFF
-
-# libfuse, for pasting a server's files: the library alone. Symbol versions off: a
-# static library has no version script to resolve them. fusermount3 comes from the
-# host: libfuse tries its bindir, then the PATH (--bindir, so no build path of ours
-# is run on a user's machine); with none, or no /dev/fuse, the client logs it and
-# offers no files
-if ! built libfuse; then
-    src=$(unpack libfuse)
-    rm -rf "$WORK/build/libfuse"
-    {
-        meson setup "$WORK/build/libfuse" "$src" --prefix="$DEPS" --libdir=lib --bindir=/usr/bin \
-            --buildtype=release \
-            --default-library=static -Dutils=false -Dexamples=false -Dtests=false \
-            -Denable-io-uring=false -Ddisable-libc-symbol-version=true
-        ninja -C "$WORK/build/libfuse" -j"$JOBS" install
-    } > "$WORK/log/libfuse.log" 2>&1
-    stamp libfuse
-fi
 
 # libusb, for USB redirection (MS-RDPEUSB: FreeRDP's urbdrc, /usb:id:<vid>:<pid>): the library
 # alone, without udev (its hotplug then listens to the kernel's netlink; no libudev to need).
