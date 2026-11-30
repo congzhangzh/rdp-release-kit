@@ -143,8 +143,11 @@ first without the second). "-gpl" is the last part of its name, so no glob for t
 build never links it, the build refuses a default host whose CMake cache has `WITH_X265=ON`, and
 `build/check-no-ffmpeg.sh` fails any archive with x265 code that `build/gpl-allow.txt` does not name.
 
-The -gpl host carries `LICENSE.x265` (x265's COPYING) and `NOTICE.x265`, which names its
-corresponding source, release assets beside it (`build/gpl-sources.sh --host-gpl`, names from
+The -gpl host as a whole is distributed under the **GNU GPL version 3**: FreeRDP's Apache-2.0
+is compatible with GPLv3 (not with GPLv2 alone) and x265 is GPL-2.0-or-later. It carries
+`LICENSE.GPL-3.0` (the GPLv3 text, FFmpeg's `COPYING.GPLv3` from the pinned FFmpeg tarball,
+checked against the canonical `gpl-3.0.txt`'s SHA-256), `LICENSE.x265` (x265's COPYING) and
+`NOTICE.x265`, which says so and names its corresponding source, release assets beside it (`build/gpl-sources.sh --host-gpl`, names from
 `gpl_source_host_names` in `build/lib.sh`):
 
 | Asset | What it is |
