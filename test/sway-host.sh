@@ -38,7 +38,7 @@ read -r _ _ url sha < <(awk '$1 == "freerdp_linux_host"' "$KIT/sources.lock")
 sha=${SWAY_FREERDP:-$sha}
 ctx=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-$HOME/tmp}}/sway-host.XXXXXX")
 trap 'rm -rf "$ctx"; $PODMAN rm -f "$NAME" > /dev/null 2>&1' EXIT
-cp "$KIT/test/sway-host/Dockerfile" "$ctx/"
+cp "$KIT/test/sway-host/Dockerfile" "$KIT/test/sway-host/clip-tool.c" "$ctx/"
 if ! { git -C "$ctx" init -q src &&
     git -C "$ctx/src" fetch -q --depth 1 "${url#git+}" "$sha" &&
     [ "$(git -C "$ctx/src" rev-parse FETCH_HEAD)" = "$sha" ] &&
