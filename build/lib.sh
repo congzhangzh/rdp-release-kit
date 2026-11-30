@@ -340,6 +340,35 @@ lgpl_source_names() {
     echo "lgpl-source-plasma-wayland-protocols-${VERSION[plasma-wayland-protocols]}.tar.xz"
 }
 
+# x265_dep [cmake options]: x265 (GPL-2.0-or-later) static into $DEPS, 8 and 10 bit in one
+# libx265.a (x265_api_get(8) and (10)), as its build/linux/multilib.sh makes it without 12 bit:
+# the 10-bit library without the C API, then the 8-bit one linked with it, the two merged. No
+# libnuma (the package would need the host's), no command line program. For the "-gpl" host only.
+x265_dep() {
+    built x265 && return 0
+    local src b=$WORK/build/x265
+    src=$(unpack x265)
+    rm -rf "$b"
+    mkdir -p "$b/10" "$b/8"
+    cmake -G Ninja -S "$src/source" -B "$b/10" -DCMAKE_BUILD_TYPE=Release "${LAUNCHER[@]}" "$@" \
+        -DHIGH_BIT_DEPTH=ON -DEXPORT_C_API=OFF -DENABLE_SHARED=OFF -DENABLE_CLI=OFF \
+        -DENABLE_LIBNUMA=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON > "$WORK/log/x265.log" 2>&1
+    cmake --build "$b/10" >> "$WORK/log/x265.log" 2>&1
+    cp "$b/10/libx265.a" "$b/8/libx265_main10.a"
+    cmake -G Ninja -S "$src/source" -B "$b/8" -DCMAKE_BUILD_TYPE=Release "${LAUNCHER[@]}" "$@" \
+        -DCMAKE_INSTALL_PREFIX="$DEPS" -DCMAKE_INSTALL_LIBDIR=lib \
+        -DEXTRA_LIB=x265_main10.a -DEXTRA_LINK_FLAGS=-L"$b/8" -DLINKED_10BIT=ON \
+        -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_LIBNUMA=OFF \
+        -DCMAKE_POSITION_INDEPENDENT_CODE=ON >> "$WORK/log/x265.log" 2>&1
+    cmake --build "$b/8" >> "$WORK/log/x265.log" 2>&1
+    cmake --install "$b/8" >> "$WORK/log/x265.log" 2>&1
+    # the installed libx265.a is the 8-bit one: both depths into one
+    mv "$b/8/libx265.a" "$b/8/libx265_main.a"
+    printf 'CREATE %s\nADDLIB %s\nADDLIB %s\nSAVE\nEND\n' "$DEPS/lib/libx265.a" \
+        "$b/8/libx265_main.a" "$b/8/libx265_main10.a" | ar -M >> "$WORK/log/x265.log" 2>&1
+    stamp x265
+}
+
 # gpl_source_names <kit commit>: the release assets with the xrdp packages' corresponding source
 # (x264 is GPL-2.0-or-later and linked statically), on one line: x264's, xrdp's, the kit's,
 # libavm's (the AV2 encoder, static beside x264 where AV2 is on: part of the same work).
@@ -347,6 +376,52 @@ lgpl_source_names() {
 # build/gpl-allow.txt makes the release check demand them. No '+' or '~': GitHub renames those
 gpl_source_names() {
     echo "gpl-source-x264-${SHA[x264]}.tar.xz gpl-source-xrdp-${VERSION[xrdp]}.${SHA[xrdp]:0:8}.tar.xz" \
+        "gpl-source-kit-build-${1:0:12}.tar.xz gpl-source-libavm-${SHA[avm]}.tar.xz"
+}
+
+# gpl_host_notice <package dir>: x265's licence (LICENSE.x265) and the notice saying where the
+# corresponding source is (NOTICE.x265), at the top of the "-gpl" host's archive
+gpl_host_notice() {
+    local pkg=$1 src_x265 src_host src_kit src_avm
+    cp "$WORK/src/x265/COPYING" "$pkg/LICENSE.x265"
+    grep -q 'GNU GENERAL PUBLIC LICENSE' "$pkg/LICENSE.x265"
+    read -r src_x265 src_host src_kit src_avm < <(gpl_source_host_names "${GITHUB_SHA:-unknown}")
+    {
+        echo 'This is the "-gpl" build of FreeRDP'"'"'s shadow server for Linux (freerdp-host-*-gpl). It contains x265'
+        echo "(https://bitbucket.org/multicoreware/x265_git), release ${VERSION[x265]}, linked statically"
+        echo "into freerdp-shadow-cli as its HEVC encoder. x265 is free software under the GNU General"
+        echo "Public License, version 2 or later (GPL-2.0-or-later): LICENSE.x265 beside this file is its"
+        echo "licence, and this package as a whole is distributed under the GPL's terms. The default"
+        echo 'build (freerdp-host-<version>-linux-<arch>.tar.xz, no "-gpl") contains no x265.'
+        echo
+        echo "The corresponding source is published with this package: the GitHub release of"
+        echo "rdp-release-kit (https://github.com/congzhangzh/rdp-release-kit/releases) that holds it"
+        echo "also holds"
+        echo "  $src_x265"
+        echo "      x265's source, the release tarball exactly as the build fetched it"
+        echo "  $src_host"
+        echo "      the source of FreeRDP (${VERSION[$FREERDP]}, commit ${SHA[$FREERDP]}) and of the"
+        echo "      other libraries linked into this package, each archive as fetched (SOURCES.txt)"
+        echo "  $src_avm"
+        echo "      the source of libavm, the AV2 encoder, linked statically too"
+        echo "  $src_kit"
+        echo "      the scripts and patches that built this package: rdp-release-kit at commit"
+        echo "      ${GITHUB_SHA:-unknown}"
+        if [ -n "${OVERRIDES:-}" ]; then
+            echo
+            echo "This package is a local build, never published: $OVERRIDES came from local"
+            echo "directories, not from the sources named above."
+        fi
+    } > "$pkg/NOTICE.x265"
+}
+
+# gpl_source_host_names <kit commit>: the release assets with the "-gpl" Linux host's corresponding
+# source (x265 is GPL-2.0-or-later and linked statically into its freerdp-shadow-cli), on one
+# line: x265's tarball as fetched, the host's other sources, the kit's, libavm's. The kit's and
+# libavm's are the same assets as the xrdp packages' (gpl_source_names) for the same kit commit.
+gpl_source_host_names() {
+    echo "gpl-source-x265-${VERSION[x265]}.tar.gz" \
+        "gpl-source-host-gpl-${VERSION[freerdp_linux_host]}.${SHA[freerdp_linux_host]:0:8}.tar.xz" \
         "gpl-source-kit-build-${1:0:12}.tar.xz gpl-source-libavm-${SHA[avm]}.tar.xz"
 }
 

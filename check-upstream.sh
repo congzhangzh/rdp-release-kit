@@ -26,6 +26,7 @@ WATCH=(
 	"dav1d       https://code.videolan.org/videolan/dav1d.git     ^[0-9]+\.[0-9]+\.[0-9]+$             ''"
 	"aom         https://aomedia.googlesource.com/aom              ^v[0-9]+\.[0-9]+\.[0-9]+$             v"
 	"kvazaar     https://github.com/ultravideo/kvazaar.git          ^v[0-9]+\.[0-9]+\.[0-9]+$             v"
+	"x265        https://bitbucket.org/multicoreware/x265_git.git  ^[0-9]+\.[0-9]+(\.[0-9]+)?$          ''"
 	"zlib        https://github.com/madler/zlib.git               ^v[0-9]+\.[0-9]+(\.[0-9]+)*$          v"
 	"jansson     https://github.com/akheron/jansson.git           ^v[0-9]+\.[0-9]+(\.[0-9]+)?$          v"
 	"libfuse     https://github.com/libfuse/libfuse.git            ^fuse-3\.[0-9]+\.[0-9]+$             fuse-"
