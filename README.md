@@ -143,6 +143,12 @@ sdl-freerdp /v:127.0.0.1:13388 /u:user
 
 Or use RDP Kit Client with 127.0.0.1:13388. For FreeRDP Web, start a WebSocket gateway on the
 host (`websockify 127.0.0.1:3390 127.0.0.1:3388`) and forward 3390 instead.
+
+**UDP on your own network (Linux host, off by default):** `uvx rdp-kit-server install --mode user-unit --bind
+<address> --udp` offers it for your own desktop; the rdp-kit-server README says how. UDP can't cross an SSH tunnel,
+so it needs a direct path: the same network, or your own mesh. FreeRDP marks its UDP server experimental
+(`WITH_RDPEUDP_SERVER`).
+
 `freerdp-shadow-cli /codec-list` shows the encoders the computer has, and
 `/codec-first:software` or `/codec-first:hardware:<id>` picks one. The log names the encoder
 in use, e.g. `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT (hardware, …), libaom as fallback`.
