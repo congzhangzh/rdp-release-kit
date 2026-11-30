@@ -186,7 +186,12 @@ fi
 #    FreeRDP 20261128.5), no AVC asked for, so the caps say AVC_DISABLED (the path of a client
 #    whose H.264 is off, FreeRDP 7dca5d051)
 # Each one: 11.x confirmed with HEVC_ENABLE, HEVC420 frames, no failed decode, and the client's
-# log names its decoder ("HEVC decoder: VideoToolbox (hardware)", FreeRDP's h264.c)
+# log names its decoder ("HEVC decoder: VideoToolbox (hardware)", FreeRDP's h264.c). This server
+# sends 8-bit (/codec:hevc:bit-depth:8): VideoToolbox encodes 4:2:0 8-bit, in hardware first. A
+# second server, at the default 10-bit, sends 4:2:0 10-bit from Kvazaar (VideoToolbox's encoder
+# is 8-bit), which the client decodes with VideoToolbox (Main 10). HEVC 4:4:4 has no session here:
+# the Mac client has no 4:4:4 decoder, so it never offers it (FreeRDP's unit test checks the 4:4:4
+# streams Kvazaar makes on macOS, in the client build's test tree)
 hevc_ok=1
 for b in "$SERVER" "$CLIENT"; do
     "$b" /buildconfig 2> /dev/null | tr " " "\n" | grep -qx "WITH_GFX_AZURE=ON" || hevc_ok=0
@@ -224,6 +229,25 @@ if [ $hevc_ok = 1 ]; then
     # otherwise be sent 10-bit by default (FreeRDP's H2)
     grep -E "VideoToolbox HEVC encoder: [0-9]+x[0-9]+" "$OUT/server-hevc.wlog" 2> /dev/null | grep -qv ": 256x256 " && ok=1 || ok=0
     check "native HEVC: 4:2:0 8-bit is VideoToolbox's (hardware first)" $ok
+    kill $HSRV 2> /dev/null; sleep 2
+
+    # 4:2:0 10-bit: the default depth, from Kvazaar, decoded by VideoToolbox (Main 10)
+    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server-hevc10.wlog "$SERVER" /bind-address:127.0.0.1 /port:4497 \
+        /sec:tls /gfx-av1 /gfx-av2:off -gfx-avc444 /gfx-hevc:i420 -auth > "$OUT/server-hevc10.out" 2>&1 &
+    HSRV=$!
+    for i in $(seq 1 30); do listening 4497 && break; sleep 1; done
+    listening 4497 && ok=1 || ok=0
+    check "native HEVC 10-bit: the server listens" $ok
+    PORT=4497 session hevc10 HEVC420 /gfx:HEVC:i420
+    log="$OUT/hevc10.wlog"
+    dec=$(grep -m1 -oE "HEVC 10-bit decoder: [^ ]+ \([a-z]+\)" "$log" 2> /dev/null)
+    case "$dec" in "HEVC 10-bit decoder: VideoToolbox ("*) ok=1 ;; *) ok=0 ;; esac
+    check "hevc10: the client decodes HEVC Main 10 with VideoToolbox" $ok "${dec:-no 10-bit decoder line}"
+    grep -q -F "HEVC 10-bit encoder: Kvazaar (software)" "$OUT/server-hevc10.wlog" 2> /dev/null && ok=1 || ok=0
+    check "hevc10: the server encodes 4:2:0 10-bit with Kvazaar" $ok
+    n=$(grep -cE "VideoToolbox HEVC decode failed|VideoToolbox HEVC decoder requires a key picture" "$log" 2> /dev/null || true)
+    [ "${n:-0}" = 0 ] && ok=1 || ok=0
+    check "hevc10: no failed HEVC decode" $ok "${n:-0} failed"
     kill $HSRV 2> /dev/null; sleep 2
 
     # The client's order on the Mac (FreeRDP feature-shadow-gfx-client-order-v2): a client gets the
