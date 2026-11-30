@@ -269,6 +269,16 @@ head -c 3000000 /dev/urandom > "$DIR/known.bin"
 # shellcheck disable=SC2034 # want, back_mnt, back_client: read in the checks' strings
 want=$(sha256sum < "$DIR/known.bin" | cut -d' ' -f1)
 printf 'kwin-file-%s\n' $((8*8)) > /tmp/clip-file.txt
+# The server records the default sink's monitor. Debian's WirePlumber makes a Dummy Output when
+# there is no sound card; Arch's (try 46527709539) makes none, and then nothing plays at all
+# ("no target node available"). Recorded, then a null sink, as a machine with no card would
+# need one
+record "k5: the session's sinks before: $(as "wireplumber --version 2>&1 | head -1; pactl list short sinks 2>&1" | tr '\n' ';')"
+if ! as "pactl list short sinks" 2> /dev/null | grep -q .; then
+    as "pactl load-module module-null-sink sink_name=kit-null-sink && pactl set-default-sink kit-null-sink" \
+        >> "$OUT/pactl.log" 2>&1
+    record "k5: no sink in the session: the bed made kit-null-sink ($(as "pactl get-default-sink" 2>&1))"
+fi
 WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
     WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="k5.wlog" DISPLAY=:99 \
     "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1024x768 +clipboard \
