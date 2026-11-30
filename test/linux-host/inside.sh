@@ -145,9 +145,7 @@ udp_session() {
         'kill -0 $CPID && [ "$(grep -c "is activated" <<< "$(eval "$log")")" -gt "$acts" ]'
     check "udp lost: frames keep coming after the reconnect (more than 5 in 10 s)" '[ $((n2 - n1)) -gt 5 ]' \
         "$n1 then $n2"
-    grep -q "reconnecting over TCP only" "$OUT/udp-on.wlog" && tcp_only=yes || tcp_only=no
-    record "udp lost: the client said it reconnects over TCP only: $tcp_only; it declined UDP after: $(grep -c \
-        'declining UDP, switching transport disabled' "$OUT/udp-on.wlog")"
+    record "udp lost: ended by $(udp_ended_by "$log" "$OUT/udp-on.wlog")"
     tc qdisc del dev lo root 2> /dev/null
     kill $CPID 2> /dev/null; sleep 2
     check "udp: the server still runs" 'kill -0 $SPID'
@@ -189,6 +187,21 @@ udp_loss() {
     done
     tc qdisc del dev lo root 2> /dev/null
     check "loss: the server still runs" 'kill -0 $SPID'
+}
+# udp_ended_by <server log command> <client log>: who noticed the dead UDP path and ended the
+# connection, and what the client did on its reconnect (a record): the server when its
+# retransmits gave up ("UDP tunnel carrying channels failed"), the client when its tunnel broke
+# down first; the client's tunnel silence before TCP ended; TCP only on the reconnect, and how
+# often it declined UDP after
+udp_ended_by() {
+    local by=""
+    eval "$1" | grep -q "UDP tunnel carrying channels failed" && by="the server"
+    grep -q "the UDP tunnel broke down" "$2" && by="${by:+$by and }the client"
+    printf '%s; the client'"'"'s tunnel silent: %s; reconnect over TCP only: %s; UDP declined after: %s' \
+        "${by:-nobody said}" \
+        "$(grep -o -E 'heard nothing for [0-9]+ ms' "$2" | tail -1 | grep -o -E '[0-9]+ ms' || echo -)" \
+        "$(grep -q 'reconnecting over TCP only' "$2" && echo yes || echo no)" \
+        "$(grep -c 'declining UDP, switching transport disabled' "$2")"
 }
 # connect <name> [client options...]: a client in the background, its log in
 # /out/<name>.wlog (DEBUG: it names the codec of each frame)
@@ -786,8 +799,7 @@ if [ "$MODE" = gnome ]; then
     check "sesman udp lost: the client came back by itself (a second login) and the frames go on" \
         'kill -0 $CPID && [ "$(sesman_shadow | grep -c "is activated")" -gt "$acts" ] && [ $((n2 - n1)) -gt 5 ]' \
         "$n1 then $n2"
-    grep -q "reconnecting over TCP only" "$OUT/sesman-udp.wlog" && tcp_only=yes || tcp_only=no
-    record "sesman udp lost: the client said it reconnects over TCP only: $tcp_only"
+    record "sesman udp lost: ended by $(udp_ended_by sesman_shadow "$OUT/sesman-udp.wlog")"
     tc qdisc del dev lo root 2> /dev/null
     kill $CPID 2> /dev/null; sleep 2
     # a client that keeps to TCP (the kit's client unticked) through the same session manager
