@@ -4,6 +4,10 @@
 # (by default the freerdp_linux_host pin). Publishes nothing.
 name: kwin-host
 on:
+  # S3's tries (removed with the last of them): the KWin bed's K3/K5 checks against the clipboard
+  # moved to the shared Wayland module, in the same push as the sway bed
+  push:
+    branches: [kit-sway-s1]
   workflow_dispatch:
     inputs:
       freerdp:
@@ -38,7 +42,7 @@ jobs:
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-          KWIN_FREERDP: ${{ inputs.freerdp }}
+          KWIN_FREERDP: ${{ inputs.freerdp || 'f5d47c27a70a688e10dc5886bffc8a42c0e8e189' }}
         run: test/kwin-host.sh "$(ls dl/client/sdl3-freerdp-*-linux-x86_64.tar.xz)" out
       - uses: actions/upload-artifact@v7
         if: always()
