@@ -148,6 +148,56 @@ check "a client's window resize reaches KWin's output, same connection, frames g
     "stream $(stream_size); $(grep -oE "(KWin.s output (to|is)|waiting for a|KWin applied)[^\"]{0,80}" "$OUT/server.log" | tail -3 | tr '\n' ';') $n -> $(frames) frames"
 record "the server's subsystem line: $(grep -oE "(subsystem|KWin)[^\"]{0,120}" "$OUT/server.log" | head -3 | tr '\n' ';')"
 
+# recorded (the PO's question): an odd height, 1103x701: KWin's custom modes (CVT) narrow the
+# width to a multiple of 8; the height?
+DISPLAY=:99 xdotool windowsize "$WID" 1103 701
+for _ in $(seq 20); do [ "$(stream_size)" != "$w $h" ] && break; sleep 1; done
+sleep 2
+record "k2: a 1103x701 window gets a stream of $(stream_size | tr ' ' x) ($(grep -oE "KWin applied the output configuration \(its modes: [^)]*\)" "$OUT/server.log" | tail -1))"
 kill $CPID 2> /dev/null
+sleep 3
+
+# K2b: a client with two screens (a headless sway's outputs, as test/linux-host's monitors check):
+# KWin's own output for the primary, one KWin makes for the other, each at its place
+rt=/tmp/sway-rt
+mkdir -p "$rt" && chmod 700 "$rt" && : > /tmp/sway.conf
+XDG_RUNTIME_DIR=$rt WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 \
+    WLR_RENDERER=pixman sway -c /tmp/sway.conf > "$OUT/sway.log" 2>&1 &
+sock=
+for _ in $(seq 20); do sock=$(find "$rt" -maxdepth 1 -name 'sway-ipc.*.sock' | head -1); [ -n "$sock" ] && break; sleep 1; done
+swl=
+for s in "$rt"/wayland-[0-9]; do [ -S "$s" ] && swl=${s##*/} && break; done
+check "two screens: a headless sway for the client's screens" '[ -n "$sock" ] && [ -n "$swl" ]' "${swl:-no socket}"
+if [ -n "$sock" ] && [ -n "$swl" ]; then
+    SWAYSOCK=$sock swaymsg "output HEADLESS-1 mode --custom 1280x800" >> "$OUT/swaymsg.log" 2>&1
+    SWAYSOCK=$sock swaymsg create_output >> "$OUT/swaymsg.log" 2>&1
+    sleep 1
+    SWAYSOCK=$sock swaymsg "output HEADLESS-2 mode --custom 1024x768" >> "$OUT/swaymsg.log" 2>&1
+    sleep 1
+    before=$(wc -l < "$OUT/server.log")
+    SDL_VIDEO_DRIVER=wayland WAYLAND_DISPLAY=$swl XDG_RUNTIME_DIR=$rt \
+        WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="multimon.wlog" \
+        "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /multimon /dynamic-resolution \
+        > "$OUT/multimon.out" 2>&1 &
+    CPID=$!
+    for _ in $(seq 40); do grep -q "Reset Graphics [0-9]*x[0-9]*, 2 monitor" "$OUT/multimon.wlog" 2> /dev/null && break; sleep 1; done
+    sleep 5
+    new() { tail -n +"$((before + 1))" "$OUT/server.log"; }
+    mframes() { grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/multimon.wlog" 2> /dev/null || true; }
+    check "two screens: an output of KWin for the second monitor, its stream at its place" \
+        'new | grep -q "an output of KWin for monitor 1: freerdp-[0-9]*, 1024x768" && new | grep -q "stream of output 1 at [0-9]*,[0-9]*: 1024x768"' \
+        "$(new | grep -oE "(the client asks for [0-9]+ monitor|an output of KWin for monitor 1[^\"]{0,60}|stream of output [0-9] at [^\"]{0,40})" | tr '\n' ';')"
+    check "two screens: KWin takes the client's layout (places and order)" \
+        'new | grep -q "KWin has the client.s layout: 2 outputs"' \
+        "$(new | grep -oE "(the client.s layout to KWin|KWin has the client.s layout|KWin did not take)[^\"]{0,40}" | tail -2 | tr '\n' ';')"
+    check "two screens: the client's Reset Graphics lists its two monitors, frames come" \
+        'grep -q "Reset Graphics [0-9]*x[0-9]*, 2 monitor" "$OUT/multimon.wlog" && [ "$(mframes)" -ge 1 ] && kill -0 $CPID' \
+        "$(grep -oE "Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor" "$OUT/multimon.wlog" 2> /dev/null | tail -1); $(mframes) AV1 frames"
+    record "k2b: the second monitor's output (made at its exact size?): $(new | grep -oE "stream of output 1 at [^\"]{0,40}" | tail -1)"
+    kill $CPID 2> /dev/null
+    pkill -x sway 2> /dev/null
+fi
+
 as "systemctl --user stop kit-foot kit-shadow kit-plasma" 2> /dev/null
 finish
