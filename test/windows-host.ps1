@@ -480,6 +480,57 @@ if ($i420 -or -not $arm64) {
 }
 $port = 4489
 
+# RDP's UDP for real (MS-RDPEMT's reliable tunnel, built with OpenSSL): a server of its own with
+# /multitransport on 4496 (the service below has none, as its install line in README), the kit's
+# client asking for UDP. The server proposes the tunnel on the TCP connection's own address and
+# port, the client accepts, Soft-Sync moves the dynamic channels (the picture) onto it, and frames
+# keep coming while a console clock changes the screen. A build without UDP (WIN_TLS=libressl in
+# build-windows-client.sh) is said and skipped: the client's /buildconfig has no WITH_RDPEUDP=ON
+$env:WLOG_FILEAPPENDER_OUTPUT_FILE_NAME = "buildconfig.wlog"
+$buildconfig = (& "$ClientDir\sdl-freerdp.exe" /buildconfig 2>$null) -join " "
+if (($buildconfig -split "\s+") -notcontains "WITH_RDPEUDP=ON") {
+    "SKIP  udp-on: the client is built without UDP (/buildconfig: no WITH_RDPEUDP=ON)" | Tee-Object -FilePath "$Out\checks.txt" -Append
+} else {
+    $env:WLOG_FILEAPPENDER_OUTPUT_FILE_NAME = "server-udp.wlog"
+    $udpserver = Start-Process -FilePath "$HostDir\freerdp-shadow-cli.exe" -PassThru -NoNewWindow `
+        -ArgumentList "/bind-address:127.0.0.1", "/port:4496", "/gfx-av1", "/gfx-av2:off", "-gfx-avc444", "/multitransport"
+    for ($i = 0; $i -lt 30 -and -not (Listening 4496) -and -not $udpserver.HasExited; $i++) { Start-Sleep -Seconds 1 }
+    Check "udp-on: the server with /multitransport listens on 127.0.0.1:4496" (Listening 4496)
+    $port = 4496
+    $clock = Start-Process powershell -PassThru -ArgumentList "-NoProfile", "-Command", "while (`$true) { Get-Date -Format 'HH:mm:ss.fff'; Start-Sleep -Milliseconds 50 }"
+    $s = Client @("/p:$pass", "/gfx:AV2:off", "/multitransport:udp", "/size:1280x720") "udp-session" 0 -Window
+    function GfxFrames { @(Select-String -Path "$Out\udp-session.wlog" -Pattern "Got GFX RDPGFX_CODECID_" -ErrorAction SilentlyContinue).Count }
+    Start-Sleep -Seconds 12
+    $udp = @(Get-NetUDPEndpoint -LocalPort 4496 -OwningProcess $udpserver.Id -ErrorAction SilentlyContinue)
+    $n1 = GfxFrames
+    Start-Sleep -Seconds 10
+    $n2 = GfxFrames
+    $held = -not $s.HasExited
+    Stop $s
+    Stop $clock
+    $log = [string](Get-Content "$Out\server-udp.wlog" -Raw -ErrorAction SilentlyContinue)
+    Check "udp-on: the server proposes a reliable UDP tunnel and the client accepts it" `
+        (($log -match "proposing a reliable UDP tunnel") -and ($log -match "client accepted the reliable UDP tunnel"))
+    $sync = [regex]::Matches($log, "Soft-Sync Request: (\d+) dynamic channel") | Select-Object -Last 1
+    Check "udp-on: Soft-Sync moves the dynamic channels onto the tunnel, the client writes on it" `
+        ($sync -and [int]$sync.Groups[1].Value -ge 1 -and ($log -match "Soft-Sync Response: the client writes on the reliable UDP tunnel")) `
+        "$(if ($sync) { $sync.Value } else { 'no Soft-Sync Request' })"
+    Check "udp-on: the server's UDP socket is on the connection's own address (127.0.0.1:4496)" `
+        ([bool]($udp | Where-Object { $_.LocalAddress -eq "127.0.0.1" })) (($udp | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort)" }) -join " ")
+    Check "udp-on: the session holds 22 s" $held
+    # the ARM64 runner captures a few frames in a burst (av1-i420 above): there a record
+    $flow = ($n2 -ge 20) -and (($n2 - $n1) -gt 5)
+    $frames = "$n1 then $n2; $((Codecs 'udp-session') -join ', ')"
+    if ($flow -or -not $arm64) {
+        Check "udp-on: at least 20 frames, and more than 5 in the last 10 s (the picture on UDP)" $flow $frames
+    } else {
+        "INFO  udp-on: fewer frames than 20, or 5 in the last 10 s (ARM64: a record, not a check; $frames)" | Tee-Object -FilePath "$Out\checks.txt" -Append
+    }
+    Check "udp-on: the server still runs" (-not $udpserver.HasExited)
+    Stop $udpserver
+    $port = 4489
+}
+
 # ---- 2. the service
 $port = 4490
 $logs = "$Out\service"
@@ -673,7 +724,11 @@ $cred = New-Object PSCredential $user, (ConvertTo-SecureString $pass -AsPlainTex
 Start-Process cmd -Credential $cred -LoadUserProfile -ArgumentList "/c", "exit" -Wait -WindowStyle Hidden
 Check "rdp: Windows' own Remote Desktop listens on 3389, the user's profile is made" ((Listening 3389) -and (Test-Path "C:\Users\$user"))
 # which TLS Windows' own server takes from our client (run 41166695002: "tlsv1 alert
-# internal error" from Windows in the browser): a login each way, a report
+# internal error" from Windows in the browser): a login each way, a report. The default, TLS 1.3
+# with Windows' own server, is also a check: Schannel ends a TLS 1.3 connection whose ClientHello
+# has no psk_key_exchange_modes with an internal_error alert, which the kit's LibreSSL needed
+# build/patches/libressl/0001-tls13-send-psk-kex-modes.patch against (OpenSSL always sends it);
+# a TLS library or a FreeRDP that loses it fails here, not in a user's first login
 foreach ($tls in @(), @("/tls:enforce:1.2"), @("/tls:enforce:1.3")) {
     $name = if ($tls) { $tls[0] -replace "[/:]", "-" } else { "default" }
     $env:WLOG_FILEAPPENDER_OUTPUT_FILE_NAME = "rdp-auth$name.wlog"
@@ -683,6 +738,10 @@ foreach ($tls in @(), @("/tls:enforce:1.2"), @("/tls:enforce:1.3")) {
     $said = Select-String -Path "$Out\rdp-auth$name.wlog" -Pattern "Authentication only, exit status (\w+)|alert [a-z ]+" -ErrorAction SilentlyContinue |
         Select-Object -Last 1 | ForEach-Object { $_.Matches[0].Value }
     "rdp: TLS $name -> $(if ($said) { $said } else { "exit $($r.ExitCode)" })" | Tee-Object -FilePath "$Out\where.txt" -Append
+    if ($name -eq "default") {
+        Check "rdp: our client logs in to Windows' own Remote Desktop with its default TLS (1.3)" `
+            ($said -eq "Authentication only, exit status SUCCESS") "$(if ($said) { $said } else { "no word, exit $($r.ExitCode)" })"
+    }
 }
 # where Windows' SChannel gave up on TLS 1.3 (freerdp-59's ask): its System log's events,
 # e.g. 36888 "fatal alert 80, internal error state N" (a report)

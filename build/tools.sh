@@ -24,9 +24,10 @@ case $KIND in
         # decoders, build-windows-client.sh) compiles helper programs for the build machine;
         # without one its configure stops: "Host compiler lacks C11 support" (run 46025115343).
         # bzip2: libusb's release is a .tar.bz2 only, and tar runs bzip2 to unpack it (without it
-        # both Windows builds stopped at unpack libusb, round 46318171306)
+        # both Windows builds stopped at unpack libusb, round 46318171306).
+        # perl: OpenSSL's Configure and build (the Windows TLS), named, not left to git's depends
         PACKAGES=(cmake ninja-build meson nasm pkg-config python3 zip file curl git gnupg
-                  xz-utils bzip2 ca-certificates ccache rsync make gcc libc6-dev) ;;
+                  xz-utils bzip2 ca-certificates ccache rsync make gcc libc6-dev perl) ;;
     wasm)
         PACKAGES=(ninja-build meson pkg-config zip ccache rsync) ;;
     xrdp)

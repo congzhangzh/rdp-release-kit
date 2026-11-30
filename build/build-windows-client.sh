@@ -26,6 +26,10 @@ OUT=$3
 ARCH=$4
 WORK=/work
 STAGE=$WORK/stage
+# TLS for both Windows builds, the client and the host, on both architectures: OpenSSL, which
+# RDP's UDP needs (FreeRDP builds WITH_RDPEUDP with OpenSSL only). This one line set to libressl
+# builds both with LibreSSL again, as before 2026-11-30, with UDP off; the checks follow it
+WIN_TLS=openssl
 
 # a stock image: the tools are not in it yet (build/builder.sh)
 [ -n "${KIT_TOOLS:-}" ] || "$KIT/build/tools.sh" "$KIT" windows
@@ -50,15 +54,47 @@ unset PKG_CONFIG_PATH
 
 cmake_dep zlib "${CROSS[@]}" -DZLIB_BUILD_TESTING=OFF -DZLIB_BUILD_SHARED=OFF
 
-# clang >= 23 brings its own <endian.h>: LibreSSL then skips its Windows
-# fallback, so the probe is forced off. On ARM64 Windows (LLP64) LibreSSL's
-# aarch64 bignum assembly assumes 64-bit BN_ULONG and breaks TLS: no asm
-LIBRESSL_ARCH=()
-if [ "$ARCH" = aarch64 ]; then
-    LIBRESSL_ARCH=(-DCMAKE_C_FLAGS=-DOPENSSL_NO_ASM)
+# Both install libcrypto.a, libssl.a and openssl/*.h into $DEPS: the one built here drops the
+# other's stamp, so a switch back builds that one again over it
+if [ "$WIN_TLS" = libressl ]; then
+    rm -f "$WORK/stamp/openssl"
+    # clang >= 23 brings its own <endian.h>: LibreSSL then skips its Windows
+    # fallback, so the probe is forced off. On ARM64 Windows (LLP64) LibreSSL's
+    # aarch64 bignum assembly assumes 64-bit BN_ULONG and breaks TLS: no asm
+    LIBRESSL_ARCH=()
+    if [ "$ARCH" = aarch64 ]; then
+        LIBRESSL_ARCH=(-DCMAKE_C_FLAGS=-DOPENSSL_NO_ASM)
+    fi
+    cmake_dep libressl "${CROSS[@]}" -DLIBRESSL_TESTS=OFF -DLIBRESSL_APPS=OFF \
+        -DHAVE_ENDIAN_H=OFF "${LIBRESSL_ARCH[@]}"
+else
+    rm -f "$WORK/stamp/libressl"
+    # OpenSSL, static, with the llvm-mingw clang. Its mingw64 target serves both architectures
+    # (3.5 has no MinGW ARM64 target): Windows is LLP64 on both, which its SIXTY_FOUR_BIT bignum
+    # is, and clang keeps aarch64 under its -m64. Its assembly is x86_64's, so aarch64 builds
+    # without (no-asm, as LibreSSL did there). no-module: the legacy provider (MD4, RC4), which
+    # WinPR loads by name, is built into libcrypto instead of a legacy.dll found at run time.
+    # Where OpenSSL looks at run time (openssl.cnf, which FreeRDP loads, CA certificates,
+    # modules) would follow --prefix: /work/deps/..., which Windows takes as \work\deps\... on
+    # the current drive, a folder any user may create (CVE-2019-1552), with the host running as
+    # SYSTEM. So they point into C:\Windows, which only administrators change; given to make,
+    # as Configure would put the prefix before a path that does not start with /
+    if ! built openssl; then
+        src=$(unpack openssl)
+        sslcc=/llvm-mingw/bin/$ARCH-w64-mingw32-clang
+        [ ${#LAUNCHER[@]} = 0 ] || sslcc="ccache $sslcc"
+        SSL_ARCH=()
+        [ "$ARCH" != aarch64 ] || SSL_ARCH=(no-asm)
+        (cd "$src" && CC="$sslcc" AR=/llvm-mingw/bin/llvm-ar RANLIB=/llvm-mingw/bin/llvm-ranlib \
+             RC=/llvm-mingw/bin/$ARCH-w64-mingw32-windres \
+             ./Configure mingw64 "${SSL_ARCH[@]}" no-shared no-module no-tests no-docs no-apps \
+                 --prefix="$DEPS" --libdir=lib &&
+             make -j"$JOBS" OPENSSLDIR=C:/Windows/OpenSSL ENGINESDIR=C:/Windows/OpenSSL/engines \
+                 MODULESDIR=C:/Windows/OpenSSL/modules &&
+             make install_sw) > "$WORK/log/openssl.log" 2>&1
+        stamp openssl
+    fi
 fi
-cmake_dep libressl "${CROSS[@]}" -DLIBRESSL_TESTS=OFF -DLIBRESSL_APPS=OFF \
-    -DHAVE_ENDIAN_H=OFF "${LIBRESSL_ARCH[@]}"
 
 # Opus has no runtime NEON detection for MinGW on ARM64; AArch64 always has
 # NEON, so it is used unconditionally, as autotools --disable-rtcd does
@@ -248,11 +284,36 @@ if [ -z "${HOST:-}" ]; then
             -DCMAKE_PROJECT_FreeRDP_INCLUDE="$KIT/test/windows-hevc/inject.cmake")
     USB=(-DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON -DCHANNEL_URBDRC_SERVER=OFF)
 fi
+# TLS, and RDP's UDP (MS-RDPEUDP and MS-RDPEMT's reliable tunnel, experimental in FreeRDP) with
+# OpenSSL: the client has it built in, used only when asked for (/multitransport:udp;
+# WITH_RDPEUDP_DEFAULT=OFF), no server side; the host has the server side, offered only with
+# /multitransport, which neither the service's install line (README, host-README.txt) nor
+# test/windows-host.ps1's service has, so as shipped it opens no UDP port. Each option is named
+# ON or OFF, as a kept build tree (a local FreeRDP) remembers the other choice otherwise.
+# CMake's FindOpenSSL gives FreeRDP's OPENSSL_LIBRARIES only the two archives on Windows (it
+# adds ws2_32 and crypt32 to its imported targets alone), and libcrypto's random numbers come
+# from bcrypt (BCryptGenRandom, whose #pragma comment(lib) clang ignores for MinGW): so the
+# Windows libraries of OpenSSL's own mingw link line, and bcrypt, are named here
+if [ "$WIN_TLS" = openssl ]; then
+    TLS=(-DWITH_LIBRESSL=OFF -DOPENSSL_USE_STATIC_LIBS=ON)
+    EXE_LDFLAGS="$EXE_LDFLAGS -lws2_32 -lgdi32 -lcrypt32 -lbcrypt"
+    if [ -n "${HOST:-}" ]; then
+        UDP=(-DWITH_RDPEUDP=ON -DWITH_RDPEUDP_SERVER=ON -DWITH_RDPEUDP_DEFAULT=OFF)
+        UDP_CACHE=("WITH_RDPEUDP:BOOL=ON" "WITH_RDPEUDP_SERVER:BOOL=ON" "WITH_RDPEUDP_DEFAULT:BOOL=OFF")
+    else
+        UDP=(-DWITH_RDPEUDP=ON -DWITH_RDPEUDP_DEFAULT=OFF -DWITH_RDPEUDP_SERVER=OFF)
+        UDP_CACHE=("WITH_RDPEUDP:BOOL=ON" "WITH_RDPEUDP_DEFAULT:BOOL=OFF" "WITH_RDPEUDP_SERVER:BOOL=OFF")
+    fi
+else
+    TLS=(-DWITH_LIBRESSL=ON)
+    UDP=(-DWITH_RDPEUDP=OFF -DWITH_RDPEUDP_SERVER=OFF)
+    UDP_CACHE=("WITH_RDPEUDP:BOOL=OFF")
+fi
 configure "$WORK/build/$FREERDP" \
     cmake -G Ninja -S "$src" -B "$WORK/build/$FREERDP" "${CROSS[@]}" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/freerdp -DCMAKE_PREFIX_PATH="$DEPS" \
     -DCMAKE_EXE_LINKER_FLAGS="$EXE_LDFLAGS" -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
-    -DOPENSSL_ROOT_DIR="$DEPS" -DWITH_LIBRESSL=ON -DZLIB_LIBRARY="$DEPS/lib/libzs.a" \
+    -DOPENSSL_ROOT_DIR="$DEPS" "${TLS[@]}" "${UDP[@]}" -DZLIB_LIBRARY="$DEPS/lib/libzs.a" \
     "${WHAT[@]}" -DWITH_SDL_LINK_SHARED=OFF -DSDL_USE_COMPILED_RESOURCES=ON \
     -DWITH_SAMPLE=OFF "${CODECS[@]}" \
     -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_DAV1D=ON -DWITH_OPUS=ON -DWITH_SIMD=ON \
@@ -261,6 +322,17 @@ configure "$WORK/build/$FREERDP" \
     -DWITH_MANPAGES=OFF "${LAUNCHER[@]}" "${DEV[@]}" > "$WORK/log/freerdp.log" 2>&1
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 [ -n "${HOST:-}" ] || grep -q -e "Found FFmpeg" -e "configuration kept" "$WORK/log/freerdp.log"
+# the TLS library chosen above, and UDP as it goes with it (CMake only warns about an option it
+# does not know)
+if [ "$WIN_TLS" = openssl ]; then
+    grep -q -e "Found OpenSSL: .*(found version \"${VERSION[openssl]}\")" -e "configuration kept" \
+        "$WORK/log/freerdp.log" ||
+        { echo "freerdp: not configured with OpenSSL ${VERSION[openssl]} (log/freerdp.log)" >&2; exit 1; }
+fi
+for found in "${UDP_CACHE[@]}"; do
+    grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+        { echo "freerdp: no $found in its CMake cache, UDP not as WIN_TLS=$WIN_TLS wants (log/freerdp.log)" >&2; exit 1; }
+done
 # the host's camera: the shadow server's virtual camera and the rdpecam server channel
 if [ -n "${HOST:-}" ]; then
     for found in "WITH_SHADOW_CAMERA:BOOL=ON" "CHANNEL_RDPECAM_SERVER:BOOL=ON"; do
@@ -308,6 +380,12 @@ if [ -n "${HOST:-}" ]; then
         /llvm-mingw/bin/llvm-strip --strip-debug "$PKG/$tool.exe"
         "$KIT/build/check-windows.sh" "$PKG/$tool.exe"
     done
+    # UDP is in the server: its /multitransport switch, and the tunnel's own words
+    if [ "$WIN_TLS" = openssl ]; then
+        grep -a -q -F "Offer clients the UDP multitransport tunnel" "$PKG/freerdp-shadow-cli.exe" &&
+            grep -a -q -F "proposing a reliable UDP tunnel" "$PKG/freerdp-shadow-cli.exe" ||
+            { echo "HOST=1: no UDP (/multitransport) in freerdp-shadow-cli.exe" >&2; exit 1; }
+    fi
     # the camera's media source: Frame Server loads it, where Media Foundation is (mfplat.dll
     # is Windows' own)
     f=$(find "$STAGE" -name "freerdp-shadow-camera-source.dll" | head -1)
@@ -315,7 +393,7 @@ if [ -n "${HOST:-}" ]; then
     cp "$f" "$PKG/"
     /llvm-mingw/bin/llvm-strip --strip-debug "$PKG/freerdp-shadow-camera-source.dll"
     CHECK_WINDOWS_ALSO=mfplat "$KIT/build/check-windows.sh" "$PKG/freerdp-shadow-camera-source.dll"
-    licenses "$PKG/licenses" freerdp_host libressl opus dav1d aom avm kvazaar zlib jansson llvm_mingw
+    licenses "$PKG/licenses" freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar zlib jansson llvm_mingw
     cp "$KIT/build/windows/host-README.txt" "$PKG/README.txt"
     {
         echo "FreeRDP's shadow server for Windows ${VERSION[freerdp_host]}, $ARCH, built $(date -u +%F)"
@@ -324,7 +402,7 @@ if [ -n "${HOST:-}" ]; then
         manifest_kit_line
         manifest_upstream_line
         echo "sources (sources.lock):"
-        for name in freerdp_host libressl opus dav1d aom avm kvazaar zlib jansson llvm_mingw; do
+        for name in freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar zlib jansson llvm_mingw; do
             printf '  %-12s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
         override_manifest
@@ -356,7 +434,7 @@ grep -a -q -F "rdpecam-mf.client" "$PKG/$(basename "$EXE")" ||
 # and the USB channel (urbdrc with its libusb backend)
 grep -a -q -F "com.freerdp.channels.urbdrc.client" "$PKG/$(basename "$EXE")" ||
     { echo "freerdp: no urbdrc (USB) channel in $(basename "$EXE")" >&2; exit 1; }
-licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype libressl opus dav1d avm zlib jansson \
+licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype "$WIN_TLS" opus dav1d avm zlib jansson \
     libusb llvm_mingw
 # FFmpeg's LGPL texts only: its tarball also carries the GPL ones, for code not built here
 mkdir -p "$PKG/licenses/ffmpeg"
@@ -371,7 +449,7 @@ add_launcher "$PKG" windows "$ARCH"
     manifest_kit_line
     manifest_upstream_line
     echo "sources (sources.lock):"
-    for name in freerdp sdl3 sdl3_ttf freetype libressl opus dav1d avm ffmpeg zlib jansson libusb llvm_mingw; do
+    for name in freerdp sdl3 sdl3_ttf freetype "$WIN_TLS" opus dav1d avm ffmpeg zlib jansson libusb llvm_mingw; do
         printf '  %-10s %-8s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
     done
     echo "ffmpeg: LGPL 2.1, the hevc and h264 decoders and parsers, libavcodec libavutil libswscale"
