@@ -217,7 +217,9 @@ as "systemctl --user stop kit-fr" 2> /dev/null
 CT=/opt/sway-shadow/bin/clip-tool
 check "clipboard: the server takes sway's clipboard (ext_data_control_v1)" \
     'grep -q "clipboard through ext_data_control_v1" "$OUT/server.log"'
-as "systemd-run --user --unit=kit-clip-copy -p StandardOutput=append:$OUT/clip-tool.log \
+# a unit of tester's systemd gets the manager's environment, which sway (unlike Plasma) leaves
+# without WAYLAND_DISPLAY: given here (S3 try 1: "clip-tool: no Wayland display")
+as "systemd-run --user --unit=kit-clip-copy -E WAYLAND_DISPLAY=$WL -p StandardOutput=append:$OUT/clip-tool.log \
     -p StandardError=append:$OUT/clip-tool.log $CT copy sway-clip-to-client-$((6*7))" >> "$OUT/systemd-run.log" 2>&1
 sleep 2
 WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
@@ -225,9 +227,11 @@ WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
     "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1024x768 +clipboard \
     > "$OUT/clip.out" 2>&1 &
 CPID=$!
-for _ in $(seq 30); do grep -q "ServerFormatList" "$OUT/clip.wlog" 2> /dev/null && break; sleep 1; done
+# a format list with formats, not its response (try 1 passed on "ServerFormatListResponse")
+formats() { grep -qE "ServerFormatList( \[filtered\])?: numFormats: [1-9]" "$OUT/clip.wlog" 2> /dev/null; }
+for _ in $(seq 30); do formats && break; sleep 1; done
 check "clipboard: a client that connects gets the session's clipboard formats" \
-    'grep -q "ServerFormatList" "$OUT/clip.wlog"' \
+    'formats' \
     "$(grep -oE "ServerFormatList[^\"]{0,40}" "$OUT/clip.wlog" 2> /dev/null | tail -1)"
 got=
 for _ in $(seq 5); do

@@ -47,7 +47,7 @@ FROM docker.io/library/archlinux:base
 # sway, a terminal, PipeWire;
 # the client's X server and tools; what the server links against
 RUN pacman -Syu --noconfirm --needed systemd polkit procps-ng psmisc iproute2 \
-        sway foot noto-fonts wayland-utils pipewire wireplumber \
+        sway foot noto-fonts wayland-utils pipewire pipewire-audio wireplumber \
         xorg-server-xvfb xorg-xauth xdotool xclip imagemagick \
         libxcursor libxi libxrandr libxss libxkbcommon libxdamage libxinerama libxtst \
         libxfixes libxext libpulse \
