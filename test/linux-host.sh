@@ -50,15 +50,20 @@ $PODMAN build -q -t "$IMAGE" "$KIT/test/linux-host" > "$OUT/image-build.log" 2>&
     { tail -20 "$OUT/image-build.log"; exit 1; }
 MOUNTS=(-v "$HOST_ARCHIVE":/host.tar.xz:ro -v "$CLIENT_ARCHIVE":/client.tar.xz:ro -v "$OUT":/out
         -v "$KIT/test/linux-host":/t:ro)
+# the shared drives' check: the server's user mounts a FUSE file system, which takes the host's
+# /dev/fuse and, for the image's set-uid fusermount3, the mount() of CAP_SYS_ADMIN in the
+# container (not --privileged: no other device, no other capability)
+FUSE=()
+[ -c /dev/fuse ] && FUSE=(--device /dev/fuse --cap-add SYS_ADMIN)
 echo "== $MODE: $(basename "$HOST_ARCHIVE"), client $(basename "$CLIENT_ARCHIVE")"
 if [ "$MODE" = gnome ]; then
-    $PODMAN run -d --name "$NAME" --hostname linux-host-test --systemd=always "${RUN_OPTS[@]}" \
+    $PODMAN run -d --name "$NAME" --hostname linux-host-test --systemd=always "${RUN_OPTS[@]}" "${FUSE[@]}" \
         "${MOUNTS[@]}" "$IMAGE" > /dev/null || exit 1
     $PODMAN exec "$NAME" bash /t/inside.sh gnome
     status=$?
     $PODMAN rm -f "$NAME" > /dev/null 2>&1
 else
-    $PODMAN run --rm --name "$NAME" --hostname linux-host-test "${RUN_OPTS[@]}" "${MOUNTS[@]}" \
+    $PODMAN run --rm --name "$NAME" --hostname linux-host-test "${RUN_OPTS[@]}" "${FUSE[@]}" "${MOUNTS[@]}" \
         "$IMAGE" bash /t/inside.sh xorg
     status=$?
 fi
