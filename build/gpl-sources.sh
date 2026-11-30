@@ -13,7 +13,9 @@
 #   gpl-source-host-gpl-<version>.<commit8>.tar.xz  the other sources linked into the host, each
 #                                               archive as fetched, with SOURCES.txt: FreeRDP,
 #                                               zlib, OpenSSL, Opus, jansson, dav1d, libfuse, aom,
-#                                               Kvazaar, libei, libpng, FFmpeg (LGPL decoders)
+#                                               Kvazaar, libei, libpng, FFmpeg (LGPL decoders), KDE's
+#                                               plasma-wayland-protocols and wayland-protocols
+#                                               (their protocol files are compiled in)
 #   gpl-source-kit-build-<kit commit12>.tar.xz  and gpl-source-libavm-<commit>.tar.xz: the same
 #                                               assets as the xrdp packages' (below)
 #
@@ -129,7 +131,8 @@ if [ -n "$HOSTGPL" ]; then
         echo "sources.lock) and run HOST=1 GPL_HOST=1 ./build.sh in the kit (its header says how)."
         echo
     } > "$dir/SOURCES.txt"
-    for name in freerdp_linux_host zlib openssl opus jansson dav1d libfuse aom kvazaar libei libpng ffmpeg; do
+    for name in freerdp_linux_host zlib openssl opus jansson dav1d libfuse aom kvazaar libei libpng ffmpeg \
+        plasma-wayland-protocols wayland-protocols; do
         file=$(archive "$name")
         cp "$file" "$dir/"
         printf '%s %s %s %s\n    %s sha256 %s\n' "$name" "${VERSION[$name]}" "${URL[$name]}" "${SHA[$name]}" \

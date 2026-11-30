@@ -153,7 +153,7 @@ checked against the canonical `gpl-3.0.txt`'s SHA-256), `LICENSE.x265` (x265's C
 | Asset | What it is |
 |---|---|
 | `gpl-source-x265-<version>.tar.gz` | x265's release tarball exactly as the build fetched it (its SHA-256 in `sources.lock`) |
-| `gpl-source-host-gpl-<version>.<commit8>.tar.xz` | the other sources linked into the host, each archive as fetched, with `SOURCES.txt`: FreeRDP, zlib, OpenSSL, Opus, jansson, dav1d, libfuse, aom, Kvazaar, libei, libpng, FFmpeg (its LGPL decoders) |
+| `gpl-source-host-gpl-<version>.<commit8>.tar.xz` | the other sources linked into the host, each archive as fetched, with `SOURCES.txt`: FreeRDP, zlib, OpenSSL, Opus, jansson, dav1d, libfuse, aom, Kvazaar, libei, libpng, FFmpeg (its LGPL decoders), plasma-wayland-protocols and wayland-protocols (protocol files compiled into the KWin subsystem) |
 | `gpl-source-kit-build-<kit commit12>.tar.xz` | this kit at the commit that built it, the same asset as the xrdp packages' |
 | `gpl-source-libavm-<commit>.tar.xz` | libavm, the AV2 encoder, the same asset as the xrdp packages' |
 
