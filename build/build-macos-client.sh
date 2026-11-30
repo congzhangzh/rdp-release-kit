@@ -221,9 +221,13 @@ if [ -n "${HOST:-}" ]; then
     host_source "$FREERDP"
     cmake_dep aom "${MAC[@]}" -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_DOCS=OFF \
         -DENABLE_TOOLS=OFF
+    # Kvazaar (BSD-3-Clause): HEVC in software where VideoToolbox can't (4:4:4, 10 bit);
+    # VideoToolbox stays first for 4:2:0 8-bit
+    cmake_dep kvazaar "${MAC[@]}" -DBUILD_TESTS=OFF -DBUILD_KVAZAAR_BINARY=OFF
     WHAT=(-DWITH_CLIENT=OFF -DWITH_SERVER=ON -DWITH_SHADOW=ON -DWITH_PROXY=OFF
           -DWITH_PLATFORM_SERVER=OFF -DWITH_AOM=ON -DWITH_AOM_INTRABC_DV_FIX=ON -DWITH_WINPR_TOOLS=ON
-          -DWITH_GFX_AZURE=ON  # HEVC: VideoToolbox encodes it (/gfx-hevc:i420), no FFmpeg
+          -DWITH_GFX_AZURE=ON  # HEVC: VideoToolbox (4:2:0 8-bit), Kvazaar (the other modes)
+          -DWITH_KVAZAAR=ON
           # no server camera in an ad hoc signed build (the extension needs the Developer ID),
           # said, not left out
           -DWITH_SHADOW_CAMERA_MAC=OFF -DCHANNEL_URBDRC=OFF
@@ -251,6 +255,13 @@ configure "$WORK/build/freerdp" \
     -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF \
     -DWITH_MANPAGES=OFF > "$WORK/log/freerdp.log" 2>&1
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
+# the host's HEVC: the Azure extension, Kvazaar its encoder in software
+if [ -n "${HOST:-}" ]; then
+    for found in "WITH_GFX_AZURE:BOOL=ON" "WITH_KVAZAAR:BOOL=ON" "KVAZAAR_FOUND:INTERNAL=1"; do
+        grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
+            { echo "HOST=1: no $found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
+    done
+fi
 cmake --build "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1
 # an object built for a newer macOS than MACOS_MIN may call what an older
 # one lacks; ld only warns
@@ -384,7 +395,7 @@ if [ -n "${HOST:-}" ]; then
     codesign --force --sign - --identifier "$HOST_ID" "$APP"
     codesign --verify --strict --deep "$APP"
     codesign --verify --strict "$APP/Contents/MacOS/freerdp-shadow-agent"
-    licenses "$PKG/licenses" freerdp_mac_host openssl opus dav1d aom avm zlib jansson
+    licenses "$PKG/licenses" freerdp_mac_host openssl opus dav1d aom avm kvazaar zlib jansson
     {
         echo "FreeRDP's shadow server for macOS ${VERSION[$FREERDP]}, $ARCH, built $(date -u +%F)"
         echo "build environment: macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion))," \
@@ -394,7 +405,7 @@ if [ -n "${HOST:-}" ]; then
         manifest_kit_line
         manifest_upstream_line
         echo "sources (sources.lock):"
-        for name in freerdp_mac_host openssl opus dav1d aom avm zlib jansson; do
+        for name in freerdp_mac_host openssl opus dav1d aom avm kvazaar zlib jansson; do
             printf '  %-16s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
     } > "$PKG/MANIFEST"

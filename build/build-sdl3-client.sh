@@ -101,6 +101,9 @@ if [ -n "${HOST:-}" ]; then
     # aom_decoder.h whenever libaom is there; dav1d still decodes), as the
     # Windows and macOS hosts build it
     cmake_dep aom -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_DOCS=OFF -DENABLE_TOOLS=OFF
+    # Kvazaar (BSD-3-Clause): HEVC in software in all four modes (4:2:0 and 4:4:4, 8 and 10 bit,
+    # one library for both depths), for a machine whose GPU has no HEVC encoder
+    cmake_dep kvazaar -DBUILD_TESTS=OFF -DBUILD_KVAZAAR_BINARY=OFF
     # libei, the Mutter subsystem's input (RemoteDesktop.ConnectToEIS): the
     # client library alone, static, since AlmaLinux 9 has none and a desktop
     # without GNOME 45 or newer may not have it either
@@ -209,6 +212,7 @@ if [ -n "${HOST:-}" ]; then
         -DWITH_KRB5=OFF -DWITH_FUSE=OFF -DWITH_SOXR=OFF \
         -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_AOM=ON -DWITH_AOM_INTRABC_DV_FIX=ON -DWITH_DAV1D=ON -DWITH_AV1_VAAPI=ON -DWITH_OPUS=ON \
         -DWITH_GFX_AV2=ON -DWITH_AVM=ON -DWITH_SIMD=ON \
+        -DWITH_GFX_AZURE=ON -DWITH_KVAZAAR=ON \
         -DWITH_SYSTEMD=ON -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
         -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF \
         -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=OFF -DCHANNEL_URBDRC_SERVER=ON -DWITH_SHADOW_USB=ON \
@@ -259,8 +263,13 @@ if [ -n "${HOST:-}" ]; then
         echo "HOST=1: the KWin subsystem has no clipboard (no ext-data-control-v1.xml)" >&2
         exit 1
     fi
+    # HEVC through the GFX channel's Azure extension, Kvazaar its encoder in software
+    for found in "WITH_GFX_AZURE:BOOL=ON" "WITH_KVAZAAR:BOOL=ON"; do
+        grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+            { echo "HOST=1: no $found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
+    done
     # what the host must have found: both subsystems' libraries and the encoders
-    for found in PIPEWIRE SYSTEMD LIBEI PC_AOM PC_AVM; do
+    for found in PIPEWIRE SYSTEMD LIBEI PC_AOM PC_AVM KVAZAAR; do
         grep -q "^${found}_FOUND:INTERNAL=1" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "HOST=1: $found not found (log/freerdp.log)" >&2; exit 1; }
     done
@@ -324,7 +333,7 @@ if [ -n "${HOST:-}" ]; then
     cp "$WORK/src/ffmpeg/LICENSE.md" "$WORK/src/ffmpeg/COPYING.LGPLv2.1" "$PKG/licenses/ffmpeg/"
     cp "$KIT/build/linux/freerdp-shadow.service" "$KIT/build/linux/freerdp-shadow-sesman.service" "$PKG/"
     cp "$KIT/build/linux/host-README.txt" "$PKG/README.txt"
-    licenses "$PKG/licenses" "$FREERDP" openssl opus dav1d aom avm libei libpng zlib jansson libfuse \
+    licenses "$PKG/licenses" "$FREERDP" openssl opus dav1d aom avm kvazaar libei libpng zlib jansson libfuse \
         plasma-wayland-protocols wayland-protocols
     # the two licences of the KDE protocol files compiled in (LICENSES/, which licenses() skips)
     cp "$PLASMA_WP/LICENSES/LGPL-2.1-or-later.txt" "$PLASMA_WP/LICENSES/MIT-CMU.txt" \
@@ -364,7 +373,7 @@ NOTICE
         manifest_kit_line
         manifest_upstream_line
         echo "sources (sources.lock):"
-        for name in "$FREERDP" openssl opus dav1d aom avm libei libpng zlib jansson libfuse ffmpeg \
+        for name in "$FREERDP" openssl opus dav1d aom avm kvazaar libei libpng zlib jansson libfuse ffmpeg \
             plasma-wayland-protocols wayland-protocols; do
             printf '  %-18s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done

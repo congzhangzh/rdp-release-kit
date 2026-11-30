@@ -176,6 +176,10 @@ if [ -n "${HOST:-}" ]; then
     host_source "$FREERDP"
     cmake_dep aom "${CROSS[@]}" -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_DOCS=OFF \
         -DENABLE_TOOLS=OFF
+    # Kvazaar (BSD-3-Clause): HEVC in software in all four modes (4:2:0 and 4:4:4, 8 and 10 bit),
+    # for a machine whose GPU has no HEVC encoder (Media Foundation encodes H.264 only); built
+    # with llvm-mingw's clang, as Kvazaar's README advises for MinGW
+    cmake_dep kvazaar "${CROSS[@]}" -DBUILD_TESTS=OFF -DBUILD_KVAZAAR_BINARY=OFF
     # H.264 (AVC420) from Windows' own Media Foundation encoder (FreeRDP#13970), no
     # OpenH264; CMake calls it experimental. The SDL3 client built along with it
     # decodes H.264 through Media Foundation too: it is only the host test's client
@@ -185,7 +189,7 @@ if [ -n "${HOST:-}" ]; then
           -DWITH_SERVER=ON -DWITH_SHADOW=ON -DWITH_PROXY=OFF
           -DWITH_PLATFORM_SERVER=OFF -DWITH_SHADOW_WIN_DXGI=ON -DWITH_SHADOW_WIN_SERVICE=ON
           -DWITH_AOM=ON -DWITH_AOM_INTRABC_DV_FIX=ON -DWITH_WINPR_TOOLS=ON -DWITH_GFX_AV2=ON -DWITH_AVM=ON
-          -DWITH_MEDIA_FOUNDATION=ON)
+          -DWITH_MEDIA_FOUNDATION=ON -DWITH_GFX_AZURE=ON -DWITH_KVAZAAR=ON)
     # the virtual camera: a client's camera (MS-RDPECAM) as "FreeRDP Camera" on the host
     # (Windows build 22000 and later; MJPG with Windows' own decoder, H.264 with Media
     # Foundation's), its media source freerdp-shadow-camera-source.dll in the package
@@ -263,6 +267,11 @@ if [ -n "${HOST:-}" ]; then
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "HOST=1: no $found in the CMake cache, no camera (log/freerdp.log)" >&2; exit 1; }
     done
+    # HEVC through the GFX channel's Azure extension, Kvazaar its encoder in software
+    for found in "WITH_GFX_AZURE:BOOL=ON" "WITH_KVAZAAR:BOOL=ON" "KVAZAAR_FOUND:INTERNAL=1"; do
+        grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+            { echo "HOST=1: no $found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
+    done
 fi
 # the client's camera: the channel and its Media Foundation backend (a FreeRDP without them
 # would build no camera: CMake only warns about an option it does not know)
@@ -302,7 +311,7 @@ if [ -n "${HOST:-}" ]; then
     cp "$f" "$PKG/"
     /llvm-mingw/bin/llvm-strip --strip-debug "$PKG/freerdp-shadow-camera-source.dll"
     CHECK_WINDOWS_ALSO=mfplat "$KIT/build/check-windows.sh" "$PKG/freerdp-shadow-camera-source.dll"
-    licenses "$PKG/licenses" freerdp_host libressl opus dav1d aom avm zlib jansson llvm_mingw
+    licenses "$PKG/licenses" freerdp_host libressl opus dav1d aom avm kvazaar zlib jansson llvm_mingw
     cp "$KIT/build/windows/host-README.txt" "$PKG/README.txt"
     {
         echo "FreeRDP's shadow server for Windows ${VERSION[freerdp_host]}, $ARCH, built $(date -u +%F)"
@@ -311,7 +320,7 @@ if [ -n "${HOST:-}" ]; then
         manifest_kit_line
         manifest_upstream_line
         echo "sources (sources.lock):"
-        for name in freerdp_host libressl opus dav1d aom avm zlib jansson llvm_mingw; do
+        for name in freerdp_host libressl opus dav1d aom avm kvazaar zlib jansson llvm_mingw; do
             printf '  %-12s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
         override_manifest
