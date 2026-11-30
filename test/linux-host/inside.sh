@@ -221,13 +221,17 @@ unlock_login() {
 # headless GNOME's virtual monitors (FreeRDP release-20261130.5). The client runs on a headless
 # sway, whose outputs are its screens (swaymsg makes and removes them; sway lays them out left to
 # right). Checked, as seen green in kit run 46390047381: three screens of mixed sizes, a virtual
-# monitor of each size, three in the client's list, GNOME takes them. Recorded only, until seen
-# green once: a client's scale (/scale-desktop:200 at 2560x1600, GNOME's scale 2.00), and a screen
-# removed and plugged in again while connected (that run: the SDL client on Wayland sent no new
-# layout for either). The client logs SDL's own debug lines (SDL_LOGGING) for that. Without sway
+# monitor of each size, three in the client's list, GNOME takes them; and as seen green in run
+# 46401918547 (FreeRDP release-20261130.7, the client's 63610a218): a client's scale
+# (/scale-desktop:200 at 2560x1600, GNOME's scale 2.00), and on x86_64 a screen removed and one
+# plugged in again while connected. On aarch64 those two stay recorded: there the client's SDL
+# event loop logged nothing after connect (no display event reached it, run 46401918547), so they
+# are not this server's to fail. The client logs SDL's own debug lines (SDL_LOGGING). Without sway
 # it records why and checks nothing.
 monitors_sway() {
-    local log=$1 rt=/tmp/sway-rt sock wl before gone kept _
+    local log=$1 rt=/tmp/sway-rt sock wl before gone kept layouts _
+    # x86_64: checked; aarch64: recorded (its client's SDL event loop saw no display event)
+    hotplug() { if [ "$(uname -m)" = x86_64 ]; then check "$@"; else record "$1 (aarch64: recorded only): $(eval "$2" && echo yes || echo no); $3"; fi; }
     command -v sway > /dev/null || { record "monitors: no sway in the test bed"; return; }
     mkdir -p "$rt" && chmod 700 "$rt" && : > /tmp/sway.conf
     XDG_RUNTIME_DIR=$rt WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 \
@@ -265,7 +269,10 @@ monitors_sway() {
     sleep 3
     gone=$($log | tail -n +"$((before + 1))" | grep -c "its virtual monitor is gone")
     kept=$($log | tail -n +"$((before + 1))" | grep -c "kept for the client's monitor")
-    record "monitors: the middle screen removed while connected: $($log | tail -n +"$((before + 1))" | grep -c "the client asks for") layout(s) from the client, $gone virtual monitor(s) gone, $kept kept (want: 1 layout, 1 gone, the others kept)"
+    layouts=$($log | tail -n +"$((before + 1))" | grep -c "the client asks for")
+    hotplug "monitors: the middle screen removed while connected: one layout from the client, its virtual monitor goes, the others keep theirs" \
+        '[ "$layouts" -ge 1 ] && [ "$gone" = 1 ] && [ "$kept" -ge 1 ] && kill -0 $CPID' \
+        "$layouts layout(s) from the client, $gone virtual monitor(s) gone, $kept kept"
     # recorded only: plugged in again
     before=$($log | wc -l)
     sw create_output
@@ -273,7 +280,10 @@ monitors_sway() {
     sw "output $(SWAYSOCK=$sock swaymsg -t get_outputs 2> /dev/null | grep -oE 'HEADLESS-[0-9]+' | sort -t- -k2 -n | tail -1) mode --custom 1920x1080"
     for _ in $(seq 30); do $log | tail -n +"$((before + 1))" | grep -q "a virtual monitor of 1920x1080" && break; sleep 1; done
     sleep 5
-    record "monitors: a screen plugged in again: $($log | tail -n +"$((before + 1))" | grep -c "the client asks for") layout(s) from the client, new 1920x1080 virtual monitor: $($log | tail -n +"$((before + 1))" | grep -c "a virtual monitor of 1920x1080"); the client's list: $(grep -oE 'Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor' "$OUT/monitors.wlog" 2> /dev/null | tail -1)"
+    layouts=$($log | tail -n +"$((before + 1))" | grep -c "the client asks for")
+    hotplug "monitors: a screen plugged in again: a layout from the client, a new virtual monitor, three in the client's list" \
+        '[ "$layouts" -ge 1 ] && $log | tail -n +"$((before + 1))" | grep -q "a virtual monitor of 1920x1080" && [ "$(grep -oE "Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor" "$OUT/monitors.wlog" | tail -1 | grep -oE "[0-9]+ monitor")" = "3 monitor" ] && kill -0 $CPID' \
+        "$layouts layout(s) from the client; $(grep -oE 'Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor' "$OUT/monitors.wlog" 2> /dev/null | tail -1)"
     record "monitors: the client's SDL display events: $(grep -ciE 'display with id [0-9]+ was (connected|disconnected)|A new display' "$OUT/monitors.wlog" 2> /dev/null) line(s)"
     kill $CPID 2> /dev/null; sleep 3
     pkill -x sway 2> /dev/null
@@ -283,7 +293,9 @@ monitors_sway() {
     USER_=other PASS_=other-pw connect scale /gfx:AV2:off /size:2560x1600 /scale-desktop:200
     for _ in $(seq 30); do $log | tail -n +"$((before + 1))" | grep -q "GNOME's layout: the client's scales\|scales refused" && break; sleep 1; done
     sleep 5
-    record "monitors: a client's scale 200 at 2560x1600 (want scale 2.00): $($log | tail -n +"$((before + 1))" | grep -oE "GNOME's (layout|monitor)[^\"]*" | tail -2 | tr '\n' ';')"
+    check "monitors: a client's scale 200 at 2560x1600: GNOME's monitor at scale 2.00" \
+        '$log | tail -n +"$((before + 1))" | grep -q "GNOME.s monitor Meta-[0-9]* is output [0-9]*: 2560x1600 .* scale 2.00" && kill -0 $CPID' \
+        "$($log | tail -n +"$((before + 1))" | grep -oE "GNOME's (layout|monitor)[^\"]*" | tail -2 | tr '\n' ';')"
     kill $CPID 2> /dev/null; sleep 3
 }
 
