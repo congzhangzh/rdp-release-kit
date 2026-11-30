@@ -61,10 +61,21 @@ install_host() {
 listeners() { awk -v port=":${1:-0D3C}\$" '$4 == "0A" && $2 ~ port { print $2 }' /proc/net/tcp /proc/net/tcp6; }
 # udp_sockets <pid>: the UDP sockets that process holds (local address:port, hex), from its
 # descriptors' socket inodes and /proc/net/udp{,6}: the host has UDP built in, but its unit
-# offers none until `rdp-kit-server install --udp` adds /multitransport, so none before that
+# offers none until `rdp-kit-server install --udp` adds /multitransport, so none before that.
+# The descriptors are read as the process's own user: root here lacks CAP_SYS_PTRACE (podman's
+# default set), and another user's /proc/<pid>/fd needs it, so root saw nothing at all (kit
+# round 46475755686: every "no UDP socket" check had passed on that). "unreadable" when they
+# still can't be read, so that no check passes on an empty answer
 udp_sockets() {
-    local i
-    for i in $(ls -l "/proc/$1/fd" 2> /dev/null | sed -n 's/.*socket:\[\([0-9]*\)\]$/\1/p'); do
+    local i owner fds
+    owner=$(stat -c %U "/proc/$1" 2> /dev/null) || { echo "no process $1"; return 0; }
+    if [ "$owner" = root ]; then
+        fds=$(ls -l "/proc/$1/fd" 2>&1)
+    else
+        fds=$(su -s /bin/sh "$owner" -c "ls -l /proc/$1/fd" 2>&1)
+    fi
+    case $fds in total*) ;; *) echo "unreadable"; return 0 ;; esac
+    for i in $(sed -n 's/.*socket:\[\([0-9]*\)\]$/\1/p' <<< "$fds"); do
         awk -v i="$i" '$10 == i { print $2 }' /proc/net/udp /proc/net/udp6
     done
 }
@@ -72,7 +83,8 @@ udp_sockets() {
 # phase 2) against the server $SPID, started with /multitransport as `rdp-kit-server install
 # --udp` writes it. Something on the screen must change meanwhile. Three clients in turn:
 # - one that keeps to TCP (/multitransport:tcp-only, what the kit's client does unless its box
-#   is ticked): offered the tunnel, it declines, and the session holds on TCP;
+#   is ticked): it announces no Soft-Sync, which the server's tunnel needs (the flags are
+#   merged, gcc.c), so no tunnel is offered and no UDP socket opened; the session holds on TCP;
 # - one that asks for UDP: the tunnel comes up on the TCP connection's own address and port,
 #   Soft-Sync moves the dynamic channels (the picture) onto it, and frames keep coming;
 # - the same, with UDP to and from the port dropped in the middle (tc on lo: NET_ADMIN in the
@@ -85,12 +97,11 @@ udp_session() {
     connect udp-tcp-only /gfx:AV2:off /multitransport:tcp-only
     sleep 15
     n=$(frames udp-tcp-only AV1)
-    check "udp offered, a client that keeps to TCP: the session holds, no channel moves" \
-        'kill -0 $CPID && since | grep -q "proposing a reliable UDP tunnel" && ! since | grep -q "Soft-Sync Request"'
+    check "udp offered, a client that keeps to TCP: no tunnel, no UDP socket, the session holds" \
+        'kill -0 $CPID && ! since | grep -q -E "proposing a reliable UDP tunnel|Soft-Sync Request" && [ -z "$(udp_sockets $SPID)" ]' \
+        "$(udp_sockets "$SPID" | tr '\n' ' ')"
     check "udp offered, a client that keeps to TCP: at least 20 frames in AV1" '[ "${n:-0}" -ge 20 ]' \
         "$(codecs udp-tcp-only)"
-    record "udp offered, tcp-only client, the server's last word on the offer: $(since | grep -o -E \
-        'client rejected the UDP tunnel[^"]*|multi-transport response timed out[^"]*' | tail -1)"
     kill $CPID 2> /dev/null; sleep 2
 
     before=$(eval "$log" | wc -l)
