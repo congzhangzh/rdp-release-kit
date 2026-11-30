@@ -1162,15 +1162,27 @@ jobs:
           git -C kvz fetch -q --depth 1 "$KVAZAAR_REPO" "$KVAZAAR_SHA"
           git -C kvz checkout -q FETCH_HEAD
           [ "$(git -C kvz rev-parse HEAD)" = "$KVAZAAR_SHA" ]
-          # PIC: the static library goes into libfreerdp3.so (x86_64 refuses it otherwise)
+          # PIC: the static library goes into libfreerdp3.so (x86_64 refuses it otherwise). By -fPIC in
+          # the flags: Kvazaar sets its object libraries' POSITION_INDEPENDENT_CODE to BUILD_SHARED_LIBS
+          # (CMakeLists.txt:236, :396), so CMAKE_POSITION_INDEPENDENT_CODE=ON never reached them (next86)
           if ! cmake -G Ninja -S kvz -B kvz/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-                  -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_TESTING=OFF \
+                  -DCMAKE_C_FLAGS=-fPIC -DBUILD_TESTS=OFF \
                   -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/kvz" > logs/kvazaar.log 2>&1 ||
               ! cmake --build kvz/build --target install >> logs/kvazaar.log 2>&1; then
               tail -40 logs/kvazaar.log
               exit 1
           fi
           "$RUNNER_TEMP/kvz/bin/kvazaar" --version | tee -a logs/kvazaar.log
+          # proof before FreeRDP links it, the same way FreeRDP does: the whole static library into a
+          # shared object, which fails on any object compiled without -fPIC (Ubuntu's GCC defaults to
+          # -fPIE, whose R_X86_64_PC32 against stderr was next86's error)
+          if ! cc -shared -o "$RUNNER_TEMP/kvz-pic-check.so" -Wl,--whole-archive \
+                  "$RUNNER_TEMP/kvz/lib/libkvazaar.a" -Wl,--no-whole-archive -lm -lpthread >> logs/kvazaar.log 2>&1; then
+              tail -5 logs/kvazaar.log
+              echo "::error::libkvazaar.a is not PIC: it cannot go into a shared library"
+              exit 1
+          fi
+          echo "libkvazaar.a: PIC (linked whole into a shared object)"
       - name: The tests (WITH_KVAZAAR=ON, WITH_GFX_AZURE=${{ matrix.azure }})
         env:
           AZURE: ${{ matrix.azure }}
