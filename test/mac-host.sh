@@ -194,7 +194,8 @@ done
 check "native HEVC: the host and the client are built with WITH_GFX_AZURE" $hevc_ok
 if [ $hevc_ok = 1 ]; then
     WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server-hevc.wlog "$SERVER" /bind-address:127.0.0.1 /port:4491 \
-        /sec:tls /gfx-av1 /gfx-av2:off -gfx-avc444 /gfx-hevc:i420 -auth > "$OUT/server-hevc.out" 2>&1 &
+        /sec:tls /gfx-av1 /gfx-av2:off -gfx-avc444 /gfx-hevc:i420 /codec:hevc:bit-depth:8 -auth \
+        > "$OUT/server-hevc.out" 2>&1 &
     HSRV=$!
     for i in $(seq 1 30); do listening 4491 && break; sleep 1; done
     listening 4491 && ok=1 || ok=0
@@ -219,6 +220,10 @@ if [ $hevc_ok = 1 ]; then
         check "$name: the client names its decoder" $ok "${dec:-no decoder line}"
     done
     grep -ohE "VideoToolbox HEVC encoder: [0-9]+x[0-9]+.*" "$OUT/server-hevc.wlog" 2> /dev/null | grep -v ": 256x256 " | tail -2
+    # 8-bit (/codec:hevc:bit-depth:8): VideoToolbox's encoder is 8-bit, and a Main 10 client would
+    # otherwise be sent 10-bit by default (FreeRDP's H2)
+    grep -E "VideoToolbox HEVC encoder: [0-9]+x[0-9]+" "$OUT/server-hevc.wlog" 2> /dev/null | grep -qv ": 256x256 " && ok=1 || ok=0
+    check "native HEVC: 4:2:0 8-bit is VideoToolbox's (hardware first)" $ok
     kill $HSRV 2> /dev/null; sleep 2
 
     # The client's order on the Mac (FreeRDP feature-shadow-gfx-client-order-v2): a client gets the
