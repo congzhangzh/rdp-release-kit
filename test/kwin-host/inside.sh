@@ -238,8 +238,82 @@ done
 check "clipboard: text copied in the client pastes in the session" \
     '[ "$pasted" = client-to-kwin-63 ]' "${pasted:-nothing}"
 record "k3: the session's offer of the client's copy: $(as "$CT types" 2> /dev/null | tr '\n' ' ')"
+# K5, the PO's question: what Plasma's clipboard history (Klipper, in plasmashell) keeps of a
+# client's copy, which also offers the server's marker type: the text, no empty or odd entry
+sleep 2
+kl=$(as "busctl --user call org.kde.klipper /klipper org.kde.klipper.klipper getClipboardHistoryMenu" 2>&1)
+record "k5: Klipper's history after the client's copy: $kl"
+check "clipboard: Plasma's history (Klipper) keeps the client's copy as its text, no empty or marker entry" \
+    'echo "$kl" | grep -q "\"client-to-kwin-63\"" && ! echo "$kl" | grep -qE "\"\"|freerdp-shadow-clipboard"' \
+    "$(echo "$kl" | head -c 160)"
 kill $CPID 2> /dev/null
 pkill -x xclip 2> /dev/null
+
+# K5: files through the clipboard (client to session), sound, shared drives, with one client.
+# Sound: the session plays a tone (1 kHz, 4 s) into WirePlumber's Dummy Output, whose monitor
+# the server records; drives: the client's folder at ~/RemoteDrives/share (FUSE 3, tester's)
+TONE=/tmp/tone.raw
+PERIOD=$(awk 'BEGIN { for (i = 0; i < 48; i++) { v = int(8191 * sin(2 * 3.14159265 * i / 48)); if (v < 0) v += 65536
+    b = sprintf("\\x%02x\\x%02x", v % 256, int(v / 256)); s = s b b } print s }')
+# shellcheck disable=SC2059
+for _ in $(seq 4000); do printf "$PERIOD"; done > "$TONE"
+chmod 644 "$TONE"
+# shellcheck disable=SC2329 # passed on with declare -f
+play_tone() { pw-cat --playback --raw --rate 48000 --channels 2 --format s16 "$TONE"; }
+tone_waves() { grep -oE ' Wave: .*size: [0-9]+' "$OUT/$1.wlog" 2> /dev/null | awk '$NF >= 100' | wc -l; }
+DIR=/tmp/drive-share
+MNT=/home/tester/RemoteDrives/share
+drive_mounted() { grep -qE " $MNT [^ ]+ (.* )?- fuse" /proc/self/mountinfo; }
+rm -rf "$DIR" && mkdir -p "$DIR"
+head -c 3000000 /dev/urandom > "$DIR/known.bin"
+# shellcheck disable=SC2034 # want, back_mnt, back_client: read in the checks' strings
+want=$(sha256sum < "$DIR/known.bin" | cut -d' ' -f1)
+printf 'kwin-file-%s\n' $((8*8)) > /tmp/clip-file.txt
+WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="k5.wlog" DISPLAY=:99 \
+    "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1024x768 +clipboard \
+    /sound:sys:fake /drive:share,"$DIR" > "$OUT/k5.out" 2>&1 &
+CPID=$!
+for _ in $(seq 30); do drive_mounted && grep -q "ServerFormatList" "$OUT/k5.wlog" 2> /dev/null && break; sleep 1; done
+sleep 3
+# files: the client copies a file (text/uri-list on its X server), the session pastes it
+printf 'file:///tmp/clip-file.txt\r\n' | DISPLAY=:99 xclip -i -selection clipboard -t text/uri-list
+uris=
+for _ in $(seq 10); do
+    uris=$(as "timeout 30 $CT paste text/uri-list" 2> /dev/null | tr -d '\r')
+    [ -n "$uris" ] && break
+    sleep 2
+done
+pasted_file=$(echo "$uris" | head -1 | sed 's|^file://||; s|%20| |g')
+got_file=$( [ -n "$pasted_file" ] && as "cat '$pasted_file'" 2> /dev/null)
+check "clipboard: a file the client copies pastes in the session (text/uri-list), the same bytes" \
+    '[ "$got_file" = kwin-file-64 ]' "${uris:-nothing} -> ${got_file:-nothing}"
+record "k5: the session's offer of the client's file copy: $(as "$CT types" 2> /dev/null | tr '\n' ' ')"
+pkill -x xclip 2> /dev/null
+# sound
+as "$(declare -f play_tone); TONE=$TONE play_tone" > "$OUT/pw-cat.log" 2>&1
+sleep 3
+check "sound: the server records what the session's sink plays" \
+    'grep -q "sound: capturing what the default sink plays" "$OUT/server.log"'
+check "sound: the tone reaches the client in Opus, as it plays (4 s, 80 waves)" \
+    'grep -q "Opening device with format WAVE_FORMAT_OPUS" "$OUT/k5.wlog" && [ "$(tone_waves k5)" -ge 60 ]' \
+    "$(tone_waves k5) waves with sound"
+# drives
+check "drive: the server mounts the client's folder at ~/RemoteDrives/share" 'drive_mounted' \
+    "$(grep -m1 -oE "drive [0-9]+ '[^']*' (is at|could not)[^\"]*" "$OUT/server.log")"
+got=$(as "sha256sum < ~/RemoteDrives/share/known.bin" 2> "$OUT/drive-read.err" | cut -d' ' -f1)
+check "drive: the client's file reads the same there (3 MB, sha256)" '[ -n "$got" ] && [ "$got" = "$want" ]' \
+    "$(head -c 200 "$OUT/drive-read.err")"
+# shellcheck disable=SC2034
+back_mnt=$(as "head -c 1000000 /dev/urandom > ~/RemoteDrives/share/back.bin && sha256sum < ~/RemoteDrives/share/back.bin" \
+    2> "$OUT/drive-write.err" | cut -d' ' -f1)
+# shellcheck disable=SC2034
+back_client=$(sha256sum < "$DIR/back.bin" 2> /dev/null | cut -d' ' -f1)
+check "drive: a file written there reaches the client, the same bytes (1 MB)" \
+    '[ -n "$back_mnt" ] && [ "$back_mnt" = "$back_client" ]' "$(head -c 200 "$OUT/drive-write.err")"
+kill $CPID 2> /dev/null
+for _ in $(seq 20); do { drive_mounted || [ -e "$MNT" ]; } || break; sleep 1; done
+check "drive: after the client goes no mount is left, nor its folder" '! drive_mounted && [ ! -e "$MNT" ]'
 
 as "systemctl --user stop kit-clip-copy kit-foot kit-shadow kit-plasma" 2> /dev/null
 
