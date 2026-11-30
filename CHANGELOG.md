@@ -13,6 +13,13 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **FreeRDP 20261130.3: /span works again** (release manager; freerdp-comp-shadow-g8; Boss Cong's report): with
+  `/span` over two monitors the SDL client put the whole desktop, letterboxed, on one screen and left the other black
+  (since 2026-11-25 it followed the server's monitor list with /span too; a span client sends no monitors, so the
+  server lists one). It follows a server's list only with `/multimon` now; separate monitors, one monitor, one picked
+  and full screen are unchanged (TestSDLServerLayout's modes matrix; TestShadowMonitorList on the server side).
+  `test/linux-host/inside.sh`: /multimon and /span each hold a session on one client screen, and the client's
+  decision fits the server's list. Not yet tried on two real screens.
 - **FreeRDP 20261130.2** (release manager; freerdp-comp-shadow-g8; freerdp-comp-usb-g2): on the GNOME session
   manager a client's first monitor list now waits for its monitors as well as the desktop's size (a two-monitor client
   could first get the desktop as one monitor, then the right list: Boss Cong saw one screen drawn, then the other's
