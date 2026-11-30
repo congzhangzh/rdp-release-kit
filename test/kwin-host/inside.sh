@@ -367,6 +367,11 @@ check "sesman: kdeuser's file says plasma: a headless KDE Plasma comes up" \
     "$(grep -oE "headless KDE Plasma of kdeuser is up.*" "$OUT/sesman.log" | tail -1)"
 check "sesman: kdeuser is handed to the shadow server of their KDE Plasma session" \
     'grep -q "kdeuser -> the shadow server of their KDE Plasma session" "$OUT/sesman.log"'
+# the image builds Mutter too, as the kit's host: with two subsystems and no /subsystem (sesman
+# gives none) the server probes them in order, and KWin's probe must find KWin here (in GNOME
+# or X11 it finds none: test/linux-host.sh's "Mutter by default" and "/subsystem picks X11")
+check "sesman: with Mutter built too and no /subsystem, the server's probe picks KWin" \
+    'kshadow | grep -q "subsystem: KWin"' "$(kshadow | grep -oE "subsystem[: ][^\"]{0,60}" | head -3 | tr '\n' ';')"
 check "sesman: that shadow server picks KWin" 'kshadow | grep -q "sharing KWin"' \
     "$(kshadow | grep -oE "sharing KWin.{0,80}" | tail -1)"
 check "sesman: kdeuser logs in (PAM) and gets frames in AV1" '[ "$(sframes sesman-plasma)" -ge 1 ]' \
