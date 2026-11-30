@@ -188,6 +188,35 @@ modes_one_screen() {
     done
 }
 
+# unlock_login <command printing the server's log>: a locked GNOME desktop on its own screen (the
+# user unit shares the desktop's own monitor) is unlocked by an RDP login with the user's own
+# password, and locked again when that client, the last one, leaves (FreeRDP feature-shadow-
+# unlock-g4; Boss Cong, 2026-11-30: "yes, RDP login unlocks it"); before it a real screen stayed
+# locked. When the test bed's GNOME does not lock, it records why and checks nothing.
+screensaver() { as "busctl --user call org.gnome.ScreenSaver /org/gnome/ScreenSaver org.gnome.ScreenSaver $*" 2> /dev/null; }
+unlock_login() {
+    local log=$1 _
+    screensaver SetActive b true > /dev/null
+    for _ in $(seq 10); do [ "$(screensaver GetActive)" = "b true" ] && break; sleep 1; done
+    if [ "$(screensaver GetActive)" != "b true" ]; then
+        record "unlock: the test bed's GNOME does not lock (GetActive: $(screensaver GetActive))"
+        return
+    fi
+    connect unlock /gfx:AV2:off
+    for _ in $(seq 20); do [ "$(screensaver GetActive)" = "b false" ] && break; sleep 1; done
+    check "unlock: a locked desktop on its own screen, an RDP login with the user's password unlocks it" \
+        '[ "$(screensaver GetActive)" = "b false" ] && $log | grep -q "the login unlocked the session"' \
+        "$(screensaver GetActive); $($log | grep -oE 'the (login unlocked the session|screen stays as it is[^"]*)' | tail -1)"
+    kill $CPID 2> /dev/null
+    for _ in $(seq 15); do [ "$(screensaver GetActive)" = "b true" ] && break; sleep 1; done
+    check "unlock: the client leaves (the last one): the desktop is locked again" \
+        '[ "$(screensaver GetActive)" = "b true" ] && $log | grep -q "the session is locked again"' \
+        "$(screensaver GetActive); $($log | grep -oE 'the last client left[^"]*' | tail -1)"
+    # unlocked for the checks after this one
+    screensaver SetActive b false > /dev/null
+    sleep 2
+}
+
 # drive_share <command printing the server's log>: a folder the client shares (/drive:share,<dir>)
 # at ~/RemoteDrives/share of the server's user, a FUSE mount of the server (FreeRDP's
 # WITH_SHADOW_DRIVE, feature-shadow-drive): the client's file reads the same there, a file
@@ -363,6 +392,8 @@ if [ "$MODE" = gnome ]; then
     modes_one_screen
     # a folder the client shares, at ~/RemoteDrives/share
     drive_share journal
+    # a locked desktop: the login unlocks it
+    unlock_login journal
     as "pkill -x foot"
 
     # sound: what the session plays (the tone, 4 s) reaches the client in Opus, as it
