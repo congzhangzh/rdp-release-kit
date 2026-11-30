@@ -208,7 +208,8 @@ FREERDP=freerdp
 # the machine is never linked
 # UDP (MS-RDPEUDP, experimental; needs OpenSSL, which this client has): built in, used only when
 # asked for (/multitransport:udp): WITH_RDPEUDP_DEFAULT=OFF (FreeRDP release-20261129.3); no UDP
-# server side. The host below keeps WITH_RDPEUDP off (FreeRDP's default), so it opens no UDP port
+# server side. The host below has UDP's server side built in (WITH_RDPEUDP_SERVER), offered only
+# with /multitransport, which none of its plists has, so as shipped it opens no UDP port
 WHAT=(-DWITH_CLIENT=ON -DWITH_CLIENT_SDL=ON -DWITH_CLIENT_SDL3=ON -DWITH_CLIENT_SDL2=OFF
       -DWITH_CLIENT_MAC=OFF -DWITH_SERVER=OFF -DWITH_GFX_AZURE=ON
       -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON -DWITH_APPLE_VIDEOTOOLBOX=ON
@@ -225,7 +226,8 @@ if [ -n "${HOST:-}" ]; then
           -DWITH_GFX_AZURE=ON  # HEVC: VideoToolbox encodes it (/gfx-hevc:i420), no FFmpeg
           # no server camera in an ad hoc signed build (the extension needs the Developer ID),
           # said, not left out
-          -DWITH_SHADOW_CAMERA_MAC=OFF -DCHANNEL_URBDRC=OFF)
+          -DWITH_SHADOW_CAMERA_MAC=OFF -DCHANNEL_URBDRC=OFF
+          -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_SERVER=ON -DWITH_RDPEUDP_DEFAULT=OFF)
 fi
 echo "== $FREERDP ${VERSION[$FREERDP]}"
 src=$(unpack "$FREERDP")
@@ -274,6 +276,12 @@ if [ -z "${HOST:-}" ]; then
     for found in "CHANNEL_URBDRC_CLIENT:BOOL=ON" "LIBUSB_1_LIBRARY:FILEPATH=$DEPS/lib/libusb-1.0.a"; do
         grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
             { echo "freerdp: no $found in its CMake cache, no USB (log/freerdp.log)" >&2; exit 1; }
+    done
+else
+    # RDP's UDP server side (MS-RDPEMT reliable tunnel, with this build's OpenSSL)
+    for found in "WITH_RDPEUDP:BOOL=ON" "WITH_RDPEUDP_SERVER:BOOL=ON"; do
+        grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
+            { echo "HOST=1: no $found in its CMake cache, no UDP (log/freerdp.log)" >&2; exit 1; }
     done
 fi
 

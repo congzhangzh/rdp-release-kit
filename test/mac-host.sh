@@ -45,10 +45,10 @@ SRV=$!
 for i in $(seq 1 30); do listening 4489 && break; sleep 1; done
 listening 4489 && ok=1 || ok=0
 check "the host listens on 127.0.0.1:4489" $ok
-# no UDP socket: the host is built without UDP (phase 1)
+# no UDP socket: UDP is built in, but the plist's arguments have no /multitransport
 udp=$(lsof -nP -a -p $SRV -iUDP 2> /dev/null | tail -n +2)
 [ -z "$udp" ] && ok=1 || ok=0
-check "the host holds no UDP socket (no UDP server side)" $ok "$(echo "$udp" | awk '{ print $9 }' | tr '\n' ' ')"
+check "the host holds no UDP socket (its arguments offer no UDP)" $ok "$(echo "$udp" | awk '{ print $9 }' | tr '\n' ' ')"
 
 session() {  # session <name> <codec expected> [client options...]
     name=$1; want=$2; shift 2
@@ -105,15 +105,59 @@ fi
 alive() { kill -0 $SRV 2> /dev/null; }
 alive && ok=1 || ok=0
 check "the host is still running after the AV1 session" $ok
-# UDP asked for (/multitransport:udp) from a server without UDP: the session stays on TCP, no
-# crash, no hang (the light check of UDP phase 1; real UDP needs Windows' own server)
+# UDP asked for (/multitransport:udp) from a server that offers none: the session stays on TCP,
+# no crash, no hang, still no UDP socket
 if alive; then
     session udp AV1 /gfx:AV2:off /multitransport:udp
     alive && ok=1 || ok=0
     check "the host is still running after the UDP-asked session" $ok
+    udp=$(lsof -nP -a -p $SRV -iUDP 2> /dev/null | tail -n +2)
+    [ -z "$udp" ] && ok=1 || ok=0
+    check "udp: a server that offers no UDP opened no UDP socket" $ok "$(echo "$udp" | awk '{ print $9 }' | tr '\n' ' ')"
 else
     echo "SKIP  udp: the host is gone"
 fi
+# RDP's UDP for real (MS-RDPEMT's reliable tunnel): a server of its own with /multitransport on
+# 4492. The client asks for UDP: the server proposes the tunnel on the TCP connection's own
+# address and port, the client accepts, Soft-Sync moves the dynamic channels (the picture) onto
+# it, and the session gets its frames. (The loss of UDP in the middle is checked on the Linux
+# host, the same FreeRDP code; no tc here.)
+WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server-udp.wlog "$SERVER" /bind-address:127.0.0.1 /port:4492 \
+    /sec:tls /gfx-av1 /gfx-av2:off -gfx-avc444 /multitransport -auth > "$OUT/server-udp.out" 2>&1 &
+USRV=$!
+for i in $(seq 1 30); do listening 4492 && break; sleep 1; done
+listening 4492 && ok=1 || ok=0
+check "udp-on: the server with /multitransport listens" $ok
+if [ $ok = 1 ]; then
+    motion
+    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=udp-on.wlog "$CLIENT" /v:127.0.0.1:4492 /u:probe /p:probe \
+        /cert:ignore /sec:tls /size:1280x720 /gfx:AV2:off /multitransport:udp > "$OUT/udp-on.out" 2>&1 &
+    c=$!
+    sleep 12
+    udp=$(lsof -nP -a -p $USRV -iUDP 2> /dev/null | tail -n +2)
+    n1=$(grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/udp-on.wlog" 2> /dev/null || true)
+    sleep 10
+    n2=$(grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/udp-on.wlog" 2> /dev/null || true)
+    kill -0 $c 2> /dev/null && held=1 || held=0
+    kill $c 2> /dev/null; sleep 2
+    log="$OUT/server-udp.wlog"
+    grep -q "proposing a reliable UDP tunnel" "$log" 2> /dev/null &&
+        grep -q "client accepted the reliable UDP tunnel" "$log" 2> /dev/null && ok=1 || ok=0
+    check "udp-on: the server proposes a reliable UDP tunnel and the client accepts it" $ok
+    grep -q -E "Soft-Sync Request: [1-9][0-9]* dynamic channel" "$log" 2> /dev/null &&
+        grep -q "Soft-Sync Response: the client writes on the reliable UDP tunnel" "$log" 2> /dev/null && ok=1 || ok=0
+    check "udp-on: Soft-Sync moves the dynamic channels onto the tunnel, the client writes on it" $ok \
+        "$(grep -o -E 'Soft-Sync Request: [0-9]+' "$log" 2> /dev/null | tail -1)"
+    echo "$udp" | grep -q "127.0.0.1:4492" && ok=1 || ok=0
+    check "udp-on: the server's UDP socket is on the connection's own address (127.0.0.1:4492)" $ok \
+        "$(echo "$udp" | awk '{ print $9 }' | tr '\n' ' ')"
+    check "udp-on: the session holds 22 s" $held
+    [ "${n2:-0}" -ge 20 ] && [ $((n2 - n1)) -gt 5 ] && ok=1 || ok=0
+    check "udp-on: at least 20 frames in AV1, and more than 5 in the last 10 s (the picture on UDP)" $ok "$n1 then $n2"
+    kill -0 $USRV 2> /dev/null && ok=1 || ok=0
+    check "udp-on: the server still runs" $ok
+fi
+kill $USRV 2> /dev/null; sleep 2
 # AV1 4:2:0 (AV1 profile 0): the client asks for it (/gfx:AV1:i420: FRDP_1 with
 # AV1_I444_DISABLED), the server confirms 4:4:4 off and encodes I420; its encoder's own
 # numbers at the end name it ("AV1 WxH I420: N frames", every other session is 4:4:4 or AV2)
