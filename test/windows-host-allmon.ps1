@@ -189,6 +189,14 @@ function Count($pattern) { ([regex]::Matches((ServerLog), $pattern)).Count }
 # the outputs duplicated since the last line matching $marker: their distinct places
 # ("duplicating output <n> (<w>x<h> at <x>,<y>, ...)"); a refresh duplicates them again, so
 # lines are not counted, places are
+# the outputs duplicated from the marker's match number $n on (0: its first)
+function DuplicatedSinceMatch($marker, [int]$n) {
+    $log = ServerLog
+    $m = [regex]::Matches($log, $marker)
+    $from = if ($m.Count -gt $n) { $m[$n].Index } else { $log.Length }
+    @([regex]::Matches($log.Substring($from), "duplicating output \d+ \((\d+x\d+ at -?\d+,-?\d+)") |
+        ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+}
 function DuplicatedSince($marker) {
     $log = ServerLog
     $m = [regex]::Matches($log, $marker)
@@ -654,8 +662,11 @@ for ($try = 1; $try -le 2 -and -not ((ServerLog) -match $sas); $try++) {
 [void](Until 30 { (ServerLog) -match "follows the input desktop from \w+ to Winlogon" })
 Check "Ctrl+Alt+Del: the server asked the service" ((ServerLog) -match $sas)
 Check "Ctrl+Alt+Del: the server followed to Winlogon" ((ServerLog) -match "follows the input desktop from \w+ to Winlogon")
-[void](Until 20 { @(DuplicatedSince "to Winlogon").Count -ge 2 })
-$places = DuplicatedSince "to Winlogon"
+# from the request on: two threads log "follows the input desktop ... to Winlogon", the capture
+# thread (which duplicates at once) and the input thread (at its next key); counted from the last
+# of them, the duplications could come before it (next86 round 46535342496, twice)
+[void](Until 20 { @(DuplicatedSince $sas).Count -ge 2 })
+$places = DuplicatedSince $sas
 Check "Ctrl+Alt+Del: both outputs duplicated on the secure desktop" ($places.Count -ge 2) "$($places -join '; ')"
 Check "Ctrl+Alt+Del: the session holds" (-not $session.HasExited)
 Shot "after-sas"
@@ -667,8 +678,9 @@ $winlogon = Count "to Winlogon"
 & rundll32.exe user32.dll,LockWorkStation
 [void](Until 20 { (Count "to Winlogon") -gt $winlogon })
 Check "locked: the server followed to Winlogon" ((Count "to Winlogon") -gt $winlogon)
-[void](Until 20 { @(DuplicatedSince "to Winlogon").Count -ge 2 })
-$places = DuplicatedSince "to Winlogon"
+# from the first "to Winlogon" of the lock on: its threads log it in either order (as above)
+[void](Until 20 { @(DuplicatedSinceMatch "to Winlogon" $winlogon).Count -ge 2 })
+$places = DuplicatedSinceMatch "to Winlogon" $winlogon
 Check "locked: both outputs duplicated on the lock screen" (((Count "to Winlogon") -gt $winlogon) -and ($places.Count -ge 2)) "$($places -join '; ')"
 Start-Sleep -Seconds 5
 Check "locked: the session holds" (-not $session.HasExited)
