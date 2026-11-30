@@ -13,6 +13,12 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **FreeRDP 20261130.7: plug or remove a screen while connected** (release manager; freerdp-comp-shadow-g8): the SDL
+  client with `/multimon` now sends the new layout when a display is plugged in or removed during the session (since
+  2026-11-03 it kept the layout from connect and sent nothing, so the server never followed); `/span`, RemoteApp and
+  the single window are unchanged. `test/linux-host/inside.sh`: three screens on a headless sway client become three
+  monitors on the headless GNOME (checks); unplug, plug and the client's scale recorded until seen green. Not yet
+  tried on real screens.
 - **FreeRDP 20261130.6: an RDP login unlocks a locked GNOME desktop** (release manager; freerdp-comp-shadow-g8;
   Boss Cong's decision; the product owner's words): logging in with your account's password unlocks a locked GNOME
   desktop, so you type it once; the computer's own screen then shows the desktop too, and it locks again when you
