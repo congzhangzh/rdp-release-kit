@@ -123,6 +123,96 @@ check "keys reach sway (typed into foot)" 'grep -qx sway-typed-42 /tmp/typed.txt
 check "the picture follows the session: at least 20 more AV1 frames while it scrolls" \
     '[ $(( $(frames) - before )) -ge 20 ] && kill -0 $CPID' "$(( $(frames) - before )) more"
 
+# S2: the output follows the client's window (zwlr output management, custom modes): a resize on
+# the same connection, frames going on at the new size; an odd size recorded (the PO's question:
+# does sway round it?)
+printf 'for i in $(seq 80); do echo resized $i; sleep 0.05; done\n' > /tmp/scroll.sh
+chmod 755 /tmp/scroll.sh
+DISPLAY=:99 xdotool windowsize "$WID" 1100 700
+for _ in $(seq 20); do grep -q "the output is now 1100x700" "$OUT/server.log" && break; sleep 1; done
+before=$(frames)
+as "systemd-run --user --unit=kit-scroll -E WAYLAND_DISPLAY=$WL foot -e sh /tmp/scroll.sh" >> "$OUT/systemd-run.log" 2>&1
+sleep 6
+DISPLAY=:99 import -window root "$OUT/client-3-resized.png" 2> /dev/null
+check "a client's window resize reaches sway's output, same connection, frames go on" \
+    'grep -q "the output is now 1100x700" "$OUT/server.log" && [ $(( $(frames) - before )) -ge 10 ] && kill -0 $CPID' \
+    "$(grep -oE "(the client asks for[^\"]{0,60}|the output is now [0-9x]+)" "$OUT/server.log" | tail -3 | tr '\n' ';') $(( $(frames) - before )) frames"
+DISPLAY=:99 xdotool windowsize "$WID" 1103 701
+sleep 6
+record "s2: a 1103x701 window: $(grep -oE "the output is now [0-9x]+" "$OUT/server.log" | tail -1)"
+kill $CPID 2> /dev/null
+sleep 3
+
+# S2: a client with two screens (a second headless sway, for the client's own display): sway's
+# output for the primary, one the server makes through sway's IPC (create_output) for the other,
+# each at its place. 1030x770: not a multiple of 8
+rt=/tmp/sway-rt
+mkdir -p "$rt" && chmod 700 "$rt" && : > /tmp/sway-client.conf
+XDG_RUNTIME_DIR=$rt WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 \
+    WLR_RENDERER=pixman sway -c /tmp/sway-client.conf > "$OUT/sway-client.log" 2>&1 &
+CSWAY=$!
+sock=
+for _ in $(seq 20); do sock=$(find "$rt" -maxdepth 1 -name 'sway-ipc.*.sock' | head -1); [ -n "$sock" ] && break; sleep 1; done
+swl=
+for s in "$rt"/wayland-[0-9]; do [ -S "$s" ] && swl=${s##*/} && break; done
+check "two screens: a headless sway for the client's screens" '[ -n "$sock" ] && [ -n "$swl" ]' "${swl:-no socket}"
+if [ -n "$sock" ] && [ -n "$swl" ]; then
+    SWAYSOCK=$sock swaymsg "output HEADLESS-1 mode --custom 1280x800" >> "$OUT/swaymsg.log" 2>&1
+    SWAYSOCK=$sock swaymsg create_output >> "$OUT/swaymsg.log" 2>&1
+    sleep 1
+    SWAYSOCK=$sock swaymsg "output HEADLESS-2 mode --custom 1030x770" >> "$OUT/swaymsg.log" 2>&1
+    sleep 1
+    before=$(wc -l < "$OUT/server.log")
+    SDL_VIDEO_DRIVER=wayland WAYLAND_DISPLAY=$swl XDG_RUNTIME_DIR=$rt \
+        WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="multimon.wlog" \
+        "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /multimon /dynamic-resolution \
+        > "$OUT/multimon.out" 2>&1 &
+    CPID=$!
+    for _ in $(seq 40); do grep -q "Reset Graphics [0-9]*x[0-9]*, 2 monitor" "$OUT/multimon.wlog" 2> /dev/null && break; sleep 1; done
+    sleep 5
+    new() { tail -n +"$((before + 1))" "$OUT/server.log"; }
+    mframes() { grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/multimon.wlog" 2> /dev/null || true; }
+    check "two screens: the server makes sway an output for the second monitor, at its place" \
+        'new | grep -qE "an output for monitor 1: [^,]+, 1030x770 at 1280,0"' \
+        "$(new | grep -oE "(the client asks for [0-9]+ monitor[^\"]{0,40}|an output for monitor [0-9][^\"]{0,50})" | tr '\n' ';')"
+    check "two screens: the client's Reset Graphics lists its two monitors, frames come" \
+        'grep -q "Reset Graphics [0-9]*x[0-9]*, 2 monitor" "$OUT/multimon.wlog" && [ "$(mframes)" -ge 1 ] && kill -0 $CPID' \
+        "$(grep -oE "Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor" "$OUT/multimon.wlog" 2> /dev/null | tail -1); $(mframes) AV1 frames"
+    record "s2: sway's outputs with two monitors: $(as "SWAYSOCK=\$(ls $RUN/sway-ipc.*.sock | head -1) swaymsg -t get_outputs -r" 2> /dev/null | grep -oE '"(name|width|height|x|y)": ("[^"]*"|[0-9]+)' | tr '\n' ' ' | head -c 400)"
+    kill $CPID 2> /dev/null
+    sleep 3
+    check "two screens: the extra output goes with the client" \
+        '! as "SWAYSOCK=\$(ls $RUN/sway-ipc.*.sock | head -1) swaymsg -t get_outputs -r" 2> /dev/null | grep -q "HEADLESS-2\|HEADLESS-3"' \
+        "$(as "SWAYSOCK=\$(ls $RUN/sway-ipc.*.sock | head -1) swaymsg -t get_outputs -r" 2> /dev/null | grep -oE '"name": "[^"]*"' | tr '\n' ' ')"
+    kill "$CSWAY" 2> /dev/null
+fi
+
+# S2: the keymap follows the client's layout: a French (AZERTY) client types "qwerty" on the keys
+# where a US keyboard has them, and sway's terminal gets "azerty". Keyboard layout only, no input
+# method
+as "systemctl --user stop kit-foot kit-scroll" 2> /dev/null
+rm -f /tmp/fr.txt
+as "systemd-run --user --unit=kit-fr -E WAYLAND_DISPLAY=$WL foot sh -c 'cat > /tmp/fr.txt'" >> "$OUT/systemd-run.log" 2>&1
+sleep 3
+WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="azerty.wlog" DISPLAY=:99 \
+    "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1280x800 /kbd:layout:0x40C \
+    > "$OUT/azerty.out" 2>&1 &
+CPID=$!
+for _ in $(seq 30); do [ "$(grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/azerty.wlog" 2> /dev/null || true)" -ge 1 ] && break; sleep 1; done
+sleep 2
+WID=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
+DISPLAY=:99 xdotool mousemove --window "$WID" 640 400
+DISPLAY=:99 xdotool type --delay 120 'qwerty'
+DISPLAY=:99 xdotool key Return
+sleep 2
+check "keymap: a French (AZERTY) client's keys type its letters in sway (qwerty keys -> azerty)" \
+    'grep -qx azerty /tmp/fr.txt' \
+    "$(head -c 40 /tmp/fr.txt 2> /dev/null); $(grep -oE "keymap: [^\"]{0,60}" "$OUT/server.log" | tail -1)"
+kill $CPID 2> /dev/null
+as "systemctl --user stop kit-fr" 2> /dev/null
+
 # the image builds KWin and Mutter too, as the kit's host: a server given no /subsystem probes
 # them in order, KWin's probe finds no KWin here, wlroots' finds sway
 as "systemctl --user stop kit-shadow" 2> /dev/null
