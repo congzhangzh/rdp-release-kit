@@ -90,6 +90,9 @@ jobs:
 
       - name: The page alone, a fake USB device (no client)
         continue-on-error: true
+        # bash -eo pipefail: the test's own exit code, not tee's (run 46330532630 showed green on
+        # "FAILED: 3 check(s)")
+        shell: bash
         run: |
           # the page's own test (freerdp-web test-usb.mjs): headless Chrome, a fake USBDevice, no
           # client or server; it prints PASSED and its exit code says the same
