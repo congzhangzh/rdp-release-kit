@@ -13,6 +13,13 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **FreeRDP 20261130.6: an RDP login unlocks a locked GNOME desktop** (release manager; freerdp-comp-shadow-g8;
+  Boss Cong's decision; the product owner's words): logging in with your account's password unlocks a locked GNOME
+  desktop, so you type it once; the computer's own screen then shows the desktop too, and it locks again when you
+  disconnect (only a desktop our login unlocked). An NLA login leaves a real screen locked. `test/linux-host/inside.sh`:
+  lock, log in, unlocked, leave, locked again. README x4: the README says what a headless GNOME session does with
+  your monitors (one per client monitor, up to 16, your scale on GNOME 50+) and that an RDP login unlocks a locked
+  GNOME desktop, and it locks again when you disconnect. Not yet seen live.
 - **FreeRDP 20261130.5: monitors on GNOME, polished** (release manager; freerdp-comp-shadow-g8; the product
   owner's words): unplugging a monitor while connected stops that monitor only; the others keep their pictures (before,
   the server matched monitors by order, so a middle or the primary one unplugged moved windows to another screen);
