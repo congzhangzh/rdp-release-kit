@@ -875,6 +875,20 @@ if [ "$MODE" = gnome ]; then
     pkill -u other -x foot
     check "sesman headless: the GNOME keeps running after the client leaves" \
         'systemctl is-active --quiet freerdp-sesman-gnome-other.service'
+    # UDP into the headless session too (the session manager has --udp from its UDP checks
+    # above, and started other's shadow server after that, so with /multitransport)
+    as_other "nohup foot sh -c '$CLOCK' > /tmp/foot-clock-other.log 2>&1 &"
+    hbefore=$(other_shadow | wc -l)
+    USER_=other PASS_=other-pw connect sesman-headless-udp /gfx:AV2:off /multitransport:udp
+    sleep 25
+    hsince() { other_shadow | tail -n +$((hbefore + 1)); }
+    check "sesman headless udp: the session manager relays its UDP, the tunnel is accepted, Soft-Sync moves the channels" \
+        'hsince | grep -q "UDP relayed by the session manager" && hsince | grep -q "client accepted the reliable UDP tunnel" && hsince | grep -q -E "Soft-Sync Request: [1-9][0-9]* dynamic channel"' \
+        "$(hsince | grep -o -E 'Soft-Sync Request: [0-9]+' | tail -1)"
+    check "sesman headless udp: the session holds, at least 20 frames in AV1 with the screen changing" \
+        'kill -0 $CPID && [ "$(frames sesman-headless-udp AV1)" -ge 20 ]' "$(codecs sesman-headless-udp)"
+    kill $CPID 2> /dev/null; sleep 2
+    pkill -u other -x foot
     sesman > "$OUT/sesman.log"
     sesman_shadow > "$OUT/sesman-shadow.log"
     other_shadow > "$OUT/sesman-shadow-other.log"
