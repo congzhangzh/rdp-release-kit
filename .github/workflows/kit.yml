@@ -1133,6 +1133,10 @@ jobs:
             runner: ubuntu-24.04
           - azure: 'ON'
             runner: ubuntu-24.04-arm
+          # the "-gpl" build's encoder: x265 (Ubuntu's libx265, 8/10/12 bit), CI only, nothing ships
+          - azure: 'ON'
+            runner: ubuntu-24.04
+            x265: 'ON'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
@@ -1156,6 +1160,10 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends build-essential cmake ninja-build \
               pkg-config libssl-dev zlib1g-dev libavcodec-dev libavutil-dev libswscale-dev \
               libswresample-dev libcjson-dev uuid-dev libkrb5-dev > logs/apt.log 2>&1
+          if [ "${{ matrix.x265 }}" = ON ]; then
+              # shellcheck disable=SC2024  # the log is ours
+              sudo apt-get install -y -q --no-install-recommends libx265-dev >> logs/apt.log 2>&1
+          fi
       - name: Kvazaar at its pinned commit (static, 8/10/12 bit)
         run: |
           git init -q kvz
@@ -1183,13 +1191,14 @@ jobs:
               exit 1
           fi
           echo "libkvazaar.a: PIC (linked whole into a shared object)"
-      - name: The tests (WITH_KVAZAAR=ON, WITH_GFX_AZURE=${{ matrix.azure }})
+      - name: The tests (WITH_KVAZAAR=ON, WITH_GFX_AZURE=${{ matrix.azure }}, x265 ${{ matrix.x265 || 'OFF' }})
         env:
           AZURE: ${{ matrix.azure }}
+          X265: ${{ matrix.x265 || 'OFF' }}
         run: |
           export PKG_CONFIG_PATH="$RUNNER_TEMP/kvz/lib/pkgconfig:$RUNNER_TEMP/kvz/lib64/pkgconfig"
           cmake -G Ninja -S freerdp -B build -DCMAKE_BUILD_TYPE=Debug -DWITH_GFX_AZURE="$AZURE" \
-              -DWITH_KVAZAAR=ON -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON -DWITH_DSP_FFMPEG=OFF \
+              -DWITH_KVAZAAR=ON -DWITH_X265="$X265" -DWITH_GPL_CODECS="$X265" -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON -DWITH_DSP_FFMPEG=OFF \
               -DWITH_SWSCALE=ON -DBUILD_TESTING=ON -DBUILD_TESTING_INTERNAL=ON -DWITH_CLIENT=OFF \
               -DWITH_CHANNELS=ON -DWITH_SERVER=ON -DWITH_SHADOW=ON -DWITH_SHADOW_SUBSYSTEM=OFF \
               -DWITH_SHADOW_MUTTER=OFF -DWITH_SHADOW_SESMAN=OFF -DWITH_SHADOW_X11=OFF \
@@ -1204,6 +1213,8 @@ jobs:
       - name: Run them, FreeRDP's log at INFO (the encoder and decoder lines)
         env:
           AZURE: ${{ matrix.azure }}
+          X265: ${{ matrix.x265 || 'OFF' }}
+          ENCODER: ${{ matrix.x265 == 'ON' && 'x265' || 'Kvazaar' }}
         run: |
           WLOG_LEVEL=INFO ctest --test-dir build \
               -R "^(TestPrimitivesYUV|TestFreeRDPCodecH264|TestShadowCodecOptions|TestShadowCapsOrder)\$" \
@@ -1216,8 +1227,8 @@ jobs:
           if [ "$AZURE" = ON ]; then
               lines+=("testEncodeHEVCModes 4:2:0 8-bit: SUCCESS" "testEncodeHEVCModes 4:2:0 10-bit: SUCCESS"
                       "testEncodeHEVCModes 4:4:4 8-bit: SUCCESS" "testEncodeHEVCModes 4:4:4 10-bit: SUCCESS"
-                      "HEVC 8-bit encoder: Kvazaar (software)" "HEVC 10-bit encoder: Kvazaar (software)"
-                      "HEVC 4:4:4 8-bit encoder: Kvazaar (software)" "HEVC 4:4:4 10-bit encoder: Kvazaar (software)")
+                      "HEVC 8-bit encoder: $ENCODER (software)" "HEVC 10-bit encoder: $ENCODER (software)"
+                      "HEVC 4:4:4 8-bit encoder: $ENCODER (software)" "HEVC 4:4:4 10-bit encoder: $ENCODER (software)")
               if grep -F "no HEVC encoder for it, skipping" logs/ctest.log; then
                   echo "::error::a mode had no HEVC encoder (logs/ctest.log)"; exit 1
               fi
@@ -1230,7 +1241,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: hevc-h2a-tests-${{ matrix.runner }}-azure-${{ matrix.azure }}
+          name: hevc-h2a-tests-${{ matrix.runner }}-azure-${{ matrix.azure }}${{ matrix.x265 == 'ON' && '-x265' || '' }}
           path: logs
           retention-days: 7
 
