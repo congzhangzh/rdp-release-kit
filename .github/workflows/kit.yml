@@ -877,6 +877,12 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        gpl: ['']
+        # the "-gpl" host (x265, GPL-2.0-or-later), x86_64: freerdp-host-<version>-linux-x86_64-gpl.tar.xz
+        # with its source assets (build/gpl-sources.sh --host-gpl, docs/GPL-SOURCES.md)
+        include:
+          - runner: ubuntu-24.04
+            gpl: '1'
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
@@ -892,8 +898,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/rdp-release-kit/ccache
-          key: ccache-linux-host-${{ runner.arch }}-${{ github.sha }}
+          key: ccache-linux-host${{ matrix.gpl && '-gpl' || '' }}-${{ runner.arch }}-${{ github.sha }}
           restore-keys: |
+            ccache-linux-host${{ matrix.gpl && '-gpl' || '' }}-${{ runner.arch }}-
             ccache-linux-host-${{ runner.arch }}-
             ccache-linux-${{ runner.arch }}-
 
@@ -901,14 +908,44 @@ jobs:
         env:
           CCACHE_MAXSIZE: 1G
           HOST: "1"
+          GPL_HOST: ${{ matrix.gpl }}
         run: ./build.sh dist
+
+      # no GPL code in the default host; in the -gpl one x265 only with its licence and its source,
+      # and the check must see it: the same archive under the default name fails
+      - name: GPL check (build/check-no-ffmpeg.sh)
+        env:
+          GPL: ${{ matrix.gpl }}
+        run: |
+          d=$RUNNER_TEMP/gpl-check
+          mkdir -p "$d"
+          cp dist/freerdp-host-*.tar.xz "$d/"
+          if [ -z "$GPL" ]; then
+            build/check-no-ffmpeg.sh "$d"
+            exit 0
+          fi
+          cp dist/gpl-source/gpl-source-* "$d/"
+          build/check-no-ffmpeg.sh "$d"
+          c=$RUNNER_TEMP/gpl-control
+          mkdir -p "$c"
+          f=$(ls dist/freerdp-host-*-gpl.tar.xz)
+          cp "$f" "$c/$(basename "$f" -gpl.tar.xz).tar.xz"
+          if build/check-no-ffmpeg.sh "$c" > gpl-control.log 2>&1; then
+            cat gpl-control.log
+            echo "::error::check-no-ffmpeg.sh passed the -gpl host under the default name: it does not see x265"
+            exit 1
+          fi
+          grep -E 'has GPL code \(.*(x265_api_get|x265_encoder_open|HEVC codec - Copy)' gpl-control.log
+          { echo "GPL check: the -gpl host's x265 is allowed with its licence and source, and the same"
+            echo "archive under the default name fails:"; echo '```'; grep 'has GPL code' gpl-control.log; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
 
       # USB on the Linux server: the README's root block (the group, the module at boot, the udev
       # rule for vhci-hcd), run as the README writes it, then what it must have done; on x86_64,
       # the runner whose vhci-hcd the USB probes used
       - name: The README's USB block, as written
-        if: runner.arch == 'X64'
+        if: runner.arch == 'X64' && !matrix.gpl
         continue-on-error: true  # main never waits on USB (Boss Cong's rule): the RM reads the line
         run: |
           if test/usb-host/readme-block.sh README.md 2>&1 | tee readme-block.log; then
@@ -924,22 +961,26 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: linux-host-log${{ runner.arch == 'ARM64' && '-aarch64' || '' }}
+          name: linux-host-log${{ runner.arch == 'ARM64' && '-aarch64' || '' }}${{ matrix.gpl && '-gpl' || '' }}
           path: ~/.cache/rdp-release-kit/work-*-host/log
           retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
-          name: freerdp-host-linux-${{ runner.arch == 'ARM64' && 'aarch64' || 'x86_64' }}
-          path: dist/freerdp-host-*
+          name: freerdp-host-linux-${{ runner.arch == 'ARM64' && 'aarch64' || 'x86_64' }}${{ matrix.gpl && '-gpl' || '' }}
+          # the -gpl host with its corresponding source (gpl-source/, build/gpl-sources.sh --host-gpl)
+          path: |
+            dist/freerdp-host-*
+            dist/gpl-source/gpl-source-*
           if-no-files-found: error
       # the LGPL source the host's NOTICE names (build/lgpl-sources.sh), an artifact of its own:
       # in the host's, the jobs that unpack dl/host/*.tar.xz took it for a second host archive
-      # (next86 round 46535342496, linux-camera). The same bytes on both architectures: x86_64's
+      # (next86 round 46535342496, linux-camera). The same bytes on both architectures: x86_64's (the
+      # default host's: the -gpl one carries KDE's sources in its own gpl-source-host-gpl asset)
       - name: The host's LGPL source
-        if: runner.arch == 'X64'
+        if: runner.arch == 'X64' && !matrix.gpl
         run: build/lgpl-sources.sh lgpl
       - uses: actions/upload-artifact@v7
-        if: runner.arch == 'X64'
+        if: runner.arch == 'X64' && !matrix.gpl
         with:
           name: lgpl-source-linux-host
           path: lgpl/lgpl-source-*
@@ -2050,6 +2091,9 @@ jobs:
           build/newest-artifact.sh lgpl-source-linux-host dist
           read -r version pin < <(awk '$1 == "plasma-wayland-protocols" { print $2, $4 }' sources.lock)
           echo "$pin  dist/lgpl-source-plasma-wayland-protocols-$version.tar.xz" | sha256sum -c
+          # the -gpl host (x265) with its corresponding source (gpl-source/, its x265 tarball a .tar.gz)
+          build/newest-artifact.sh freerdp-host-linux-x86_64-gpl dist
+          (cd dist && sha256sum -c freerdp-host-*-linux-x86_64-gpl.tar.xz.sha256)
 
       - name: The files
         run: |
@@ -2108,7 +2152,7 @@ jobs:
           # corresponding source (dist/gpl-source/gpl-source-*.tar.xz, x264 is GPL) is a .tar.xz too
           mkdir -p upload
           find dist -type f \( -name '*.tar.xz' -o -name '*.zip' -o -name '*.deb' -o -name '*.rpm' \
-              -o -path 'dist/demo/*' \) \
+              -o -name 'gpl-source-*.tar.gz' -o -path 'dist/demo/*' \) \
               ! -name SHA256SUMS | while read -r f; do
             cp "$f" "upload/$(basename "$f" | tr '~+' '..')"
           done

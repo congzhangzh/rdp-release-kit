@@ -7,8 +7,10 @@
 #    enforced here, not only promised). A file fails when it carries FFmpeg's GPL or nonfree
 #    licence string ("libavcodec license: GPL ...", what avcodec_license() returns), a configure
 #    line with --enable-gpl, --enable-nonfree, --enable-libx264 or --enable-libx265, or the x264/x265
-#    encoder entry points or x264's own banner. Plain "x264" is not searched: the LGPL H.264 decoder
-#    itself contains "x264 - core" (it reads x264's SEI version note).
+#    encoder entry points or x264's or x265's own banner (x265's: "H.265/HEVC codec - Copyright", in
+#    x265's encoder.cpp only; FFmpeg 8.1.3 has it nowhere but libx265.c, its GPL wrapper, never
+#    built). Plain "x264" is not searched: the LGPL H.264 decoder itself contains "x264 - core" (it
+#    reads x264's SEI version note).
 # Every program and library is searched, so FFmpeg or x264 linked statically into another is caught too.
 # build/gpl-allow.txt names the archives whose GPL code is a known, decided exception (a warning), and
 # what the GPL asks for in return, which is checked here too: the source assets that must be in the
@@ -20,7 +22,7 @@ set -euo pipefail
 dir=${1:?usage: check-no-ffmpeg.sh <dir>}
 status=0
 shopt -s nullglob
-gpl='libav[a-z]+ license: (GPL|nonfree)|--enable-(gpl|nonfree|libx264|libx265)\b|x264_encoder_open|x265_encoder_open|x265_api_get|H\.264/MPEG-4 AVC codec - Copy'
+gpl='libav[a-z]+ license: (GPL|nonfree)|--enable-(gpl|nonfree|libx264|libx265)\b|x264_encoder_open|x265_encoder_open|x265_api_get|H\.264/MPEG-4 AVC codec - Copy|H\.265/HEVC codec - Copy'
 allow=$(dirname "$0")/gpl-allow.txt
 base=${RUNNER_TEMP:-${TMPDIR:-$HOME/tmp}}
 mkdir -p "$base"
