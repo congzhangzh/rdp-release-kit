@@ -341,6 +341,69 @@ fullscreen_close() {
         '[ "$runs" = 3 ] && [ "$bad" = 0 ]' "$bad of $runs below 25 dB"
 }
 
+# soak <seconds>: his daily load in a sesman session, backlog item 1's done-means (10 min of video,
+# typing and scrolling: no crackle, no ghost that lasts), measured on the headless GNOME: an
+# animated window (the video), the tone over and over (its sound), a terminal typed into and
+# scrolled; then the numbers, recorded: the server's gfx periods (captured, sent, held), the
+# client's frames and its longest gaps between two, the sound's waves against the time, and the
+# server's sound delay lines. The only check: the session holds. Item 0's AV2 blur is not in it
+# (AV1 here, the kit's default client offer).
+soak() {
+    local secs=${1:-600} start end wid before frames waves gaps _
+    # sesman passes FREERDP_SHADOW_* on to the servers it starts: the periodic counters
+    mkdir -p /etc/systemd/system/freerdp-shadow-sesman.service.d
+    printf '[Service]\nEnvironment=FREERDP_SHADOW_GFX_STATS_PERIOD=5 FREERDP_SHADOW_SOUND_DELAY_LOG=10\n' \
+        > /etc/systemd/system/freerdp-shadow-sesman.service.d/soak.conf
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
+    before=$(other_shadow | wc -l)
+    USER_=other PASS_=other-pw connect soak /gfx:AV2:off /sound:sys:fake /dynamic-resolution
+    for _ in $(seq 60); do other_shadow | tail -n +"$((before + 1))" | grep -q "is activated" && break; sleep 1; done
+    sleep 5
+    as_other "systemd-run --user --unit=soak-video --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 960 540 window" >> "$OUT/units.log" 2>&1
+    as_other "systemd-run --user --unit=soak-sound bash -c '$(declare -f play_tone); TONE=$TONE; while :; do play_tone; done'" >> "$OUT/units.log" 2>&1
+    sleep 2
+    as_other "nohup foot sh -c 'seq 1 100000; exec bash' > /tmp/foot-soak.log 2>&1 &"
+    sleep 3
+    wid=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
+    start=$SECONDS
+    end=$((start + secs))
+    while [ $SECONDS -lt $end ] && kill -0 $CPID 2> /dev/null; do
+        DISPLAY=:99 xdotool mousemove --window "$wid" 900 500 2> /dev/null
+        DISPLAY=:99 xdotool type --delay 60 "echo soak $((SECONDS - start)) s" 2> /dev/null
+        DISPLAY=:99 xdotool key Return 2> /dev/null
+        DISPLAY=:99 xdotool click --repeat 15 --delay 40 4 2> /dev/null
+        DISPLAY=:99 xdotool click --repeat 15 --delay 40 5 2> /dev/null
+        sleep 4
+    done
+    check "soak: the sesman session holds $secs s of video, sound, typing and scrolling" 'kill -0 $CPID' \
+        "$((SECONDS - start)) s"
+    kill $CPID 2> /dev/null; sleep 3
+    as_other "systemctl --user stop soak-video soak-sound; pkill -x foot" >> "$OUT/units.log" 2>&1
+    other_shadow | tail -n +"$((before + 1))" > "$OUT/soak-server.log"
+    frames=$(frames soak AV1)
+    waves=$(tone_waves soak)
+    # the longest gaps between two frames the client got (its log's clock, ms)
+    gaps=$(grep 'Got GFX RDPGFX_CODECID_AV1' "$OUT/soak.wlog" 2> /dev/null | sed -E 's/^\[([0-9]+):([0-9]+):([0-9]+):([0-9]+)\].*/\1 \2 \3 \4/' |
+        awk '{ t = (($1 * 60 + $2) * 60 + $3) * 1000 + $4; if (p) { g = t - p; if (g < 0) g += 86400000; if (g > m) m = g; if (g > 500) n5++; if (g > 1000) n1++ } p = t }
+             END { printf "longest %d ms, %d over 500 ms, %d over 1 s", m, n5, n1 }')
+    {
+        echo "soak $secs s, $(date -u +%FT%TZ)"
+        echo "client: $frames AV1 frames ($(awk -v f="$frames" -v s="$secs" 'BEGIN { printf "%.1f", f / s }')/s), gaps: $gaps"
+        echo "client: $waves waves with sound (the tone: $((secs * 20)) at 50 ms a wave)"
+        echo "server gfx periods (captured, sent, held, merged):"
+        grep -oE 'gfx [0-9.]+ s: captured [0-9]+ \([^)]*\), sent [0-9]+ \([^)]*\), held [0-9]+, merged [0-9]+' "$OUT/soak-server.log" |
+            awk '{ c += $5; s += $8; h += $11; m += $13; n++ } END { printf "  %d periods: captured %d, sent %d, held %d, merged %d\n", n, c, s, h, m }'
+        echo "server sound delay (each line ~10 s):"
+        grep -oE 'sound delay: .*' "$OUT/soak-server.log" | sed 's/^/  /' | tail -60
+    } > "$OUT/soak-numbers.txt"
+    record "soak: $(sed -n 2,4p "$OUT/soak-numbers.txt" | tr '\n' ';')"
+    record "soak: sound delay, the worst line: $(grep -oE 'max [0-9]+' "$OUT/soak-server.log" | sort -k2 -n | tail -1)"
+    rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/soak.conf
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+}
+
 # drive_share <command printing the server's log>: a folder the client shares (/drive:share,<dir>)
 # at ~/RemoteDrives/share of the server's user, a FUSE mount of the server (FreeRDP's
 # WITH_SHADOW_DRIVE, feature-shadow-drive): the client's file reads the same there, a file
@@ -701,6 +764,8 @@ if [ "$MODE" = gnome ]; then
     kill $CPID 2> /dev/null; sleep 3
     # several screens, and (recorded) removed and plugged while connected, a client's scale
     monitors_sway other_shadow
+    # backlog item 1: 10 minutes of video, sound, typing and scrolling, measured
+    soak 600
     pkill -u other -x foot
     check "sesman headless: the GNOME keeps running after the client leaves" \
         'systemctl is-active --quiet freerdp-sesman-gnome-other.service'

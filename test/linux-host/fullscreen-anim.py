@@ -3,7 +3,7 @@
 is stopped (test/linux-host/inside.sh, fullscreen_close). From freerdp-comp-shadow-g4's
 content.v2.py (2026-11-20), the bed where a closed full-screen window left its last frame on the
 client: when it closes, GNOME records one picture of the desktop, then cursor-only buffers.
-    fullscreen-anim.py <width> <height>"""
+    fullscreen-anim.py <width> <height> [window]   (window: a window of that size, as a video plays)"""
 import sys
 import time
 
@@ -34,7 +34,8 @@ def on_activate(app):
     area = Bands(int(sys.argv[1]), int(sys.argv[2]))
     area.add_tick_callback(lambda widget, clock: widget.queue_draw() or True)
     win.set_child(area)
-    win.fullscreen()
+    if not (len(sys.argv) > 3 and sys.argv[3] == "window"):
+        win.fullscreen()
     win.present()
 
 
