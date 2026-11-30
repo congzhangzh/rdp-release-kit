@@ -405,6 +405,44 @@ if ($H264Client) {
 }
 $port = 4489
 
+# HEVC from the host's software encoder (Kvazaar) in its four modes, decoded by the kit's own
+# Windows client: the server started by hand per mode (/gfx-hevc:<chroma>, and
+# /codec:hevc:bit-depth:8 for 8), the client asking HEVC only. Media Foundation declines 10-bit
+# and 4:4:4, FFmpeg decodes them; 4:2:0 8-bit may be Media Foundation's where Windows has an HEVC
+# decoder (Windows 11 on ARM). Every frame in the mode's codec, none in another.
+foreach ($m in @(@{ Chroma = "i420"; Depth = 8 }, @{ Chroma = "i420"; Depth = 10 },
+                 @{ Chroma = "i444"; Depth = 8 }, @{ Chroma = "i444"; Depth = 10 })) {
+    $name = "hevc-$($m.Chroma)-$($m.Depth)"
+    $codec = if ($m.Chroma -eq "i444") { "RDPGFX_CODECID_HEVC444" } else { "RDPGFX_CODECID_HEVC420" }
+    $mode = if ($m.Chroma -eq "i444") { " 4:4:4" } else { "" }
+    $tag = if ($m.Depth -eq 10) { " 10-bit" } else { "" }
+    $serverArgs = @("/bind-address:127.0.0.1", "/port:4495", "/gfx-hevc:$($m.Chroma)")
+    if ($m.Depth -eq 8) { $serverArgs += "/codec:hevc:bit-depth:8" }
+    $env:WLOG_FILEAPPENDER_OUTPUT_FILE_NAME = "server-$name.wlog"
+    $hs = Start-Process -FilePath "$HostDir\freerdp-shadow-cli.exe" -PassThru -NoNewWindow -ArgumentList $serverArgs
+    for ($i = 0; $i -lt 30 -and -not (Listening 4495) -and -not $hs.HasExited; $i++) { Start-Sleep -Seconds 1 }
+    Check "${name}: the server listens on 127.0.0.1:4495" (Listening 4495)
+    $port = 4495
+    $env:WLOG_FILTER = "com.freerdp.channels.rdpgfx.client:TRACE"
+    $c = Client @("/p:$pass", "/gfx:AV2:off,AV1:off,HEVC:$($m.Chroma)", "/size:1280x720") $name
+    Start-Sleep -Seconds 20
+    Shot $name
+    Remove-Item Env:WLOG_FILTER -ErrorAction SilentlyContinue
+    $port = 4489
+    Check "${name}: a session holds 20 s" (-not $c.HasExited)
+    $codecs = @(Codecs $name)
+    Check "${name}: the frames came in $codec" (($codecs -join " ") -match $codec) ($codecs -join ", ")
+    $other = @($codecs | Where-Object { $_ -notmatch "^$codec " })
+    Check "${name}: no frame in another codec (negotiated HEVC stays HEVC)" ($other.Count -eq 0) ($other -join ", ")
+    $dec = Select-String -Path "$Out\$name.wlog" -Pattern "HEVC$mode$tag decoder: (libavcodec|MediaFoundation) \(\w+\)" -ErrorAction SilentlyContinue | Select-Object -First 1
+    Check "${name}: the client decodes HEVC$mode$tag" ($null -ne $dec) $(if ($dec) { $dec.Matches[0].Value } else { "no decoder line" })
+    $enc = Select-String -Path "$Out\server-$name.wlog" -SimpleMatch -Pattern "HEVC$mode $($m.Depth)-bit encoder: Kvazaar (software)" -ErrorAction SilentlyContinue | Select-Object -First 1
+    Check "${name}: the server encodes HEVC$mode $($m.Depth)-bit with Kvazaar" ($null -ne $enc)
+    foreach ($b in @(GfxBytes $name 20)) { "INFO  $name bytes: $b" | Tee-Object -Append "$Out\notes.txt" }
+    Stop $c
+    Stop $hs
+}
+
 # AV1 4:2:0 (AV1 profile 0): the server started by hand with /gfx-av1, the client asking for
 # 4:2:0 (/gfx:AV1:i420: FRDP_1 with AV1_I444_DISABLED). The server confirms 4:4:4 off and
 # encodes I420, which its encoder's own numbers name ("AV1 WxH I420: N frames in ...", every
