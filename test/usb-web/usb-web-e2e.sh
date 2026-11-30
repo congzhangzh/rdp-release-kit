@@ -26,22 +26,36 @@ VHCI=/sys/devices/platform/vhci_hcd.0
 PAGE_PORT=8199 WS_PORT=13390 RDP_PORT=3390
 mkdir -p "$OUT"
 : > "$OUT/checks.txt"
-fact() { echo "$*" | tee -a "$OUT/host.txt"; }
+fact() { echo "$(date +%T.%3N) $*" | tee -a "$OUT/host.txt"; }
 check() { echo "$1 $2${3:+: $3}" | tee -a "$OUT/checks.txt"; }
 count() { lsusb -d 1d6b:0104 2> /dev/null | wc -l; }
 # the device's log line for ctrl-read.py's one request (its wLength 77 is asked by nothing else)
 marked() { grep -c "value=0x0302 index=0x0409 len=77 " "$OUT/usbip-device.log" 2> /dev/null || true; }
 PIDS=()
+USBMON=""
 cleanup() {
     : > "$OUT/close"
     sleep 2
     for p in "${PIDS[@]}"; do kill "$p" 2> /dev/null || true; done
+    [ -z "$USBMON" ] || sudo kill "$USBMON" 2> /dev/null || true
+    # the kernel's side of every USB request (timeouts, resets, "can't set config"): run 46331581427
+    # kept none, so its one "USB request failed with 0000054f" could not be placed
+    sudo dmesg -T > "$OUT/dmesg.txt" 2>&1 || true
     sudo rm -f /etc/opt/chrome/policies/managed/kit-webusb.json
 }
 trap cleanup EXIT
 
 # vhci-hcd, and the admin's step (README: the server's user may plug devices in)
 sudo modprobe vhci-hcd
+# usbmon: every URB on every bus (submit S, complete C, error E, with µs times and status), so a
+# request the kernel gives up on (its 5 s control timeout, then an UNLINK the host turns into a
+# CANCEL_REQUEST for the browser's urbdrc) shows which one it was
+sudo modprobe usbmon 2> /dev/null || true
+sudo mount -t debugfs none /sys/kernel/debug 2> /dev/null || true
+if [ -e /sys/kernel/debug/usb/usbmon/0u ]; then
+    sudo sh -c 'exec cat /sys/kernel/debug/usb/usbmon/0u > "$1"' sh "$OUT/usbmon.txt" &
+    USBMON=$!
+fi
 sudo chgrp "$(id -gn)" "$VHCI/attach" "$VHCI/detach"
 sudo chmod g+w "$VHCI/attach" "$VHCI/detach"
 
@@ -91,7 +105,9 @@ sleep 1
 
 # the browser: headed on Xvfb (the experiment does not count on headless Chrome's USB)
 rm -f "$OUT/close"
-DISPLAY=:98 node "$DRIVER" "http://127.0.0.1:$PAGE_PORT/index.html" "127.0.0.1:$WS_PORT" usb usb "$OUT" \
+# ?extra= (app.js: the form's Extra options, for testing): urbdrc's own DEBUG lines in console.txt
+LOGF="/log-filters:com.freerdp.channels.urbdrc.client:DEBUG"
+DISPLAY=:98 node "$DRIVER" "http://127.0.0.1:$PAGE_PORT/index.html?extra=$LOGF" "127.0.0.1:$WS_PORT" usb usb "$OUT" \
     > "$OUT/driver.log" 2>&1 &
 DRIVER_PID=$!
 PIDS+=("$DRIVER_PID")
@@ -117,6 +133,7 @@ for d in /sys/bus/usb/devices/*; do
 done
 fact "the host's copy: ${COPY:-none}"
 before=$(marked)
+fact "ctrl-read starts (usbmon: $( [ -n "$USBMON" ] && echo on || echo off))"
 name=""
 [ -z "$COPY" ] || name=$(sudo timeout 20 python3 -I "$HERE/ctrl-read.py" "$COPY" 2>&1 || true)
 sleep 1

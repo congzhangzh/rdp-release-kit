@@ -105,7 +105,11 @@ jobs:
         if: always()
         run: |
           { echo '```'; cat out/checks.txt 2> /dev/null || echo "no checks.txt"; echo
-            cat out/host.txt 2> /dev/null; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+            cat out/host.txt 2> /dev/null; echo
+            # the one open question of run 46331581427: urbdrc's "USB request failed with 0000054f"
+            grep -a -m5 "USB request failed\|CANCEL_REQUEST" out/console.txt 2> /dev/null || echo "no failed USB request"
+            grep -a -i -m20 "usb\|vhci" out/dmesg.txt 2> /dev/null | tail -20
+            echo "usbmon lines: $(wc -l < out/usbmon.txt 2> /dev/null || echo none)"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         if: always()
