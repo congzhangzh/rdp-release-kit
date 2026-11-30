@@ -98,7 +98,7 @@ Xvfb :99 -noreset -screen 0 1600x1000x24 > "$OUT/xvfb-client.log" 2>&1 &
 sleep 2
 WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
     WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="session.wlog" DISPLAY=:99 \
-    "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1280x800 \
+    "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1280x800 /dynamic-resolution \
     > "$OUT/session.out" 2>&1 &
 CPID=$!
 frames() { grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/session.wlog" 2> /dev/null || true; }
@@ -124,6 +124,23 @@ check "keys reach Plasma (typed into foot)" 'grep -qx kwin-typed-42 /tmp/typed.t
     "$(cat /tmp/typed.txt 2> /dev/null || echo 'no /tmp/typed.txt')"
 check "the picture follows the session: at least 20 more AV1 frames while it scrolls" \
     '[ $(( $(frames) - before )) -ge 20 ] && kill -0 $CPID' "$(( $(frames) - before )) more"
+# K2: KWin's output takes the client's size at connect (it starts at its own), and follows a
+# client's window resize on the same connection, the encoder going on at the new size
+check "KWin's output takes the client's size (1280x800) at connect" \
+    'grep -q "KWin.s output for a 1280x800 client is 1280x800" "$OUT/server.log" && grep -q "stream: 1280x800" "$OUT/server.log"' \
+    "$(grep -oE "KWin.s output for a [0-9x]+ client is [0-9x]+" "$OUT/server.log" | tail -1)"
+n=$(frames)
+DISPLAY=:99 xdotool windowsize "$WID" 1100 700
+for _ in $(seq 20); do grep -q "stream: 1100x700" "$OUT/server.log" && break; sleep 1; done
+# a script of its own: systemd would expand a $ on the unit's command line
+printf 'for i in $(seq 80); do echo resized $i; sleep 0.05; done\n' > /tmp/scroll.sh
+chmod 755 /tmp/scroll.sh
+as "systemd-run --user --unit=kit-scroll -E WAYLAND_DISPLAY=$WL foot -e sh /tmp/scroll.sh" >> "$OUT/systemd-run.log" 2>&1
+sleep 8
+DISPLAY=:99 import -window root "$OUT/client-3-resized.png" 2> /dev/null
+check "a client's window resize reaches KWin's output, same connection, frames go on" \
+    'grep -q "the client asks for 1100x700" "$OUT/server.log" && grep -q "stream: 1100x700" "$OUT/server.log" && kill -0 $CPID && [ "$(frames)" -gt "$n" ]' \
+    "$(grep -oE "(the client asks for|KWin.s output to|a [0-9x]+ mode for)[^\"]{0,30}" "$OUT/server.log" | tail -3 | tr '\n' ';') $n -> $(frames) frames"
 record "the server's subsystem line: $(grep -oE "(subsystem|KWin)[^\"]{0,120}" "$OUT/server.log" | head -3 | tr '\n' ';')"
 
 kill $CPID 2> /dev/null
