@@ -1,13 +1,9 @@
 # FreeRDP's KWin shadow subsystem (W1, KDE Plasma) against a headless Plasma on Arch (KWin 6.8),
 # with the kit's latest released Linux client: test/kwin-host.sh. On demand only, and cheap: no
-# build of the kit, the server is built in the test bed's image from the FreeRDP commit given.
-# Publishes nothing.
+# build of the kit, the server is built in the test bed's image from the FreeRDP commit given
+# (by default the freerdp_linux_host pin). Publishes nothing.
 name: kwin-host
 on:
-  # a new workflow can be dispatched only once it is on the default branch: on this branch it
-  # runs on its own push, building the commit named in KWIN_DEFAULT_FREERDP below
-  push:
-    branches: [kit-kwin-k1]
   workflow_dispatch:
     inputs:
       freerdp:
@@ -42,7 +38,7 @@ jobs:
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-          KWIN_FREERDP: ${{ inputs.freerdp || 'a5b155dad1676d45358e4cfa3d2eef9daed6fea0' }}
+          KWIN_FREERDP: ${{ inputs.freerdp }}
         run: test/kwin-host.sh "$(ls dl/client/sdl3-freerdp-*-linux-x86_64.tar.xz)" out
       - uses: actions/upload-artifact@v7
         if: always()
