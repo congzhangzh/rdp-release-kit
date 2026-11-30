@@ -927,16 +927,22 @@ jobs:
           name: linux-host-log${{ runner.arch == 'ARM64' && '-aarch64' || '' }}
           path: ~/.cache/rdp-release-kit/work-*-host/log
           retention-days: 7
-      # the LGPL source the host's NOTICE names (build/lgpl-sources.sh): with the host, so the
-      # release takes it from the same artifact; the same bytes from both architectures
-      - name: The host's LGPL source
-        run: build/lgpl-sources.sh dist
       - uses: actions/upload-artifact@v7
         with:
           name: freerdp-host-linux-${{ runner.arch == 'ARM64' && 'aarch64' || 'x86_64' }}
-          path: |
-            dist/freerdp-host-*
-            dist/lgpl-source-*
+          path: dist/freerdp-host-*
+          if-no-files-found: error
+      # the LGPL source the host's NOTICE names (build/lgpl-sources.sh), an artifact of its own:
+      # in the host's, the jobs that unpack dl/host/*.tar.xz took it for a second host archive
+      # (next86 round 46535342496, linux-camera). The same bytes on both architectures: x86_64's
+      - name: The host's LGPL source
+        if: runner.arch == 'X64'
+        run: build/lgpl-sources.sh lgpl
+      - uses: actions/upload-artifact@v7
+        if: runner.arch == 'X64'
+        with:
+          name: lgpl-source-linux-host
+          path: lgpl/lgpl-source-*
           if-no-files-found: error
           retention-days: 3
 
@@ -2017,7 +2023,8 @@ jobs:
             (cd dist && sha256sum -c freerdp-host-*-linux-"$arch".tar.xz.sha256)
           done
           # the LGPL source its NOTICE names, KDE's tarball as pinned (build/lgpl-sources.sh,
-          # lgpl_source_names)
+          # lgpl_source_names), from its own artifact
+          build/newest-artifact.sh lgpl-source-linux-host dist
           read -r version pin < <(awk '$1 == "plasma-wayland-protocols" { print $2, $4 }' sources.lock)
           echo "$pin  dist/lgpl-source-plasma-wayland-protocols-$version.tar.xz" | sha256sum -c
 
