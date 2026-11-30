@@ -548,8 +548,10 @@ if [ "$MODE" = gnome ]; then
         "$(udp_sockets "$SPID" | tr '\n' ' ')"
     check "default subsystem: Mutter" 'journal | grep -q "subsystem: Mutter"'
     as "WLOG_LEVEL=INFO $SERVER /subsystem" > "$OUT/subsystem-list.txt" 2>&1
-    check "/subsystem lists Mutter first, picked" \
-        'grep -E "(\*| ) [A-Za-z0-9]+: [0-9]+ monitor" "$OUT/subsystem-list.txt" | head -1 | grep -q "\* Mutter: [1-9]"' \
+    # the picked one is starred; the server picks the first that finds a monitor, so whatever is
+    # listed before it found none (KWin, built in the host since K5, comes first)
+    check "/subsystem picks Mutter" \
+        'grep -q "\* Mutter: [1-9]" "$OUT/subsystem-list.txt"' \
         "$(grep -ohE '[* ] [A-Za-z0-9]+: [0-9]+ monitor' "$OUT/subsystem-list.txt" | tr '\n' ',')"
 
     # AV1: the kit's client offers AV2 and AV1, and the server takes AV2 first: AV2 off
