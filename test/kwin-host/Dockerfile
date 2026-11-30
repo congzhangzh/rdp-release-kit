@@ -13,8 +13,9 @@
 # Build context: this directory and freerdp.tar.
 FROM docker.io/library/archlinux:base-devel AS build
 RUN pacman -Syu --noconfirm --needed cmake ninja pkgconf openssl pam wayland \
-        plasma-wayland-protocols pipewire aom zlib > /dev/null
+        plasma-wayland-protocols wayland-protocols pipewire aom zlib > /dev/null
 COPY freerdp.tar /tmp/freerdp.tar
+COPY clip-tool.c /tmp/clip-tool.c
 RUN mkdir /src && tar -xf /tmp/freerdp.tar -C /src --strip-components=1 \
     && cmake -G Ninja -S /src -B /build -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/opt/kwin-shadow -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
@@ -32,6 +33,12 @@ RUN mkdir /src && tar -xf /tmp/freerdp.tar -C /src --strip-components=1 \
     && cmake --build /build >> /build.log 2>&1 \
     && cmake --install /build >> /build.log 2>&1 \
     || { tail -40 /build.log; exit 1; }
+# the clipboard checks' program of the session (clip-tool.c): ext_data_control_v1, as the server
+RUN x=/usr/share/wayland-protocols/staging/ext-data-control/ext-data-control-v1.xml \
+    && cd /tmp && wayland-scanner client-header $x ext-data-control-v1-client-protocol.h \
+    && wayland-scanner private-code $x ext-data-control-v1-protocol.c \
+    && cc -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Werror -I. -o /opt/kwin-shadow/bin/clip-tool \
+        clip-tool.c ext-data-control-v1-protocol.c -lwayland-client
 
 FROM docker.io/library/archlinux:base
 # Plasma (KWin 6.8, the shell), a terminal, Mesa for the software renderer, Xwayland, PipeWire;
@@ -39,7 +46,7 @@ FROM docker.io/library/archlinux:base
 RUN pacman -Syu --noconfirm --needed systemd polkit procps-ng psmisc iproute2 \
         kwin plasma-workspace plasma-desktop breeze breeze-icons noto-fonts foot wayland-utils sway \
         mesa xorg-xwayland pipewire pipewire-pulse wireplumber \
-        xorg-server-xvfb xorg-xauth xdotool imagemagick \
+        xorg-server-xvfb xorg-xauth xdotool xclip imagemagick \
         libxcursor libxi libxrandr libxss libxkbcommon libxdamage libxinerama libxtst \
         libxfixes libxext libpulse \
         openssl pam aom wayland zlib xz fuse3 > /dev/null \
