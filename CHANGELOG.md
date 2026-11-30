@@ -13,6 +13,22 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **USB devices from the browser, the build (preview, the web client's JSPI build only)** (freerdp-comp-web-g4,
+  from freerdp-comp-usb-g2's probe `probe-web-usb`, CI run 46331581427): the JSPI web client (`jspi/`, the one
+  Chrome and Edge run) is built with FreeRDP's urbdrc and a static libusb 1.0.30 with its Emscripten backend
+  (WebUSB), and exports `libusb_get_version`, the page's sign that the client has USB. It has a FreeRDP build tree
+  of its own (`build/freerdp-usb`, log `freerdp-usb.log`): the static channel table and `config.h` name urbdrc, so
+  one tree would put urbdrc and libusb into the Asyncify client too. The Asyncify client (every other browser) is
+  built as before, without USB. libusb's configure tests link as C++ (`-sDEFAULT_TO_CXX`), its `.pc`
+  `Libs.private` is cleared (`--bind -s ASYNCIFY` became `-lASYNCIFY`), the client links `-lembind
+  -sDEFAULT_TO_CXX` and exports through the Release link flags only (CMake's check programs have no libusb); the
+  wasm builder gets `gnupg` (libusb's signature); libusb in the web licences and the MANIFEST; checks: urbdrc and
+  libusb in the CMake cache, the urbdrc channel in the `.wasm`, the export in the `.js`. `WEB_USB=off` (a local
+  FreeRDP dev loop only: one tree, half the compiling) builds both clients without USB, as before, and the
+  MANIFEST says so. The page's switch (freerdp-web) and the e2e job come next; a page without it ignores the export.
+  A normal page can lend only devices outside WebUSB's protected classes (no HID, storage, audio, video, hubs,
+  smart cards). Built in CI only (this host's memory): not yet built.
+
 - **FreeRDP 20261130.1: two monitors on GNOME, and rdp_kit_client 20261130.2** (release manager;
   freerdp-comp-shadow-g8; Boss Cong's report): a client with `/multimon` and two monitors, connected to the GNOME
   session manager, got the whole desktop on one of its screens at half size and its other screen stayed dark. The
@@ -22,6 +38,7 @@ toolchain) gets an entry here in the same commit.
   layout and shows each part on its own screen; one monitor and `/monitors:<index>` are unchanged. Not yet tried
   in a real two-monitor session (the kit's GNOME checks have one client screen). rdp_kit_client 20261130.2: the
   bundled client of rdp-release-kit 20261130.1 (USB sharing from Windows).
+
 - **USB devices from the Windows client (preview), and rdp-kit-client 20261130.1** (release manager;
   freerdp-comp-usb-g2; freerdp-comp-shadow-g8; the product owner's words): the Windows client (x86_64 and ARM64) is
   built with FreeRDP's urbdrc and a static libusb 1.0.30 (its WinUSB backend; its Windows DLLs loaded at run time,
