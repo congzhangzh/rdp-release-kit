@@ -10,6 +10,10 @@
 name: probe-hevc-encoders
 
 on:
+  # a new workflow can be dispatched only once it is on the default branch: this probe branch
+  # runs on its own push instead (the defaults below then apply)
+  push:
+    branches: [probe-hevc-encoders]
   workflow_dispatch:
     inputs:
       frames:
@@ -33,10 +37,10 @@ env:
   # master 2026-11-30 (Merge pull request #454). 4:4:4 (RExt) only on master since b5f9a7ce0
   # (2026-11-12), multilib 8/10/12 since 590e64223 (2026-11-14); recheck at each Kvazaar release.
   KVAZAAR_SHA: 9657b0ba4c2895b00f9490913cd025965bdfad7c
-  FRAMES: ${{ inputs.frames }}
-  RESOLUTIONS: ${{ inputs.resolutions }}
-  THREADS: ${{ inputs.threads }}
-  KVZ_OWF: ${{ inputs.kvz_owf }}
+  FRAMES: ${{ inputs.frames || '60' }}
+  RESOLUTIONS: ${{ inputs.resolutions || '1920x1080 2560x1440' }}
+  THREADS: ${{ inputs.threads || '4 8' }}
+  KVZ_OWF: ${{ inputs.kvz_owf || '0' }}
   KVZ_PRESETS: ultrafast superfast
   OUT: probe-out
   WORK: probe-work
