@@ -1027,12 +1027,19 @@ jobs:
       matrix:
         include:
           - azure: 'ON'
+            runner: ubuntu-24.04
             targets: TestPrimitives TestFreeRDPCodec TestChannelRdpgfx
             tests: TestPrimitivesYUV TestFreeRDPCodecH264 TestRdpgfxSurfaceCommands
           - azure: 'OFF'
+            runner: ubuntu-24.04
             targets: TestPrimitives TestFreeRDPCodec
             tests: TestPrimitivesYUV TestFreeRDPCodecH264
-    runs-on: ubuntu-24.04
+          # arm64: the NEON YUV routines run here (the x86 runner has SSE4.1 and AVX2)
+          - azure: 'ON'
+            runner: ubuntu-24.04-arm
+            targets: TestPrimitives TestFreeRDPCodec TestChannelRdpgfx
+            tests: TestPrimitivesYUV TestFreeRDPCodecH264 TestRdpgfxSurfaceCommands
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -1088,7 +1095,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: hevc-10bit-tests-azure-${{ matrix.azure }}
+          name: hevc-10bit-tests-${{ matrix.runner }}-azure-${{ matrix.azure }}
           path: logs
           retention-days: 7
 
