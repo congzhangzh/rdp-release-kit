@@ -11,6 +11,21 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-11-30
+
+- **USB devices from the Windows client (preview), and rdp-kit-client 20261130.1** (release manager;
+  freerdp-comp-usb-g2; freerdp-comp-shadow-g8; the product owner's words): the Windows client (x86_64 and ARM64) is
+  built with FreeRDP's urbdrc and a static libusb 1.0.30 (its WinUSB backend; its Windows DLLs loaded at run time,
+  so `check-windows.sh` still holds), with the same CMake-cache and binary checks as on Linux and macOS, libusb in
+  the licences and the manifest; the Windows builder gets `bzip2` (libusb's release is a `.tar.bz2` only: without
+  it both Windows builds of round 46318171306 stopped at unpacking it). README ×4: on Windows a device needs the
+  WinUSB driver once, with Zadig, the warning that it then leaves its own Windows driver and how to put the driver
+  back, and to plug it in before connecting (libusb's Windows hotplug is off). rdp_kit_client 20261130.1: its USB
+  list on Windows (SetupAPI; hubs, keyboards, mice and the Windows disk never offered) and the one-monitor login
+  fix (one picked monitor is never `/multimon`). `test/linux-host/inside.sh`: a client with one monitor picked
+  (`/multimon /monitors:<id>`) must reach a session on GNOME and on Xorg, with no "monitorCount N != expected" in
+  the server's log. Not yet tried with a real USB device on Windows.
+
 ## 2026-11-29
 
 - **FreeRDP 20261129.5: logging in with one picked monitor, and the session manager on a Unix socket** (release
