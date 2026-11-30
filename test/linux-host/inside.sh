@@ -387,8 +387,11 @@ monitors_sway() {
     sw "output HEADLESS-3 mode --custom 1280x1024"
     sleep 1
     export SDL_VIDEO_DRIVER=wayland WAYLAND_DISPLAY=$wl XDG_RUNTIME_DIR=$rt SDL_LOGGING=app=debug,video=debug
+    # TRACE: every event SDL queues (SDL_EVENT_LOGGING, all but motion) and every one the client's
+    # loop takes (sdl_run "got event"), to find where the display events of a hotplug go
+    export SDL_EVENT_LOGGING=1 WLOG_FILTER=com.freerdp.client.SDL:TRACE
     USER_=other PASS_=other-pw connect monitors /gfx:AV2:off /multimon /dynamic-resolution
-    unset SDL_VIDEO_DRIVER WAYLAND_DISPLAY XDG_RUNTIME_DIR SDL_LOGGING
+    unset SDL_VIDEO_DRIVER WAYLAND_DISPLAY XDG_RUNTIME_DIR SDL_LOGGING SDL_EVENT_LOGGING WLOG_FILTER
     for _ in $(seq 40); do grep -q 'Reset Graphics [0-9]*x[0-9]*, 3 monitor' "$OUT/monitors.wlog" 2> /dev/null && break; sleep 1; done
     sleep 5
     check "monitors: three screens of mixed sizes: a virtual monitor of each size, the client's list has three" \
@@ -399,6 +402,7 @@ monitors_sway() {
         "$($log | grep -oE "ApplyMonitorsConfig[^\"]*failed: .*" | tail -1)"
     # recorded only: the middle screen goes (sway moves the right one next to the first)
     before=$($log | wc -l)
+    record "monitors: unplug at $(date +%T.%3N)"
     sw "output HEADLESS-2 unplug"
     for _ in $(seq 30); do $log | tail -n +"$((before + 1))" | grep -q "the client's layout: 2 monitor" && break; sleep 1; done
     sleep 3
@@ -410,6 +414,7 @@ monitors_sway() {
         "$layouts layout(s) from the client, $gone virtual monitor(s) gone, $kept kept"
     # recorded only: plugged in again
     before=$($log | wc -l)
+    record "monitors: plug-in at $(date +%T.%3N)"
     sw create_output
     sleep 1
     sw "output $(SWAYSOCK=$sock swaymsg -t get_outputs 2> /dev/null | grep -oE 'HEADLESS-[0-9]+' | sort -t- -k2 -n | tail -1) mode --custom 1920x1080"
