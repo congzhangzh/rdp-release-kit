@@ -927,10 +927,16 @@ jobs:
           name: linux-host-log${{ runner.arch == 'ARM64' && '-aarch64' || '' }}
           path: ~/.cache/rdp-release-kit/work-*-host/log
           retention-days: 7
+      # the LGPL source the host's NOTICE names (build/lgpl-sources.sh): with the host, so the
+      # release takes it from the same artifact; the same bytes from both architectures
+      - name: The host's LGPL source
+        run: build/lgpl-sources.sh dist
       - uses: actions/upload-artifact@v7
         with:
           name: freerdp-host-linux-${{ runner.arch == 'ARM64' && 'aarch64' || 'x86_64' }}
-          path: dist/freerdp-host-*
+          path: |
+            dist/freerdp-host-*
+            dist/lgpl-source-*
           if-no-files-found: error
           retention-days: 3
 
@@ -2010,6 +2016,10 @@ jobs:
             build/newest-artifact.sh "freerdp-host-linux-$arch" dist
             (cd dist && sha256sum -c freerdp-host-*-linux-"$arch".tar.xz.sha256)
           done
+          # the LGPL source its NOTICE names, KDE's tarball as pinned (build/lgpl-sources.sh,
+          # lgpl_source_names)
+          read -r version pin < <(awk '$1 == "plasma-wayland-protocols" { print $2, $4 }' sources.lock)
+          echo "$pin  dist/lgpl-source-plasma-wayland-protocols-$version.tar.xz" | sha256sum -c
 
       - name: The files
         run: |

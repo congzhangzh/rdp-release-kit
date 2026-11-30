@@ -1,6 +1,7 @@
 # Tarballs that must carry a valid upstream signature (<url>.asc), and the
 # fingerprint of the signing key (keys/ holds the public keys), one per
-# line: <name in sources.lock>  <fingerprint>.
+# line: <name in sources.lock>  <fingerprint>  [the signature's extension, asc
+# by default].
 # xrdp's and xorgxrdp's release tarballs (signed by Koichiro IWAO, xrdp's
 # release maintainer) were the first; the kit now builds xrdp from our
 # release on the fork and xorgxrdp from a development commit, both pinned by
@@ -13,3 +14,8 @@ ffmpeg  FCF986EA15E6E293A5644F10B4322F04D67658D8
 # libusb's KEYS), keys/libusb-release.asc; 1.0.30 is signed by its subkey, named here
 # (verify_signature matches the key that signed)
 libusb  9C7EA94939C69C4FBC3DBFA8AA0639079EFB61B9
+# wayland-protocols' release tarballs (<url>.sig): Jonas Ådahl, its release maintainer,
+# keys/wayland-protocols-release.asc (keys.openpgp.org); the same fingerprint is one of the
+# release keys Arch Linux's wayland-protocols package names (validpgpkeys). 1.45 checked
+# 2026-11-30: VALIDSIG by it
+wayland-protocols  8307C0A224BABDA1BABD0EB9A6EEEC9E0136164A  sig

@@ -13,15 +13,16 @@
 # check in fetch, for one)
 shopt -s inherit_errexit
 
-declare -A VERSION URL SHA SIGNER
+declare -A VERSION URL SHA SIGNER SIGEXT
 while read -r name version url sha; do
     VERSION[$name]=$version
     URL[$name]=$url
     SHA[$name]=$sha
 done < <(grep -v -E '^\s*(#|$)' "$KIT/sources.lock")
 if [ -f "$KIT/signed.lock" ]; then
-    while read -r name fpr; do
+    while read -r name fpr ext; do
         SIGNER[$name]=$fpr
+        SIGEXT[$name]=${ext:-asc}
     done < <(grep -v -E '^\s*(#|$)' "$KIT/signed.lock")
 fi
 
@@ -115,13 +116,14 @@ fetch() {
     echo "$file"
 }
 
-# verify_signature <name> <file>: <file>.asc is a good signature by SIGNER
+# verify_signature <name> <file>: <file>.asc (or the extension signed.lock gives, .sig) is a
+# good signature by SIGNER
 verify_signature() {
-    local name=$1 file=$2 home status
-    [ -f "$file.asc" ] || download "${URL[$name]}.asc" "$file.asc"
+    local name=$1 file=$2 home status ext=${SIGEXT[$1]:-asc}
+    [ -f "$file.$ext" ] || download "${URL[$name]}.$ext" "$file.$ext"
     home=$(mktemp -d)
     gpg --homedir "$home" --batch --quiet --import "$KIT"/keys/*.asc 2> /dev/null
-    status=$(gpg --homedir "$home" --batch --status-fd 1 --verify "$file.asc" "$file" 2> /dev/null)
+    status=$(gpg --homedir "$home" --batch --status-fd 1 --verify "$file.$ext" "$file" 2> /dev/null)
     rm -rf "$home"
     if ! grep -q "^\[GNUPG:\] VALIDSIG ${SIGNER[$name]} " <<< "$status"; then
         echo "$name: no valid signature by ${SIGNER[$name]} on $(basename "$file")" >&2
@@ -329,6 +331,13 @@ licenses() {
             -o -iname 'LICENCE*' -o -iname 'FTL.TXT' -o -iname 'GPLv2.TXT' \) \
             -exec cp {} "$dir/$name/" \;
     done
+}
+
+# lgpl_source_names: the release asset with the Linux host's LGPL source, KDE's
+# plasma-wayland-protocols tarball unchanged (build/lgpl-sources.sh makes it, the host's NOTICE
+# names it)
+lgpl_source_names() {
+    echo "lgpl-source-plasma-wayland-protocols-${VERSION[plasma-wayland-protocols]}.tar.xz"
 }
 
 # gpl_source_names <kit commit>: the release assets with the xrdp packages' corresponding source
