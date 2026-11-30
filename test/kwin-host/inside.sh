@@ -203,5 +203,43 @@ if [ -n "$sock" ] && [ -n "$swl" ]; then
     pkill -x sway 2> /dev/null
 fi
 
-as "systemctl --user stop kit-foot kit-shadow kit-plasma" 2> /dev/null
+# K3: the clipboard both ways, through ext_data_control_v1 (KWin 6.8 offers it to every program
+# that is not sandboxed): clip-tool is a program of the session, xclip the client's side
+CT=/opt/kwin-shadow/bin/clip-tool
+check "clipboard: the server takes KWin's clipboard (ext_data_control_v1)" \
+    'grep -q "clipboard through ext_data_control_v1" "$OUT/server.log"'
+as "systemd-run --user --unit=kit-clip-copy -p StandardOutput=append:$OUT/clip-tool.log \
+    -p StandardError=append:$OUT/clip-tool.log $CT copy kwin-clip-to-client-$((6*7))" >> "$OUT/systemd-run.log" 2>&1
+sleep 2
+WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="clip.wlog" DISPLAY=:99 \
+    "$CLIENT" /v:127.0.0.1:3388 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1024x768 +clipboard \
+    > "$OUT/clip.out" 2>&1 &
+CPID=$!
+for _ in $(seq 30); do grep -q "ServerFormatList" "$OUT/clip.wlog" 2> /dev/null && break; sleep 1; done
+check "clipboard: a client that connects gets the session's clipboard formats" \
+    'grep -q "ServerFormatList" "$OUT/clip.wlog"' \
+    "$(grep -oE "ServerFormatList[^\"]{0,40}" "$OUT/clip.wlog" 2> /dev/null | tail -1)"
+got=
+for _ in $(seq 5); do
+    got=$(DISPLAY=:99 timeout 10 xclip -o -selection clipboard 2> /dev/null)
+    [ "$got" = kwin-clip-to-client-42 ] && break
+    sleep 2
+done
+check "clipboard: text copied in the session pastes in the client" \
+    '[ "$got" = kwin-clip-to-client-42 ]' "${got:-nothing}"
+printf 'client-to-kwin-%s' $((7*9)) | DISPLAY=:99 xclip -i -selection clipboard
+pasted=
+for _ in $(seq 10); do
+    pasted=$(as "timeout 15 $CT paste" 2> /dev/null)
+    [ "$pasted" = client-to-kwin-63 ] && break
+    sleep 2
+done
+check "clipboard: text copied in the client pastes in the session" \
+    '[ "$pasted" = client-to-kwin-63 ]' "${pasted:-nothing}"
+record "k3: the session's offer of the client's copy: $(as "$CT types" 2> /dev/null | tr '\n' ' ')"
+kill $CPID 2> /dev/null
+pkill -x xclip 2> /dev/null
+
+as "systemctl --user stop kit-clip-copy kit-foot kit-shadow kit-plasma" 2> /dev/null
 finish

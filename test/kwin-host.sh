@@ -10,7 +10,8 @@
 # The checks (test/kwin-host/inside.sh): a headless Plasma comes up, the server picks KWin by
 # name and shares its output with input through fake_input (no permission setting: KWin 6.8
 # trusts a program that is not sandboxed), a PAM login gets AV1 frames, typed keys reach a
-# terminal in the session, and frames follow while it scrolls.
+# terminal in the session, and frames follow while it scrolls; the size follows the client's
+# window, an output per monitor, and the clipboard goes both ways (ext_data_control_v1).
 #
 # KWin 6.8 casts without a GPU through /dev/udmabuf: the host needs it (the runners' kernel has
 # it built in). Logs and screenshots go to dist/test/kwin-host/ by default. PODMAN=<command> runs
@@ -36,7 +37,7 @@ read -r _ _ url sha < <(awk '$1 == "freerdp_linux_host"' "$KIT/sources.lock")
 sha=${KWIN_FREERDP:-$sha}
 ctx=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-$HOME/tmp}}/kwin-host.XXXXXX")
 trap 'rm -rf "$ctx"; $PODMAN rm -f "$NAME" > /dev/null 2>&1' EXIT
-cp "$KIT/test/kwin-host/Dockerfile" "$ctx/"
+cp "$KIT/test/kwin-host/Dockerfile" "$KIT/test/kwin-host/clip-tool.c" "$ctx/"
 if ! { git -C "$ctx" init -q src &&
     git -C "$ctx/src" fetch -q --depth 1 "${url#git+}" "$sha" &&
     [ "$(git -C "$ctx/src" rev-parse FETCH_HEAD)" = "$sha" ] &&
