@@ -192,6 +192,10 @@ avm         20261119.6 git+https://github.com/congzhangzh/avm.git               
 # 8 and 10 bit). Unreleased master: 4:4:4 (RExt) since b5f9a7ce0 and the 8/10/12 bit multilib
 # since 590e64223 are in no release yet (2.3.2 has 4:2:0 only); recheck at each release
 kvazaar     master-9657b0ba4 git+https://github.com/ultravideo/kvazaar.git                                  9657b0ba4c2895b00f9490913cd025965bdfad7c
+# x265 (GPL-2.0-or-later): the "-gpl" Linux host's HEVC encoder only (GPL_HOST=1), never in the default
+# host; its source and LICENSE ship with it (build/gpl-sources.sh --host-gpl, build/gpl-allow.txt).
+# x265 publishes no checksums: this SHA-256 is of the release tarball as downloaded over HTTPS
+x265        4.2      https://bitbucket.org/multicoreware/x265_git/downloads/x265_4.2.tar.gz                      40b1ea0453e0309f0eba934e0ddf533f8f6295966679e8894e8f1c1c8d5e1210
 zlib        1.3.2    https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz                    bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16
 jansson     2.15.1   https://github.com/akheron/jansson/releases/download/v2.15.1/jansson-2.15.1.tar.gz           0c7114dc0b2d22a670724a1f95922029d7077c19dbf79a584cb8084d2f267f2f
 # libfuse, the Linux client's paste of a server's files: a folder that fetches each

@@ -104,6 +104,14 @@ if [ -n "${HOST:-}" ]; then
     # Kvazaar (BSD-3-Clause): HEVC in software in all four modes (4:2:0 and 4:4:4, 8 and 10 bit,
     # one library for both depths), for a machine whose GPU has no HEVC encoder
     cmake_dep kvazaar -DBUILD_TESTS=OFF -DBUILD_KVAZAAR_BINARY=OFF
+    # the "-gpl" host only (GPL_HOST=1): x265 (GPL-2.0-or-later) as the HEVC encoder; the default
+    # host never has it (build/check-no-ffmpeg.sh fails any archive with x265 code that
+    # build/gpl-allow.txt does not name)
+    GPL_OPTS=()
+    if [ -n "${GPL_HOST:-}" ]; then
+        x265_dep
+        GPL_OPTS=(-DWITH_X265=ON -DWITH_GPL_CODECS=ON)
+    fi
     # libei, the Mutter subsystem's input (RemoteDesktop.ConnectToEIS): the
     # client library alone, static, since AlmaLinux 9 has none and a desktop
     # without GNOME 45 or newer may not have it either
@@ -212,7 +220,7 @@ if [ -n "${HOST:-}" ]; then
         -DWITH_KRB5=OFF -DWITH_FUSE=OFF -DWITH_SOXR=OFF \
         -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_AOM=ON -DWITH_AOM_INTRABC_DV_FIX=ON -DWITH_DAV1D=ON -DWITH_AV1_VAAPI=ON -DWITH_OPUS=ON \
         -DWITH_GFX_AV2=ON -DWITH_AVM=ON -DWITH_SIMD=ON \
-        -DWITH_GFX_AZURE=ON -DWITH_KVAZAAR=ON \
+        -DWITH_GFX_AZURE=ON -DWITH_KVAZAAR=ON "${GPL_OPTS[@]}" \
         -DWITH_SYSTEMD=ON -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
         -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF \
         -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=OFF -DCHANNEL_URBDRC_SERVER=ON -DWITH_SHADOW_USB=ON \
@@ -268,6 +276,16 @@ if [ -n "${HOST:-}" ]; then
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "HOST=1: no $found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
     done
+    # x265 in the -gpl host, and never in the default one
+    if [ -n "${GPL_HOST:-}" ]; then
+        for found in "WITH_X265:BOOL=ON" "WITH_GPL_CODECS:BOOL=ON"; do
+            grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+                { echo "GPL_HOST=1: no $found in the CMake cache (log/freerdp.log)" >&2; exit 1; }
+        done
+    elif grep -q -x -F "WITH_X265:BOOL=ON" "$WORK/build/$FREERDP/CMakeCache.txt"; then
+        echo "HOST=1: x265 in the default host" >&2
+        exit 1
+    fi
     # what the host must have found: both subsystems' libraries and the encoders
     for found in PIPEWIRE SYSTEMD LIBEI PC_AOM PC_AVM KVAZAAR; do
         grep -q "^${found}_FOUND:INTERNAL=1" "$WORK/build/$FREERDP/CMakeCache.txt" ||
@@ -285,7 +303,9 @@ if [ -n "${HOST:-}" ]; then
     ccache_stats
 
     ARCH=$(uname -m)
-    NAME=freerdp-host-${VERSION[$FREERDP]}-linux-$ARCH${OVERRIDES:+-local}
+    # the -gpl host: "-gpl" last, so no glob for the default one (freerdp-host-*-linux-<arch>.tar.xz:
+    # the README, test/demo-shadow-multimon.sh, the release's checksums) can take it
+    NAME=freerdp-host-${VERSION[$FREERDP]}-linux-$ARCH${GPL_HOST:+-gpl}${OVERRIDES:+-local}
     PKG=$WORK/pkg/$NAME
     rm -rf "$WORK/pkg"
     mkdir -p "$PKG/bin" "$PKG/licenses"
@@ -363,6 +383,11 @@ NOTICE
     # virtual-keyboard, wlr-virtual-pointer; HPND-sell-variant: wlr-output-management)
     mkdir -p "$PKG/licenses/wlroots-protocols"
     cp "$src"/server/shadow/Wlroots/protocols/*.xml "$PKG/licenses/wlroots-protocols/"
+    # the -gpl host: x265's licence, and where the corresponding source is
+    if [ -n "${GPL_HOST:-}" ]; then
+        licenses "$PKG/licenses" x265
+        gpl_host_notice "$PKG"
+    fi
     {
         echo "FreeRDP's shadow server for Linux ${VERSION[$FREERDP]}, $ARCH, built $(date -u +%F)"
         # shellcheck source=/dev/null
@@ -374,7 +399,7 @@ NOTICE
         manifest_upstream_line
         echo "sources (sources.lock):"
         for name in "$FREERDP" openssl opus dav1d aom avm kvazaar libei libpng zlib jansson libfuse ffmpeg \
-            plasma-wayland-protocols wayland-protocols; do
+            plasma-wayland-protocols wayland-protocols ${GPL_HOST:+x265}; do
             printf '  %-18s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
         echo "vendored in FreeRDP (server/shadow/Wlroots/protocols, licenses/wlroots-protocols/):"
