@@ -23,6 +23,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
         libxdamage1 libxinerama1 libxtst6 libxfixes3 libxext6 \
         procps psmisc iproute2 xz-utils ca-certificates \
         fuse3 \
+        sway libwayland-client0 libwayland-cursor0 libwayland-egl1 \
     && rm -rf /var/lib/apt/lists/*
 # what a container has no use for, and what would fail in one
 RUN systemctl mask systemd-udev-trigger.service systemd-networkd.service \

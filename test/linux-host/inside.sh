@@ -188,6 +188,79 @@ modes_one_screen() {
     done
 }
 
+# monitors_sway <command printing the server's log>: a client with several screens against a
+# headless GNOME's virtual monitors (FreeRDP release-20261130.5). The client runs on a headless
+# sway, whose outputs are its screens, made and removed with swaymsg while it is connected (sway
+# lays them out left to right): three of mixed sizes, the middle one removed (the other two keep
+# their virtual monitors: before .5 the right one took the removed one's, resized), and one plugged
+# in again. Then a client's scale (/scale-desktop:200) in GNOME's layout (Mutter 50+). Without
+# sway or a Wayland client it records why and checks nothing.
+monitors_sway() {
+    local log=$1 rt=/tmp/sway-rt sock wl before gone kept _
+    command -v sway > /dev/null || { record "monitors: no sway in the test bed"; return; }
+    mkdir -p "$rt" && chmod 700 "$rt" && : > /tmp/sway.conf
+    XDG_RUNTIME_DIR=$rt WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 \
+        WLR_RENDERER=pixman sway -c /tmp/sway.conf > "$OUT/sway.log" 2>&1 &
+    for _ in $(seq 20); do sock=$(ls "$rt"/sway-ipc.*.sock 2> /dev/null | head -1); [ -n "$sock" ] && break; sleep 1; done
+    wl=
+    for _ in "$rt"/wayland-*; do case $_ in *.lock | *"*") ;; *) wl=${_##*/}; break ;; esac; done
+    check "monitors: a headless sway for the client's screens" '[ -n "$sock" ] && [ -n "$wl" ]' "${wl:-no socket}"
+    [ -n "$sock" ] && [ -n "$wl" ] || return
+    sw() { SWAYSOCK=$sock swaymsg "$@" >> "$OUT/swaymsg.log" 2>&1; }
+    screens() { SWAYSOCK=$sock swaymsg -t get_outputs 2> /dev/null | grep -oE '"name": "HEADLESS-[0-9]+"' | wc -l; }
+    # one string each: swaymsg takes a --custom of its own arguments for its own option
+    sw "output HEADLESS-1 mode --custom 2560x1600"
+    sw create_output
+    sw create_output
+    for _ in $(seq 10); do [ "$(screens)" -ge 3 ] && break; sleep 1; done
+    sw "output HEADLESS-2 mode --custom 2560x1440"
+    sw "output HEADLESS-3 mode --custom 1280x1024"
+    sleep 1
+    export SDL_VIDEO_DRIVER=wayland WAYLAND_DISPLAY=$wl XDG_RUNTIME_DIR=$rt
+    USER_=other PASS_=other-pw connect monitors /gfx:AV2:off /multimon /dynamic-resolution
+    unset SDL_VIDEO_DRIVER WAYLAND_DISPLAY XDG_RUNTIME_DIR
+    for _ in $(seq 40); do grep -q 'Reset Graphics [0-9]*x[0-9]*, 3 monitor' "$OUT/monitors.wlog" 2> /dev/null && break; sleep 1; done
+    sleep 5
+    check "monitors: three screens of mixed sizes: a virtual monitor of each size, the client's list has three" \
+        '$log | grep -q "stream of output [0-9]* at [0-9,]*: 2560x1600" && $log | grep -q "stream of output [0-9]* at [0-9,]*: 2560x1440" && $log | grep -q "stream of output [0-9]* at [0-9,]*: 1280x1024" && grep -q "Reset Graphics [0-9]*x[0-9]*, 3 monitor" "$OUT/monitors.wlog"' \
+        "$(grep -oE 'Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor' "$OUT/monitors.wlog" 2> /dev/null | tail -1); $(screens) screens"
+    check "monitors: GNOME takes the client's layout (ApplyMonitorsConfig)" \
+        '[ "$($log | grep -c "GNOME.s monitor Meta-[0-9]* is output")" -ge 3 ]' \
+        "$($log | grep -oE "ApplyMonitorsConfig[^\"]*failed: .*" | tail -1)"
+    # the middle screen goes: sway moves the right one next to the first, the client sends two
+    before=$($log | wc -l)
+    sw "output HEADLESS-2 unplug"
+    for _ in $(seq 30); do $log | tail -n +"$((before + 1))" | grep -q "the client's layout: 2 monitor" && break; sleep 1; done
+    sleep 3
+    gone=$($log | tail -n +"$((before + 1))" | grep -c "its virtual monitor is gone")
+    kept=$($log | tail -n +"$((before + 1))" | grep -c "kept for the client's monitor")
+    check "monitors: the middle screen removed: its virtual monitor goes, the other two keep theirs" \
+        '[ "$gone" = 1 ] && [ "$kept" -ge 1 ] && ! $log | tail -n +"$((before + 1))" | grep -q "a virtual monitor of 1280x1024" && kill -0 $CPID' \
+        "$gone gone, $kept kept; $($log | tail -n +"$((before + 1))" | grep -oE "the client's layout: [0-9]+ monitor" | tail -1)"
+    # plugged in again
+    before=$($log | wc -l)
+    sw create_output
+    sleep 1
+    sw "output $(SWAYSOCK=$sock swaymsg -t get_outputs 2> /dev/null | grep -oE 'HEADLESS-[0-9]+' | sort -t- -k2 -n | tail -1) mode --custom 1920x1080"
+    for _ in $(seq 30); do $log | tail -n +"$((before + 1))" | grep -q "a virtual monitor of 1920x1080" && break; sleep 1; done
+    sleep 5
+    check "monitors: a screen plugged in again: a new virtual monitor, three in the client's list" \
+        '$log | tail -n +"$((before + 1))" | grep -q "a virtual monitor of 1920x1080" && [ "$(grep -oE "Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor" "$OUT/monitors.wlog" | tail -1 | grep -oE "[0-9]+ monitor")" = "3 monitor" ] && kill -0 $CPID' \
+        "$(grep -oE 'Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor' "$OUT/monitors.wlog" 2> /dev/null | tail -1)"
+    kill $CPID 2> /dev/null; sleep 3
+    pkill -x sway 2> /dev/null
+    # a client's scale: GNOME gets the monitor at 2
+    before=$($log | wc -l)
+    USER_=other PASS_=other-pw connect scale /gfx:AV2:off /scale-desktop:200
+    for _ in $(seq 30); do $log | tail -n +"$((before + 1))" | grep -q "GNOME's layout: the client's scales\|scales refused" && break; sleep 1; done
+    sleep 5
+    check "monitors: a client's scale 200: GNOME's monitor at scale 2" \
+        '$log | tail -n +"$((before + 1))" | grep -q "GNOME.s monitor Meta-[0-9]* is output [0-9]*: .* scale 2.00" && kill -0 $CPID' \
+        "$($log | tail -n +"$((before + 1))" | grep -oE "GNOME's (layout|monitor)[^\"]*" | tail -2 | tr '\n' ';')"
+    record "monitors: the scale's frames $(frames scale AV1) AV1; GNOME's last lines: $($log | grep -oE "GNOME's monitor [^\"]*" | tail -1)"
+    kill $CPID 2> /dev/null; sleep 3
+}
+
 # drive_share <command printing the server's log>: a folder the client shares (/drive:share,<dir>)
 # at ~/RemoteDrives/share of the server's user, a FUSE mount of the server (FreeRDP's
 # WITH_SHADOW_DRIVE, feature-shadow-drive): the client's file reads the same there, a file
@@ -541,6 +614,8 @@ if [ "$MODE" = gnome ]; then
         'other_shadow | grep -q "stream: 1100x700" && kill -0 $CPID && [ "$(frames sesman-headless AV1)" -gt "$n" ]' \
         "$n -> $(frames sesman-headless AV1) AV1 frames"
     kill $CPID 2> /dev/null; sleep 3
+    # several screens, plugged and removed while connected, and a client's scale
+    monitors_sway other_shadow
     pkill -u other -x foot
     check "sesman headless: the GNOME keeps running after the client leaves" \
         'systemctl is-active --quiet freerdp-sesman-gnome-other.service'
