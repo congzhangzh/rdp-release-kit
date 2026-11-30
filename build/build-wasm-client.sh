@@ -227,8 +227,11 @@ rm -rf "$OUT/web/tests"
 cp "$WORK/client/sdl-freerdp.js" "$WORK/client/sdl-freerdp.wasm" "$OUT/web/"
 mkdir -p "$OUT/web/jspi"
 cp "$WORK/client/jspi/sdl-freerdp.js" "$WORK/client/jspi/sdl-freerdp.wasm" "$OUT/web/jspi/"
+# USB_PROBE: libusb is in the client too (LGPL 2.1), so its licence and its line go with it
+USB_SOURCES=()
+[ -z "${USB_PROBE:-}" ] || USB_SOURCES=(libusb)
 licenses "$OUT/web/licenses" freerdp sdl3_wasm sdl3_ttf freetype libressl opus dav1d avm \
-    zlib jansson
+    zlib jansson "${USB_SOURCES[@]}"
 {
     echo "FreeRDP web client (preview), built $(date -u +%F) with $(emcc --version | head -1)"
     echo "page: freerdp-web $page_rev"
@@ -237,7 +240,7 @@ licenses "$OUT/web/licenses" freerdp sdl3_wasm sdl3_ttf freetype libressl opus d
     manifest_kit_line
     manifest_upstream_line
     echo "sources (sources.lock):"
-    for name in freerdp sdl3_wasm sdl3_ttf freetype libressl opus dav1d avm zlib jansson; do
+    for name in freerdp sdl3_wasm sdl3_ttf freetype libressl opus dav1d avm zlib jansson "${USB_SOURCES[@]}"; do
         printf '  %-16s %-9s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
     done
 } > "$OUT/web/MANIFEST"

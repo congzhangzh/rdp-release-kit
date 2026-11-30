@@ -23,6 +23,7 @@ attach does what usbip(8) attach does, without the tool: OP_REQ_IMPORT on a sock
 socket over (the kernel keeps its own reference after this process exits).
 """
 
+import os
 import socket
 import socketserver
 import struct
@@ -54,6 +55,12 @@ HID = struct.pack("<BBHBBBH", 9, 0x21, 0x0111, 0, 1, 0x22, len(REPORT))
 # bInterval 7 at high speed: 2^(7-1) microframes, 8 ms between polls
 ENDPOINT = struct.pack("<BBBBHB", 7, 5, 0x80 | EP_IN, 3, REPORT_SIZE, 7)
 INTERFACE = struct.pack("<BBBBBBBBB", 9, 4, 0, 0, 1, 3, 0, 0, 0) + HID + ENDPOINT
+# KIT_USB_VENDOR=1: the same device with a vendor-specific interface (class 0xff, no HID), for the
+# browser test (test/usb-web): WebUSB keeps HID interfaces from pages, and Linux binds no driver
+# to it, so only the redirection reads it. Its control answers and reports are the same
+VENDOR = os.environ.get("KIT_USB_VENDOR") == "1"
+if VENDOR:
+    INTERFACE = struct.pack("<BBBBBBBBB", 9, 4, 0, 0, 1, 0xFF, 0, 0, 0) + ENDPOINT
 CONFIG = struct.pack("<BBHBBBBB", 9, 2, 9 + len(INTERFACE), 1, 1, 0, 0x80, 50) + INTERFACE
 QUALIFIER = struct.pack("<BBHBBBBBB", 10, 6, 0x0200, 0, 0, 0, 64, 1, 0)
 STRINGS = {1: "rdp-release-kit", 2: "Kit Test Device", 3: "KIT-USB-1"}
@@ -107,7 +114,7 @@ class Device:
                 reply = string_descriptor(dindex)
             if reply is None:
                 reply, status = b"", EPIPE
-        elif rtype == 0x81 and request == 6:  # GET_DESCRIPTOR of the interface: HID's own
+        elif rtype == 0x81 and request == 6 and not VENDOR:  # the interface's: HID's own
             reply = {0x21: HID, 0x22: REPORT}.get(dtype)
             if reply is None:
                 reply, status = b"", EPIPE
@@ -314,9 +321,13 @@ def selftest():
     assert submit(DIR_OUT, struct.pack("<BBHHH", 0x00, 9, 1, 0, 0), 0) == (0, b"")
     assert submit(DIR_IN, struct.pack("<BBHHH", 0x80, 8, 0, 0, 1), 1) == (0, b"\x01")
     assert submit(DIR_IN, struct.pack("<BBHHH", 0xC0, 0x42, 0, 0, 4), 4) == (EPIPE, b"")
-    assert CONFIG[14] == 3 and len(CONFIG) == struct.unpack("<H", CONFIG[2:4])[0] == 34
-    assert submit(DIR_IN, struct.pack("<BBHHH", 0x81, 6, 0x2200, 0, 255), 255) == (0, REPORT)
-    assert submit(DIR_IN, struct.pack("<BBHHH", 0x81, 6, 0x2100, 0, 9), 9) == (0, HID)
+    if VENDOR:  # class 0xff, no HID descriptor: the interface's GET_DESCRIPTOR stalls
+        assert CONFIG[14] == 0xFF and len(CONFIG) == struct.unpack("<H", CONFIG[2:4])[0] == 25
+        assert submit(DIR_IN, struct.pack("<BBHHH", 0x81, 6, 0x2200, 0, 255), 255) == (EPIPE, b"")
+    else:
+        assert CONFIG[14] == 3 and len(CONFIG) == struct.unpack("<H", CONFIG[2:4])[0] == 34
+        assert submit(DIR_IN, struct.pack("<BBHHH", 0x81, 6, 0x2200, 0, 255), 255) == (0, REPORT)
+        assert submit(DIR_IN, struct.pack("<BBHHH", 0x81, 6, 0x2100, 0, 9), 9) == (0, HID)
     assert submit(DIR_OUT, struct.pack("<BBHHH", 0x21, 0x0A, 0, 0, 0), 0) == (0, b"")
     status, data = submit(DIR_IN, b"\0" * 8, REPORT_SIZE, ep=EP_IN)  # answered by the next report
     assert status == 0 and data[:3] == b"KIT" and len(data) == REPORT_SIZE, (status, data)

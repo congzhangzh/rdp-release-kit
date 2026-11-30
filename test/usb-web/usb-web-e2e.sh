@@ -1,0 +1,142 @@
+#!/bin/bash
+# probe-web-usb (CI only, one hosted Ubuntu runner): the browser USB experiment end to end. The
+# web client (USB_PROBE=1: urbdrc with libusb's WebUSB backend, JSPI) in Chrome lends a USB device
+# to our Linux host, everything on this runner:
+#
+#   usbip-device.py (KIT_USB_VENDOR=1) ──USB/IP──► vhci-hcd port A ──usbfs──► Chrome's WebUSB
+#     (granted by policy, no chooser) ──► libusb's Emscripten backend ──► urbdrc (WASM)
+#     ══ RDP over websockify, MS-RDPEUSB ══► our freerdp-shadow-cli (FREERDP_SHADOW_USB)
+#     ──USB/IP──► vhci-hcd port B ──► the runner's kernel enumerates the host's copy
+#
+#   usb-web-e2e.sh <host pkg dir> <web dir> <driver.mjs> <out dir>
+#
+# Checks: device (lsusb lists the virtual device), seen (a second 1d6b:0104: the host plugged
+# the device the browser lent it in), used (one GET_DESCRIPTOR sent to the host's copy, with a
+# length nothing else asks for (ctrl-read.py), reached usbip-device.py and came back: the whole
+# chain, both ways), unplugged (the tab closes, the host's copy goes). The device is vendor
+# class (0xff): WebUSB keeps HID from pages, and Linux binds no driver to it on either side.
+set -Eeuo pipefail
+HOST_PKG=$1
+WEB=$2
+DRIVER=$3
+OUT=$4
+HERE=$(cd "$(dirname "$0")" && pwd)
+DEVICE_PY=$HERE/../usb-host/usbip-device.py
+VHCI=/sys/devices/platform/vhci_hcd.0
+PAGE_PORT=8199 WS_PORT=13390 RDP_PORT=3390
+mkdir -p "$OUT"
+: > "$OUT/checks.txt"
+fact() { echo "$*" | tee -a "$OUT/host.txt"; }
+check() { echo "$1 $2${3:+: $3}" | tee -a "$OUT/checks.txt"; }
+count() { lsusb -d 1d6b:0104 2> /dev/null | wc -l; }
+# the device's log line for ctrl-read.py's one request (its wLength 77 is asked by nothing else)
+marked() { grep -c "value=0x0302 index=0x0409 len=77 " "$OUT/usbip-device.log" 2> /dev/null || true; }
+PIDS=()
+cleanup() {
+    : > "$OUT/close"
+    sleep 2
+    for p in "${PIDS[@]}"; do kill "$p" 2> /dev/null || true; done
+    sudo rm -f /etc/opt/chrome/policies/managed/kit-webusb.json
+}
+trap cleanup EXIT
+
+# vhci-hcd, and the admin's step (README: the server's user may plug devices in)
+sudo modprobe vhci-hcd
+sudo chgrp "$(id -gn)" "$VHCI/attach" "$VHCI/detach"
+sudo chmod g+w "$VHCI/attach" "$VHCI/detach"
+
+# the device the browser lends, port A: vendor class
+KIT_USB_VENDOR=1 python3 -I "$DEVICE_PY" serve "$OUT/usbip-device.log" &
+PIDS+=($!)
+for _ in $(seq 1 20); do (exec 3<> /dev/tcp/127.0.0.1/3240) 2> /dev/null && break; sleep 0.5; done
+sudo python3 -I "$DEVICE_PY" attach | tee -a "$OUT/host.txt"
+for _ in $(seq 1 20); do [ "$(count)" -ge 1 ] && break; sleep 0.5; done
+if [ "$(count)" -ne 1 ]; then
+    check FAIL device "lsusb never listed 1d6b:0104"
+    exit 1
+fi
+check PASS device "$(lsusb -d 1d6b:0104)"
+NODE=""
+for d in /sys/bus/usb/devices/*; do
+    [ "$(cat "$d/idVendor" 2> /dev/null)" = 1d6b ] && [ "$(cat "$d/idProduct" 2> /dev/null)" = 0104 ] &&
+        NODE=$(printf '/dev/bus/usb/%03d/%03d' "$(cat "$d/busnum")" "$(cat "$d/devnum")")
+done
+# the browser's user opens it (on a desktop: the README's udev rule, uaccess)
+sudo chmod a+rw "$NODE"
+fact "the browser's device: $NODE ($(stat -c '%A' "$NODE")), interface class $(cat /sys/bus/usb/devices/*/bInterfaceClass 2> /dev/null | sort -u | tr '\n' ' ')"
+
+# Chrome's policy: this page may use the device without the chooser (the experiment's CI only)
+sudo mkdir -p /etc/opt/chrome/policies/managed
+echo '{"WebUsbAllowDevicesForUrls": [{"devices": [{"vendor_id": 7531, "product_id": 260}],
+  "urls": ["http://127.0.0.1:'"$PAGE_PORT"'"]}]}' | sudo tee /etc/opt/chrome/policies/managed/kit-webusb.json > /dev/null
+
+# the host: its desktop, the server with USB on, the gateway, the page
+Xvfb :1 -noreset -screen 0 1280x800x24 > "$OUT/xvfb-host.log" 2>&1 &
+PIDS+=($!)
+Xvfb :98 -noreset -screen 0 1280x800x24 > "$OUT/xvfb-browser.log" 2>&1 &
+PIDS+=($!)
+sleep 2
+FREERDP_SHADOW_USB=on FREERDP_SHADOW_USB_ALLOW=1d6b:0104 DISPLAY=:1 WLOG_LEVEL=INFO \
+    WLOG_FILTER="com.freerdp.server.shadow.usb:DEBUG,com.freerdp.channels.urbdrc.server:DEBUG" \
+    "$HOST_PKG/bin/freerdp-shadow-cli" /bind-address:127.0.0.1 "/port:$RDP_PORT" -auth /subsystem:x11 \
+    > "$OUT/server.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 1 30); do grep -q "Listening on" "$OUT/server.log" 2> /dev/null && break; sleep 1; done
+grep -q "Listening on" "$OUT/server.log" || { check FAIL server "not listening (server.log)"; exit 1; }
+websockify "127.0.0.1:$WS_PORT" "127.0.0.1:$RDP_PORT" > "$OUT/websockify.log" 2>&1 &
+PIDS+=($!)
+python3 -I "$HERE/../coi-http.py" "$PAGE_PORT" "$WEB" > "$OUT/http.log" 2>&1 &
+PIDS+=($!)
+sleep 1
+
+# the browser: headed on Xvfb (the experiment does not count on headless Chrome's USB)
+rm -f "$OUT/close"
+DISPLAY=:98 node "$DRIVER" "http://127.0.0.1:$PAGE_PORT/index.html" "127.0.0.1:$WS_PORT" usb usb "$OUT" \
+    > "$OUT/driver.log" 2>&1 &
+DRIVER_PID=$!
+PIDS+=("$DRIVER_PID")
+seen=""
+for _ in $(seq 1 120); do
+    [ "$(count)" -ge 2 ] && { seen=1; break; }
+    kill -0 "$DRIVER_PID" 2> /dev/null || break
+    sleep 1
+done
+fact "lsusb after the browser: $(lsusb -d 1d6b:0104 | tr '\n' ';')"
+if [ -n "$seen" ]; then
+    check PASS seen "a second 1d6b:0104: the host plugged in the device the browser lent it"
+else
+    check FAIL seen "no second 1d6b:0104 within 120 s (driver.log, console.txt, server.log)"
+fi
+sleep 3
+# the host's copy: the 1d6b:0104 that is not the browser's own
+COPY=""
+for d in /sys/bus/usb/devices/*; do
+    [ "$(cat "$d/idVendor" 2> /dev/null)" = 1d6b ] && [ "$(cat "$d/idProduct" 2> /dev/null)" = 0104 ] || continue
+    n=$(printf '/dev/bus/usb/%03d/%03d' "$(cat "$d/busnum")" "$(cat "$d/devnum")")
+    [ "$n" = "$NODE" ] || COPY=$n
+done
+fact "the host's copy: ${COPY:-none}"
+before=$(marked)
+name=""
+[ -z "$COPY" ] || name=$(sudo timeout 20 python3 -I "$HERE/ctrl-read.py" "$COPY" 2>&1 || true)
+sleep 1
+after=$(marked)
+fact "ctrl-read on the copy: '${name}'; marked requests at the device: ${before:-0} → ${after:-0}"
+if [ "$name" = "Kit Test Device" ] && [ "${after:-0}" -gt "${before:-0}" ]; then
+    check PASS used "a GET_DESCRIPTOR sent to the host's copy reached the device and came back ('$name'): vhci, the host, RDP, urbdrc (WASM), libusb's WebUSB, Chrome"
+else
+    check FAIL used "the host's copy: '${name:-no answer}', marked requests ${before:-0} → ${after:-0}"
+fi
+
+# the tab closes: the host's copy goes
+: > "$OUT/close"
+for _ in $(seq 1 30); do kill -0 "$DRIVER_PID" 2> /dev/null || break; sleep 1; done
+for _ in $(seq 1 20); do [ "$(count)" -le 1 ] && break; sleep 1; done
+if [ -n "$seen" ] && [ "$(count)" -le 1 ]; then
+    check PASS unplugged "the tab closed, the host's copy went"
+else
+    check FAIL unplugged "$(count) devices after the tab closed"
+fi
+
+grep -q '^FAIL' "$OUT/checks.txt" && exit 1
+exit 0

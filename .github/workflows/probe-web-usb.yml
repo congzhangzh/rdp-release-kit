@@ -1,0 +1,105 @@
+# Probe (branch probe-web-usb only, by hand; publishes nothing, uploads logs): the browser USB
+# experiment (Boss Cong 2026-11-29: "1 yes, 2 jspi only, 3 yes call web member"), ONE CI try.
+# The web client built with USB_PROBE=1 (FreeRDP's urbdrc and libusb 1.0.30's Emscripten WebUSB
+# backend, JSPI only) and freerdp-web's probe page (branch probe-usb-web), in Chrome on this runner,
+# lends a virtual USB device to the kit's Latest Linux host on the same runner
+# (test/usb-web/usb-web-e2e.sh). Never the site, never a release.
+name: probe-web-usb
+
+# A push to this branch starts it (the RM's push): GitHub registers a workflow for dispatch only
+# when its file is on the default branch, so a branch-only probe runs on its own push, as
+# probe-usb-host did. Nothing else starts it; kit.yml is unchanged.
+on:
+  push:
+    branches: [probe-web-usb]
+  workflow_dispatch:
+    inputs:
+      page_ref:
+        description: freerdp-web's probe page (branch or commit)
+        default: probe-usb-web
+
+permissions:
+  contents: read
+
+jobs:
+  web-usb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The probe page
+        uses: actions/checkout@v7
+        with:
+          repository: congzhangzh/freerdp-web
+          ref: ${{ inputs.page_ref || 'probe-usb-web' }}
+          path: page
+
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-wasm-usb-probe-${{ github.sha }}
+          restore-keys: |
+            ccache-wasm-usb-probe-
+            ccache-wasm-
+
+      - name: Build the web client with USB (JSPI) and the probe page
+        env:
+          USB_PROBE: "1"
+          CCACHE_MAXSIZE: 1G
+        run: |
+          PAGE_SRC="$PWD/page" PAGE_REV="probe-usb-web $(git -C page rev-parse --short HEAD)" ./build-wasm.sh
+          D=dist/wasm-usb-probe/web
+          { echo '```'
+            grep -a -c -F "com.freerdp.channels.urbdrc.client" "$D/jspi/sdl-freerdp.wasm" | sed 's/^/urbdrc tags in the wasm: /'
+            grep -c "_libusb_get_version" "$D/jspi/sdl-freerdp.js" | sed 's/^/_libusb_get_version in the js: /'
+            grep -m3 -E "^(page|kit):|libusb" "$D/MANIFEST"
+            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The host (the kit's Latest Linux host, with the USB bridge)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'freerdp-host-*-linux-x86_64.tar.xz' --dir dl
+          mkdir -p host
+          tar -C host --strip-components=1 -xJf dl/freerdp-host-*-linux-x86_64.tar.xz
+          ls dl | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -a -c -F "com.freerdp.server.shadow.usb" host/bin/freerdp-shadow-cli | sed 's/^/USB bridge log tags: /'
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb websockify usbutils
+          google-chrome --version
+          node --version
+
+      - name: The page alone, a fake USB device (no client)
+        continue-on-error: true
+        run: |
+          t=page/web/tests/test-usb.mjs
+          if [ -f "$t" ]; then node "$t" dist/wasm-usb-probe/web 2>&1 | tee test-usb.log; else echo "no $t"; fi
+
+      - name: The browser lends a device to our host
+        run: test/usb-web/usb-web-e2e.sh host dist/wasm-usb-probe/web test/usb-web/usb-web.mjs out
+
+      - name: Summary
+        if: always()
+        run: |
+          { echo '```'; cat out/checks.txt 2> /dev/null || echo "no checks.txt"; echo
+            cat out/host.txt 2> /dev/null; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-web-usb-logs
+          path: |
+            out/
+            test-usb.log
+          retention-days: 30
