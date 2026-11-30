@@ -1,0 +1,229 @@
+# probe-hevc-encoders: a record, not a kit test. How fast are the HEVC SOFTWARE encoders in the
+# four modes 420-8, 420-10, 444-8, 444-10 on the runners the kit uses, and is each bitstream what
+# was asked for? Kvazaar (master at a pinned SHA: 4:4:4 and multilib 8/10/12 are not in a release
+# yet) and x265 (the OS packages) encode our own synthetic screen content (1080p, 1440p); every
+# stream is checked: SPS profile / chroma format / bit depth, a decode of all frames, PSNR of
+# frame 0, and whether a 1-px red-on-blue line keeps its chroma (4:4:4 should, 4:2:0 cannot).
+# macOS also lists and tries VideoToolbox's HEVC encoders, 4:2:0 and 4:4:4, software only and
+# hardware allowed. Manual only; publishes nothing; each job's artifact carries results.tsv + logs.
+# How to read it: probe/hevc-encoders/README.md.
+name: probe-hevc-encoders
+
+on:
+  workflow_dispatch:
+    inputs:
+      frames:
+        description: Frames per encode
+        default: '60'
+      resolutions:
+        description: Resolutions, space separated
+        default: '1920x1080 2560x1440'
+      threads:
+        description: Encoder threads, space separated (Kvazaar --threads, x265 --pools)
+        default: '4 8'
+      kvz_owf:
+        description: Kvazaar --owf values, space separated (N = N frames of latency)
+        default: '0'
+
+permissions:
+  contents: read
+
+env:
+  KVAZAAR_REPO: https://github.com/ultravideo/kvazaar.git
+  # master 2026-11-30 (Merge pull request #454). 4:4:4 (RExt) only on master since b5f9a7ce0
+  # (2026-11-12), multilib 8/10/12 since 590e64223 (2026-11-14); recheck at each Kvazaar release.
+  KVAZAAR_SHA: 9657b0ba4c2895b00f9490913cd025965bdfad7c
+  FRAMES: ${{ inputs.frames }}
+  RESOLUTIONS: ${{ inputs.resolutions }}
+  THREADS: ${{ inputs.threads }}
+  KVZ_OWF: ${{ inputs.kvz_owf }}
+  KVZ_PRESETS: ultrafast superfast
+  OUT: probe-out
+  WORK: probe-work
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      OS_LABEL: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools (apt cmake, ninja, x265, ffmpeg)
+        run: |
+          set -euxo pipefail
+          mkdir -p "$OUT"
+          echo "probe $GITHUB_SHA" > "$OUT/SOURCE_COMMIT"
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends cmake ninja-build x265 ffmpeg
+          dpkg-query -W cmake ninja-build x265 'libx265*' ffmpeg | tee "$OUT/packages.txt"
+          x265 --version 2>&1 | tee -a "$OUT/packages.txt" || true
+
+      - name: Kvazaar at the pinned SHA (CMake + Ninja, Release, bit depths 8;10;12)
+        run: |
+          set -euxo pipefail
+          echo "kvazaar $KVAZAAR_SHA" >> "$OUT/SOURCE_COMMIT"
+          if ! bash probe/hevc-encoders/build-kvazaar.sh "$PWD/kvz" > kvz-path.txt 2> "$OUT/kvazaar-build.log"; then
+            tail -60 "$OUT/kvazaar-build.log"; exit 1
+          fi
+          tail -15 "$OUT/kvazaar-build.log"
+          echo "KVAZAAR=$(tail -1 kvz-path.txt)" >> "$GITHUB_ENV"
+
+      - name: Encode matrix
+        if: ${{ !cancelled() }}
+        run: |
+          set -euxo pipefail
+          bash probe/hevc-encoders/run.sh
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-hevc-encoders-${{ matrix.runner }}
+          path: probe-out
+          retention-days: 14
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 150
+    env:
+      OS_LABEL: macos-15
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools (brew ninja, x265, ffmpeg)
+        run: |
+          set -euxo pipefail
+          mkdir -p "$OUT"
+          echo "probe $GITHUB_SHA" > "$OUT/SOURCE_COMMIT"
+          command -v cmake || brew install --quiet cmake
+          brew install --quiet ninja x265 ffmpeg
+          { sw_vers; sysctl -n machdep.cpu.brand_string; brew list --versions cmake ninja x265 ffmpeg; } | tee "$OUT/packages.txt"
+          x265 --version 2>&1 | tee -a "$OUT/packages.txt" || true
+
+      - name: Kvazaar at the pinned SHA (CMake + Ninja, Release, bit depths 8;10;12)
+        run: |
+          set -euxo pipefail
+          echo "kvazaar $KVAZAAR_SHA" >> "$OUT/SOURCE_COMMIT"
+          if ! bash probe/hevc-encoders/build-kvazaar.sh "$PWD/kvz" > kvz-path.txt 2> "$OUT/kvazaar-build.log"; then
+            tail -60 "$OUT/kvazaar-build.log"; exit 1
+          fi
+          tail -15 "$OUT/kvazaar-build.log"
+          echo "KVAZAAR=$(tail -1 kvz-path.txt)" >> "$GITHUB_ENV"
+
+      - name: VideoToolbox HEVC encoders (4:2:0 / 4:4:4, 8 / 10 bit, sw-only / hw-allowed)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          set -euxo pipefail
+          mkdir -p "$OUT/vt"
+          if ! clang -O2 -Wall probe/vt-hevc444-encode.c -o vt-hevc444-encode -framework VideoToolbox \
+               -framework CoreMedia -framework CoreVideo -framework CoreFoundation > "$OUT/vt/build.log" 2>&1; then
+            cat "$OUT/vt/build.log"; echo "::warning::vt-hevc444-encode did not build"; exit 0
+          fi
+          cat "$OUT/vt/build.log"
+          (cd "$OUT/vt" && "$GITHUB_WORKSPACE/vt-hevc444-encode" > vt.log 2>&1) || echo "::warning::vt-hevc444-encode exit $?"
+          cat "$OUT/vt/vt.log"
+          # one results.tsv row per VideoToolbox case; fps from the program, the rest from the stream
+          [ -s "$OUT/results.tsv" ] || python3 probe/hevc-encoders/util.py header > "$OUT/results.tsv"
+          arch=$(uname -m)
+          { grep '^RESULT' "$OUT/vt/vt.log" || true; } | while IFS=$'\t' read -r _ mode accel status encid usinghw fps file; do
+            prof=- chroma=- bd=- nb=0
+            want=1; [ "${mode%-*}" = 444 ] && want=3
+            if [ -s "$OUT/vt/$file" ]; then
+              IFS=$'\t' read -r prof chroma bd < <(python3 probe/hevc-encoders/sps.py --tsv "$OUT/vt/$file")
+              ffprobe -v error -count_frames -select_streams v:0 \
+                -show_entries stream=profile,pix_fmt,bits_per_raw_sample,color_range,nb_read_frames \
+                -of default=nw=1 -f hevc "$OUT/vt/$file" > "$OUT/vt/$file.ffprobe.txt" 2>&1 || true
+              nb=$(sed -n 's/^nb_read_frames=//p' "$OUT/vt/$file.ffprobe.txt")
+              if [ "$status" = OK ]; then
+                if [ "${nb:-0}" != 30 ]; then status="FAIL(decoded ${nb:-0}/30 frames)"
+                elif [ "$chroma" != "$want" ]; then status="FAIL(sps chroma_format_idc=$chroma want $want)"
+                elif [ "$bd" != "${mode#*-}" ]; then status="FAIL(sps bit_depth=$bd want ${mode#*-})"
+                fi
+              fi
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+              "$OS_LABEL" "$arch" videotoolbox "$accel" - 1920x1080 "$mode" "$fps" - \
+              "$prof" "$chroma" "$bd" - - - - "$status;hw=$usinghw;id=$encid" >> "$OUT/results.tsv"
+          done
+          cat "$OUT/results.tsv"
+
+      - name: Encode matrix
+        if: ${{ !cancelled() }}
+        run: |
+          set -euxo pipefail
+          bash probe/hevc-encoders/run.sh
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-hevc-encoders-macos-15
+          path: probe-out
+          retention-days: 14
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      OS_LABEL: windows-2025
+      PY: python
+    steps:
+      - uses: actions/checkout@v7
+
+      # MSYS2 UCRT64: mingw gcc + cmake + ninja for Kvazaar, pacman's x265 + ffmpeg + python.
+      # Kvazaar's CMakeLists adds -Wa,-muse-unaligned-vector-move for GCC on MinGW (the old
+      # GCC/AVX2 alignment problem its README warns about).
+      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-x265
+            mingw-w64-ucrt-x86_64-ffmpeg
+
+      - name: Tools (pacman versions)
+        run: |
+          set -euxo pipefail
+          mkdir -p "$OUT"
+          echo "probe $GITHUB_SHA" > "$OUT/SOURCE_COMMIT"
+          pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja \
+            mingw-w64-ucrt-x86_64-x265 mingw-w64-ucrt-x86_64-ffmpeg mingw-w64-ucrt-x86_64-python | tee "$OUT/packages.txt"
+          x265 --version 2>&1 | tee -a "$OUT/packages.txt" || true
+
+      - name: Kvazaar at the pinned SHA (CMake + Ninja, Release, bit depths 8;10;12)
+        run: |
+          set -euxo pipefail
+          echo "kvazaar $KVAZAAR_SHA" >> "$OUT/SOURCE_COMMIT"
+          if ! bash probe/hevc-encoders/build-kvazaar.sh "$PWD/kvz" > kvz-path.txt 2> "$OUT/kvazaar-build.log"; then
+            tail -60 "$OUT/kvazaar-build.log"; exit 1
+          fi
+          tail -15 "$OUT/kvazaar-build.log"
+          echo "KVAZAAR=$(tail -1 kvz-path.txt)" >> "$(cygpath -u "$GITHUB_ENV")"
+
+      - name: Encode matrix
+        if: ${{ !cancelled() }}
+        run: |
+          set -euxo pipefail
+          bash probe/hevc-encoders/run.sh
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-hevc-encoders-windows-2025
+          path: probe-out
+          retention-days: 14

@@ -1,0 +1,2 @@
+# windows-2025 checks out with core.autocrlf=true; MSYS2 bash cannot run CRLF scripts
+* text=auto eol=lf
