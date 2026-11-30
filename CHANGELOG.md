@@ -13,6 +13,15 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **FreeRDP 20261130.1: two monitors on GNOME, and rdp_kit_client 20261130.2** (release manager;
+  freerdp-comp-shadow-g8; Boss Cong's report): a client with `/multimon` and two monitors, connected to the GNOME
+  session manager, got the whole desktop on one of its screens at half size and its other screen stayed dark. The
+  Mutter shadow made a virtual monitor for each of the client's monitors but listed one monitor, the whole desktop,
+  in Reset Graphics, and the SDL client follows a server list that differs from the layout it sent. Now each virtual
+  monitor with a picture is listed (the client's primary first) and all are shared, so the client sees its own
+  layout and shows each part on its own screen; one monitor and `/monitors:<index>` are unchanged. Not yet tried
+  in a real two-monitor session (the kit's GNOME checks have one client screen). rdp_kit_client 20261130.2: the
+  bundled client of rdp-release-kit 20261130.1 (USB sharing from Windows).
 - **USB devices from the Windows client (preview), and rdp-kit-client 20261130.1** (release manager;
   freerdp-comp-usb-g2; freerdp-comp-shadow-g8; the product owner's words): the Windows client (x86_64 and ARM64) is
   built with FreeRDP's urbdrc and a static libusb 1.0.30 (its WinUSB backend; its Windows DLLs loaded at run time,
