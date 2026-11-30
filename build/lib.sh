@@ -352,13 +352,13 @@ x265_dep() {
     mkdir -p "$b/10" "$b/8"
     cmake -G Ninja -S "$src/source" -B "$b/10" -DCMAKE_BUILD_TYPE=Release "${LAUNCHER[@]}" "$@" \
         -DHIGH_BIT_DEPTH=ON -DEXPORT_C_API=OFF -DENABLE_SHARED=OFF -DENABLE_CLI=OFF \
-        -DENABLE_LIBNUMA=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON > "$WORK/log/x265.log" 2>&1
+        -DENABLE_LIBNUMA=OFF -DENABLE_PIC=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON > "$WORK/log/x265.log" 2>&1
     cmake --build "$b/10" >> "$WORK/log/x265.log" 2>&1
     cp "$b/10/libx265.a" "$b/8/libx265_main10.a"
     cmake -G Ninja -S "$src/source" -B "$b/8" -DCMAKE_BUILD_TYPE=Release "${LAUNCHER[@]}" "$@" \
         -DCMAKE_INSTALL_PREFIX="$DEPS" -DCMAKE_INSTALL_LIBDIR=lib \
         -DEXTRA_LIB=x265_main10.a -DEXTRA_LINK_FLAGS=-L"$b/8" -DLINKED_10BIT=ON \
-        -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_LIBNUMA=OFF \
+        -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_LIBNUMA=OFF -DENABLE_PIC=ON \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON >> "$WORK/log/x265.log" 2>&1
     cmake --build "$b/8" >> "$WORK/log/x265.log" 2>&1
     cmake --install "$b/8" >> "$WORK/log/x265.log" 2>&1
@@ -366,6 +366,11 @@ x265_dep() {
     mv "$b/8/libx265.a" "$b/8/libx265_main.a"
     printf 'CREATE %s\nADDLIB %s\nADDLIB %s\nSAVE\nEND\n' "$DEPS/lib/libx265.a" \
         "$b/8/libx265_main.a" "$b/8/libx265_main10.a" | ar -M >> "$WORK/log/x265.log" 2>&1
+    # x265.pc's Libs.private is g++'s own (-lstdc++ -lm -lgcc_s -lgcc): an explicit -lstdc++ links
+    # libstdc++.so.6, which check-portable.sh refuses (-static-libstdc++ changes only the driver's
+    # implicit one), so the static libstdc++ by its file name
+    sed -i "s/-lstdc++/-l:libstdc++.a/" "$DEPS/lib/pkgconfig/x265.pc"
+    grep -q -e "-l:libstdc++.a" "$DEPS/lib/pkgconfig/x265.pc"
     stamp x265
 }
 
