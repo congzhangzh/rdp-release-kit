@@ -265,6 +265,92 @@ i420() {
         '$log | grep -qE "AV1 [0-9]+x[0-9]+ I420: [0-9]+ frames"' \
         "$($log | grep -ohE 'AV1 [0-9]+x[0-9]+ I420: [0-9]+ frames in [^,]*' | tail -1)"
 }
+# hevc_screen <display> <size>: an Xvfb of that size with text scrolling over the whole screen
+# (a busy terminal: what a bit rate is quoted for), for the HEVC sessions' own servers
+declare -A HEVC_SIZE
+hevc_screen() {
+    HEVC_SIZE[$1]=$2
+    Xvfb "$1" -noreset -screen 0 "${2}x24" > "$OUT/xvfb-hevc-${1#:}.log" 2>&1 &
+    sleep 2
+    as "DISPLAY=$1 nohup xterm -geometry 400x120+0+0 -e sh -c 'while :; do ls -lR /usr/share; done' > /dev/null 2>&1 &"
+}
+# hevc_sent: the bytes the server on 3390 has sent on its client's connection (TCP, the RDP
+# overhead included: a little above the HEVC stream)
+hevc_sent() {
+    ss -tinH state established '( sport = :3390 )' 2> /dev/null | grep -oE 'bytes_sent:[0-9]+' | head -1 | cut -d: -f2
+}
+# hevc <name> <display> <i420|i444> <8|10> [client options...]: HEVC from the host's software
+# encoder (Kvazaar) in one of its four modes: a server of its own on 127.0.0.1:3390 on that
+# display (/gfx-hevc:<chroma>, /codec:hevc:bit-depth:8 for 8), the client asks HEVC only. The
+# client confirms 11.5 with HEVC_I444 (4:4:4) or 11.x with HEVC_ENABLE (4:2:0); every frame is
+# the HEVC codec of the mode, none another codec; the client names its decoder with the mode and
+# depth, the server Kvazaar with the depth it sent; the bit rate over 20 s goes to the summary.
+# HEVC_DEPTH_SENT: the depth the server must send (8 when the client hides FRDP_3).
+hevc() {
+    local name=$1 disp=$2 chroma=$3 depth=$4 sent=${HEVC_DEPTH_SENT:-$4}
+    shift 4
+    local codec=HEVC420 mode="" opt=""
+    [ "$chroma" = i444 ] && codec=HEVC444 && mode=" 4:4:4"
+    [ "$depth" = 8 ] && opt=/codec:hevc:bit-depth:8
+    local tag=""
+    [ "$sent" = 10 ] && tag=" 10-bit"
+    as "DISPLAY=$disp WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=$name-server.log nohup $SERVER /bind-address:127.0.0.1 \
+        /port:3390 /sec:tls /subsystem:x11 /gfx-hevc:$chroma $opt > $OUT/$name-server.out 2>&1 &"
+    for _ in $(seq 30); do grep -q "Listening on" "$OUT/$name-server.log" 2> /dev/null && break; sleep 1; done
+    local hspid
+    hspid=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
+    PORT_=3390 connect "$name" "/gfx:AV2:off,AV1:off,HEVC:$chroma" "$@"
+    sleep 10
+    local b0 b1
+    b0=$(hevc_sent)
+    sleep 20
+    b1=$(hevc_sent)
+    local n others
+    n=$(frames "$name" "$codec")
+    others=$(grep -ohE "Got GFX RDPGFX_CODECID_[A-Z0-9_]+" "$OUT/$name.wlog" 2> /dev/null | grep -v -x "Got GFX RDPGFX_CODECID_$codec" | sort | uniq -c | tr '\n' ' ')
+    check "$name: the session holds" 'kill -0 $CPID'
+    if [ "$chroma" = i444 ]; then
+        check "$name: 11.5 confirmed with HEVC 4:4:4 (HEVC_I444)" \
+            'grep -q "RecvCapsConfirmPdu: version: RDPGFX_CAPVERSION_115 .*HEVC_I444" "$OUT/$name.wlog"'
+    else
+        check "$name: 11.x confirmed with HEVC (HEVC_ENABLE)" \
+            'grep -qE "RecvCapsConfirmPdu: version: RDPGFX_CAPVERSION_11[235] .*HEVC_ENABLE" "$OUT/$name.wlog"'
+    fi
+    check "$name: at least 30 frames in $codec" '[ "${n:-0}" -ge 30 ]' "$(codecs "$name")"
+    check "$name: no frame in another codec (negotiated HEVC stays HEVC)" '[ -z "$others" ]' "$others"
+    check "$name: the client decodes HEVC$mode$tag (its decoder line)" \
+        'grep -q -F "HEVC$mode$tag decoder: libavcodec (software)" "$OUT/$name.wlog"' \
+        "$(grep -ohE 'HEVC[^:]* decoder: [^)]*\)' "$OUT/$name.wlog" | head -1)"
+    check "$name: the server encodes HEVC$mode $sent-bit with Kvazaar" \
+        'grep -q -F "HEVC$mode $sent-bit encoder: Kvazaar (software)" "$OUT/$name-server.log"' \
+        "$(grep -ohE 'HEVC[^:]* encoder: [^)]*\)' "$OUT/$name-server.log" | head -1)"
+    if [ -n "${b0:-}" ] && [ -n "${b1:-}" ]; then
+        echo "INFO  $name: $(( (b1 - b0) * 8 / 20000 )) kbit/s over 20 s (${HEVC_SIZE[$disp]:-?}, QP 22 constant quality, scrolling text), server CPU $(cpu "$hspid" 5) %" | tee -a "$OUT/hevc-bitrate.txt"
+    fi
+    kill $CPID 2> /dev/null; sleep 2
+    kill "$hspid" 2> /dev/null; sleep 2
+}
+# hevc_modes: the four modes at 1920x1080, the 8-bit fallback for a client without FRDP_3, and
+# 4:4:4 10-bit and 4:2:0 10-bit at 2560x1440 (the bit rate a QP 22 default gives there)
+hevc_modes() {
+    hevc_screen :2 1920x1080
+    hevc_screen :3 2560x1440
+    sleep 3
+    hevc hevc-420-8 :2 i420 8
+    hevc hevc-420-10 :2 i420 10
+    hevc hevc-444-8 :2 i444 8
+    check "hevc-444-8: the server says it sends 8-bit to everyone" \
+        'grep -q -F "HEVC: 8-bit for every client (hevc:bit-depth:8)" "$OUT/hevc-444-8-server.log"'
+    hevc hevc-444-10 :2 i444 10
+    # a client that hides FRDP_3 (/gfx:mask, its bit 17 with AV1, AV2 and HEVC built in) gets
+    # 8-bit HEVC from a server set for 10, and the server says why
+    HEVC_DEPTH_SENT=8 hevc hevc-444-noflag :2 i444 10 /gfx:mask:131072
+    check "hevc-444-noflag: the server says the client can't decode 10-bit" \
+        'grep -q "HEVC: .* can.t decode 10-bit, sending 8-bit" "$OUT/hevc-444-noflag-server.log"'
+    hevc hevc-1440-444-10 :3 i444 10
+    hevc hevc-1440-420-10 :3 i420 10
+}
 # multimon_one <command printing the server's log>: ONE monitor picked, as rdp-kit-client passes it
 # (/multimon /monitors:<id>). Before FreeRDP release-20261129.5 the client sent
 # TS_UD_CS_MONITOR_EX without TS_UD_CS_MONITOR and the server refused the MCS Connect Initial
@@ -974,6 +1060,8 @@ else
     udp_loss "cat $OUT/server.log"
     # AV1 4:2:0, the xterm's clock changing
     i420 "cat $OUT/server.log"
+    # HEVC in its four modes from the host's software encoder (Kvazaar), on servers of their own
+    hevc_modes
     multimon_one "cat $OUT/server.log"
     modes_one_screen
     drive_share "cat $OUT/server.log"
