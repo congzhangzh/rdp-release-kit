@@ -29,6 +29,10 @@ mkdir -p "$OUT"
 OUT=$(realpath "$OUT")
 PODMAN=${PODMAN:-podman}
 read -r -a RUN_OPTS <<< "${RUN_OPTS:-}"
+# the shared drives' check: the server's user mounts a FUSE file system (/dev/fuse, and the
+# mount() of CAP_SYS_ADMIN for the image's set-uid fusermount3), as test/linux-host.sh
+FUSE=()
+[ -c /dev/fuse ] && FUSE=(--device /dev/fuse)
 IMAGE=kit-kwin-host-test
 NAME=kit-kwin-host-$$
 
@@ -53,7 +57,7 @@ $PODMAN build -q -t "$IMAGE" "$ctx" > "$OUT/image-build.log" 2>&1 ||
 echo "== client $(basename "$CLIENT_ARCHIVE")"
 # Plasma, like GNOME, needs systemd as PID 1; room for a desktop session (see test/wasm-session.sh)
 $PODMAN run -d --name "$NAME" --hostname kwin-host-test --systemd=always --cap-add SYS_ADMIN,SYS_NICE \
-    --pids-limit 4096 --shm-size=1g --device /dev/udmabuf "${RUN_OPTS[@]}" \
+    --pids-limit 4096 --shm-size=1g --device /dev/udmabuf "${FUSE[@]}" "${RUN_OPTS[@]}" \
     -v "$CLIENT_ARCHIVE":/client.tar.xz:ro -v "$OUT":/out -v "$KIT/test/kwin-host":/t:ro \
     "$IMAGE" > /dev/null || exit 1
 $PODMAN exec "$NAME" bash /t/inside.sh

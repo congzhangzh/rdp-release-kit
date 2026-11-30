@@ -2,7 +2,8 @@
  * clipboard checks (test/kwin-host/inside.sh). Nothing of it is shipped.
  *
  *   clip-tool copy <text>   the text becomes the selection; serves it until something else does
- *   clip-tool paste         prints the selection's text (exit 1: none, or no text)
+ *   clip-tool paste [mime]  prints the selection's text, or its data in that mime type (exit 1:
+ *                           none, or not in that type)
  *   clip-tool types         prints the selection's mime types, one per line
  *
  * As a program of the session that is not the server: KWin 6.8 offers ext_data_control_v1 to
@@ -133,7 +134,7 @@ static void global_remove(void* data, struct wl_registry* registry, uint32_t nam
 static const struct wl_registry_listener registry_listener = { .global = global,
 	                                                           .global_remove = global_remove };
 
-static int paste(struct wl_display* display)
+static int paste(struct wl_display* display, const char* only)
 {
 	static const char* const wanted[] = { "text/plain;charset=utf-8", "text/plain", "UTF8_STRING",
 		                                  "STRING", "TEXT" };
@@ -141,7 +142,10 @@ static int paste(struct wl_display* display)
 		return 1;
 	const struct types* t = ext_data_control_offer_v1_get_user_data(selection);
 	const char* mime = NULL;
-	for (size_t w = 0; !mime && (w < sizeof(wanted) / sizeof(wanted[0])); w++)
+	for (int i = 0; only && !mime && (i < t->count); i++)
+		if (strcmp(t->mime[i], only) == 0)
+			mime = t->mime[i];
+	for (size_t w = 0; !only && !mime && (w < sizeof(wanted) / sizeof(wanted[0])); w++)
 		for (int i = 0; !mime && (i < t->count); i++)
 			if (strcmp(t->mime[i], wanted[w]) == 0)
 				mime = t->mime[i];
@@ -176,7 +180,7 @@ int main(int argc, char** argv)
 {
 	if ((argc < 2) || ((strcmp(argv[1], "copy") == 0) && (argc < 3)))
 	{
-		fprintf(stderr, "usage: clip-tool copy <text> | paste | types\n");
+		fprintf(stderr, "usage: clip-tool copy <text> | paste [mime] | types\n");
 		return 2;
 	}
 	struct wl_display* display = wl_display_connect(NULL);
@@ -200,7 +204,7 @@ int main(int argc, char** argv)
 	wl_display_roundtrip(display);
 
 	if (strcmp(argv[1], "paste") == 0)
-		return paste(display);
+		return paste(display, (argc > 2) ? argv[2] : NULL);
 	if (strcmp(argv[1], "types") == 0)
 	{
 		const struct types* t = selection ? ext_data_control_offer_v1_get_user_data(selection) : NULL;
