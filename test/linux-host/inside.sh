@@ -627,6 +627,10 @@ if [ "$MODE" = gnome ]; then
         'grep -q MonitorReady "$OUT/sound.wlog"'
     check "sound: the server records what the session's sink plays" \
         'journal | grep -q "sound: capturing what the default sink plays"'
+    # GNOME has a sink (its Dummy Output here): the server makes no sink of its own, which it
+    # does only for a session with none (test/kwin-host.sh checks that side)
+    check "sound: a session that has a sink gets no FreeRDP speaker" \
+        '! journal | grep -q "the server made its own" && ! as "pw-cli ls Node" 2> /dev/null | grep -q freerdp-speaker'
     check "sound: the tone reaches the client in Opus, as it plays (4 s, 80 waves)" \
         'grep -q "Opening device with format WAVE_FORMAT_OPUS" "$OUT/sound.wlog" && [ "$(tone_waves sound)" -ge 60 ]' \
         "$(tone_waves sound) waves with sound"
