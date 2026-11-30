@@ -59,6 +59,11 @@ fi
 # the single quotes are for the container's shell
 # shellcheck disable=SC2016
 "$ENGINE" run --rm -e GITHUB_SHA="${GITHUB_SHA:-$(git -C "$KIT" rev-parse HEAD 2> /dev/null)}" -v "$KIT":/kit:ro -v "$SOURCES":/sources -v "$OUT":/out -v "$WORK":/work \
-    "${CACHE[@]}" "${OVERRIDE[@]}" -e OWNER="$(owner)" -e HOST="${HOST:-}" "$IMAGE" \
+    "${CACHE[@]}" "${OVERRIDE[@]}" -e OWNER="$(owner)" -e HOST="${HOST:-}" -e GPL_HOST="${GPL_HOST:-}" "$IMAGE" \
     bash -c '/kit/build/build-sdl3-client.sh /kit /sources /out; rc=$?;
              [ -z "$OWNER" ] || chown -R "$OWNER" /out /work ${CCACHE_DIR:-}; exit $rc'
+# the "-gpl" host (GPL_HOST=1, x265 linked): its corresponding source as release assets beside it
+if [ -n "${GPL_HOST:-}" ]; then
+    SOURCES=$SOURCES "$KIT/build/gpl-sources.sh" --host-gpl "$OUT/gpl-source" \
+        "${GITHUB_SHA:-$(git -C "$KIT" rev-parse HEAD)}"
+fi

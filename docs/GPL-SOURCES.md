@@ -131,3 +131,31 @@ are never moved or deleted, so each commit keeps a lasting name.
 Check out its tag and run `./build-xrdp.sh
 <image>` (its header says how); it fetches the same sources by `sources.lock` and checks each
 one's SHA-256 or commit.
+
+## The "-gpl" Linux host: x265
+
+From the first release that carries it, the release also has a second Linux host,
+`freerdp-host-<version>-linux-x86_64-gpl.tar.xz`: the same shadow server with **x265** (an HEVC
+encoder, GPL-2.0-or-later) linked statically into `freerdp-shadow-cli`, built with
+`HOST=1 GPL_HOST=1 ./build.sh` (FreeRDP's `-DWITH_X265=ON -DWITH_GPL_CODECS=ON`; CMake refuses the
+first without the second). "-gpl" is the last part of its name, so no glob for the default host
+(`freerdp-host-*-linux-<arch>.tar.xz`) takes it. The default host has no x265: FreeRDP's default
+build never links it, the build refuses a default host whose CMake cache has `WITH_X265=ON`, and
+`build/check-no-ffmpeg.sh` fails any archive with x265 code that `build/gpl-allow.txt` does not name.
+
+The -gpl host carries `LICENSE.x265` (x265's COPYING) and `NOTICE.x265`, which names its
+corresponding source, release assets beside it (`build/gpl-sources.sh --host-gpl`, names from
+`gpl_source_host_names` in `build/lib.sh`):
+
+| Asset | What it is |
+|---|---|
+| `gpl-source-x265-<version>.tar.gz` | x265's release tarball exactly as the build fetched it (its SHA-256 in `sources.lock`) |
+| `gpl-source-host-gpl-<version>.<commit8>.tar.xz` | the other sources linked into the host, each archive as fetched, with `SOURCES.txt`: FreeRDP, zlib, OpenSSL, Opus, jansson, dav1d, libfuse, aom, Kvazaar, libei, libpng, FFmpeg (its LGPL decoders) |
+| `gpl-source-kit-build-<kit commit12>.tar.xz` | this kit at the commit that built it, the same asset as the xrdp packages' |
+| `gpl-source-libavm-<commit>.tar.xz` | libavm, the AV2 encoder, the same asset as the xrdp packages' |
+
+x265 is built from its release tarball with no patch of ours, 8 and 10 bit in one static
+library (`x265_dep` in `build/lib.sh`: x265's own `build/linux/multilib.sh` without 12 bit, no
+libnuma, no command line program). The release check fails a release whose -gpl host has x265
+code but lacks `LICENSE.x265` or any of the four assets; the host job also proves the check sees
+x265 at all, by checking the same archive under the default name, which must fail.

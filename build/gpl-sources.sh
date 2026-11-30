@@ -2,6 +2,20 @@
 # The corresponding source of the xrdp packages, as release assets beside them:
 #
 #   build/gpl-sources.sh <out dir> [kit commit]      (default: the kit's HEAD)
+#   build/gpl-sources.sh --host-gpl <out dir> [kit commit]
+#
+# --host-gpl: the "-gpl" Linux host's instead (x265, GPL-2.0-or-later, static in its
+# freerdp-shadow-cli; build.sh with GPL_HOST=1 runs it). Its names come from
+# gpl_source_host_names (build/lib.sh), which also writes them into the host's NOTICE.x265:
+#
+#   gpl-source-x265-<version>.tar.gz            x265's release tarball exactly as fetched (its
+#                                               SHA-256 checked against sources.lock)
+#   gpl-source-host-gpl-<version>.<commit8>.tar.xz  the other sources linked into the host, each
+#                                               archive as fetched, with SOURCES.txt: FreeRDP,
+#                                               zlib, OpenSSL, Opus, jansson, dav1d, libfuse, aom,
+#                                               Kvazaar, libei, libpng, FFmpeg (LGPL decoders)
+#   gpl-source-kit-build-<kit commit12>.tar.xz  and gpl-source-libavm-<commit>.tar.xz: the same
+#                                               assets as the xrdp packages' (below)
 #
 # xrdp links x264 (GPL-2.0-or-later) statically, and the product owner decided (2026-11-27) that
 # we keep it and comply with the GPL: whoever downloads an xrdp package finds, in the same
@@ -30,7 +44,12 @@
 # archive's embedded commit id against the pinned commit. Old gpl-source-*.tar.xz in <out dir>
 # are replaced, so only this build's assets are there.
 set -euo pipefail
-OUTDIR=${1:?usage: gpl-sources.sh <out dir> [kit commit]}
+HOSTGPL=
+if [ "${1:-}" = --host-gpl ]; then
+    HOSTGPL=1
+    shift
+fi
+OUTDIR=${1:?usage: gpl-sources.sh [--host-gpl] <out dir> [kit commit]}
 KIT=$(cd "$(dirname "$0")/.." && pwd)
 KITSHA=${2:-$(git -C "$KIT" rev-parse HEAD)}
 git -C "$KIT" cat-file -e "$KITSHA^{commit}" || { echo "gpl-sources.sh: no kit commit $KITSHA" >&2; exit 1; }
@@ -63,8 +82,77 @@ archive() {
     echo "$file"
 }
 
-read -r X264 XRDP KITTAR AVM < <(gpl_source_names "$KITSHA")
+# libavm: its git archive without what the build never reads, still naming its commit
+avm_asset() {
+    local file id
+    file=$(archive avm)
+    PYTHONUTF8=1 python3 -I "$KIT/build/tar-without.py" "$file" "$WORK/avm.tar" "${AVM_TRIM[@]}"
+    id=$(git get-tar-commit-id < "$WORK/avm.tar") || true
+    [ "$id" = "${SHA[avm]}" ] || { echo "gpl-sources.sh: the trimmed libavm archive lost its commit" >&2; exit 1; }
+    "${XZ[@]}" "$WORK/avm.tar" > "$OUTDIR/$1.part"
+    if [ "$(stat -c %s "$OUTDIR/$1.part")" -gt $AVM_MAX ]; then
+        echo "gpl-sources.sh: $1 is $(stat -c %s "$OUTDIR/$1.part") bytes, over the product owner's 30 MB: trim more (AVM_TRIM) or ask" >&2
+        exit 1
+    fi
+    mv "$OUTDIR/$1.part" "$OUTDIR/$1"
+}
+
+# the kit at its commit
+kit_asset() {
+    git -C "$KIT" archive --format=tar --prefix="rdp-release-kit-${KITSHA:0:12}/" "$KITSHA" |
+        "${XZ[@]}" > "$OUTDIR/$1.part"
+    mv "$OUTDIR/$1.part" "$OUTDIR/$1"
+}
+
 mkdir -p "$OUTDIR"
+if [ -n "$HOSTGPL" ]; then
+    read -r X265 HOSTSRC KITTAR AVM < <(gpl_source_host_names "$KITSHA")
+    # only the -gpl host's own: the xrdp packages' assets may share this folder
+    rm -f "$OUTDIR"/gpl-source-x265-*.tar.gz "$OUTDIR"/gpl-source-host-gpl-*.tar.xz
+
+    # x265: the fetched release tarball itself (fetch checked its SHA-256)
+    file=$(archive x265)
+    cp "$file" "$OUTDIR/$X265.part"
+    mv "$OUTDIR/$X265.part" "$OUTDIR/$X265"
+
+    dir=$WORK/${HOSTSRC%.tar.xz}
+    mkdir -p "$dir"
+    {
+        echo "The sources of the \"-gpl\" Linux host (freerdp-host-*-gpl) of rdp-release-kit $KITSHA,"
+        echo "each archive exactly as the build fetched it (sources.lock: name, version, URL, SHA-256"
+        echo "or git commit). x265's is the release asset $X265, libavm's $AVM, the build scripts"
+        echo "$KITTAR. To build the same package without the network: unpack $KITTAR, put these"
+        echo "archives, x265's (as x265_${VERSION[x265]}.tar.gz) and libavm's (xz -dc $AVM >"
+        echo "avm-${SHA[avm]}.tar) in"
+        # shellcheck disable=SC2088  # the reader's home, written out
+        echo "~/.cache/rdp-release-kit/sources (the build takes what it finds there, checked against"
+        echo "sources.lock) and run HOST=1 GPL_HOST=1 ./build.sh in the kit (its header says how)."
+        echo
+    } > "$dir/SOURCES.txt"
+    for name in freerdp_linux_host zlib openssl opus jansson dav1d libfuse aom kvazaar libei libpng ffmpeg; do
+        file=$(archive "$name")
+        cp "$file" "$dir/"
+        printf '%s %s %s %s\n    %s sha256 %s\n' "$name" "${VERSION[$name]}" "${URL[$name]}" "${SHA[$name]}" \
+            "$(basename "$file")" "$(sha256sum "$file" | cut -d' ' -f1)" >> "$dir/SOURCES.txt"
+    done
+    {
+        echo
+        echo "Not in this archive:"
+        echo "x265 ${VERSION[x265]} (GPL-2.0-or-later): $X265"
+        echo "libavm ${VERSION[avm]} ${URL[avm]#git+} commit ${SHA[avm]} (BSD-3-Clause-Clear): $AVM,"
+        echo "    its git archive without ${AVM_TRIM[*]} (none of it read by the build)"
+    } >> "$dir/SOURCES.txt"
+    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$WORK" -cf - "${HOSTSRC%.tar.xz}" |
+        "${XZ[@]}" > "$OUTDIR/$HOSTSRC.part"
+    mv "$OUTDIR/$HOSTSRC.part" "$OUTDIR/$HOSTSRC"
+
+    avm_asset "$AVM"
+    kit_asset "$KITTAR"
+    ls -l "$OUTDIR"/gpl-source-*
+    exit 0
+fi
+
+read -r X264 XRDP KITTAR AVM < <(gpl_source_names "$KITSHA")
 rm -f "$OUTDIR"/gpl-source-*.tar.xz
 
 # x264: the fetched tar itself
@@ -107,21 +195,7 @@ tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$WORK" -cf - 
     "${XZ[@]}" > "$OUTDIR/$XRDP.part"
 mv "$OUTDIR/$XRDP.part" "$OUTDIR/$XRDP"
 
-# libavm: its git archive without what the build never reads, still naming its commit
-file=$(archive avm)
-PYTHONUTF8=1 python3 -I "$KIT/build/tar-without.py" "$file" "$WORK/avm.tar" "${AVM_TRIM[@]}"
-id=$(git get-tar-commit-id < "$WORK/avm.tar") || true
-[ "$id" = "${SHA[avm]}" ] || { echo "gpl-sources.sh: the trimmed libavm archive lost its commit" >&2; exit 1; }
-"${XZ[@]}" "$WORK/avm.tar" > "$OUTDIR/$AVM.part"
-if [ "$(stat -c %s "$OUTDIR/$AVM.part")" -gt $AVM_MAX ]; then
-    echo "gpl-sources.sh: $AVM is $(stat -c %s "$OUTDIR/$AVM.part") bytes, over the product owner's 30 MB: trim more (AVM_TRIM) or ask" >&2
-    exit 1
-fi
-mv "$OUTDIR/$AVM.part" "$OUTDIR/$AVM"
-
-# the kit at its commit
-git -C "$KIT" archive --format=tar --prefix="rdp-release-kit-${KITSHA:0:12}/" "$KITSHA" |
-    "${XZ[@]}" > "$OUTDIR/$KITTAR.part"
-mv "$OUTDIR/$KITTAR.part" "$OUTDIR/$KITTAR"
+avm_asset "$AVM"
+kit_asset "$KITTAR"
 
 ls -l "$OUTDIR"/gpl-source-*.tar.xz

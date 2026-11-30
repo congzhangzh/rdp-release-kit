@@ -5,3 +5,4 @@
 #   sources=<glob>,<glob>...  the same upload must hold an asset matching each glob (the source)
 #   licence=<file name>       the archive itself must hold a file of that name (the licence)
 xrdp[_-]0.* sources=gpl-source-x264-*.tar.xz,gpl-source-xrdp-*.tar.xz,gpl-source-kit-build-*.tar.xz,gpl-source-libavm-*.tar.xz licence=LICENSE.x264 x264 in xrdp, GPL complied (source + licence shipped), PO 2026-11-27
+freerdp-host-*-linux-*-gpl.tar.xz sources=gpl-source-x265-*.tar.gz,gpl-source-host-gpl-*.tar.xz,gpl-source-kit-build-*.tar.xz,gpl-source-libavm-*.tar.xz licence=LICENSE.x265 x265 in the -gpl Linux host only, GPL complied (source + licence shipped), Boss Cong's a+b 2026-11-30, the RM's licence call
