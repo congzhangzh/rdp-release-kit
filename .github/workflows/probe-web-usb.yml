@@ -76,7 +76,15 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb websockify usbutils
+          # the host takes PAM, libsystemd, PipeWire and the X11 libraries from the system (pins.notes):
+          # probe-usb-host's list (run 46246183385). Run 46330532630 had none of them: the server never
+          # started ("libpipewire-0.3.so.0: cannot open shared object file")
+          sudo apt-get install -y -qq --no-install-recommends xvfb websockify usbutils libx11-6 libxext6 \
+              libxfixes3 libxinerama1 libxtst6 libpulse0 libxcursor1 libxi6 libxrandr2 libxss1 \
+              libxkbcommon0 libpam0g libsystemd0 libpipewire-0.3-0t64 libxdamage1
+          if ldd host/bin/freerdp-shadow-cli | grep "not found"; then
+            echo "the host still misses a library (above)" >&2; exit 1
+          fi
           google-chrome --version
           node --version
 
