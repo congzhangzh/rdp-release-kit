@@ -42,7 +42,7 @@ jobs:
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-          KWIN_FREERDP: ${{ inputs.freerdp || 'e92aa23dba4e02a0201eadb3f96381ba08c6a0da' }}
+          KWIN_FREERDP: ${{ inputs.freerdp || '06bb846f6ebbc34b0c319952c371f5a7a5433574' }}
         run: test/kwin-host.sh "$(ls dl/client/sdl3-freerdp-*-linux-x86_64.tar.xz)" out
       - uses: actions/upload-artifact@v7
         if: always()
