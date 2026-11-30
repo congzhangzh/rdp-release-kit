@@ -74,9 +74,9 @@ connect() {
     local name=$1
     shift
     WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
-        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$name.wlog" DISPLAY=:99 \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$name.wlog" DISPLAY="${DISPLAY_:-:99}" \
         "$CLIENT" /v:127.0.0.1:"${PORT_:-3388}" /u:"${USER_:-tester}" /p:"${PASS_:-$PW}" /cert:ignore /sec:tls \
-        /size:1280x800 "$@" > "$OUT/$name.out" 2>&1 &
+        /size:"${SIZE_:-1280x800}" "$@" > "$OUT/$name.out" 2>&1 &
     CPID=$!
 }
 # ends <seconds>: waits that long at most for the client to end by itself, then stops it;
@@ -339,6 +339,47 @@ fullscreen_close() {
     sleep 2
     check "fullscreen-close: with the publisher thread the client shows GNOME's picture after a full-screen window closed (3 of 3 >= 25 dB)" \
         '[ "$runs" = 3 ] && [ "$bad" = 0 ]' "$bad of $runs below 25 dB"
+}
+
+# fullscreen_close_headless: #459 in the conditions it was found in (2026-11-21): the server's own
+# virtual monitor of a headless GNOME behind sesman (RecordVirtual), a 2560x1440 client, a
+# full-screen window that animates closed while it is connected. A/B in one binary, alternating
+# three times (sesman passes FREERDP_SHADOW_MUTTER_PUBLISHER on to the server it starts): off (as
+# release .8) and the publisher thread, both recorded: the client's picture after the close
+# against its picture of the desktop before the window opened (PSNR; the bug's runs: 8.7 dB, good
+# ones about 41). Kit run 46418137854 on GNOME's own monitor (the user unit) did not reproduce it.
+fullscreen_close_headless() {
+    local mode n before wid db
+    Xvfb :98 -noreset -screen 0 2560x1440x24 > "$OUT/xvfb-client-1440.log" 2>&1 &
+    local xpid=$!
+    sleep 2
+    for n in 1 2 3; do
+        for mode in off on; do
+            printf '[Service]\nEnvironment=FREERDP_SHADOW_MUTTER_PUBLISHER=%s\n' "$mode" \
+                > /etc/systemd/system/freerdp-shadow-sesman.service.d/publisher.conf
+            systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+            as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+            for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
+            before=$(other_shadow | wc -l)
+            DISPLAY_=:98 SIZE_=2560x1440 USER_=other PASS_=other-pw connect "fsclose-headless-$mode-$n" /gfx:AV2:off
+            for _ in $(seq 60); do other_shadow | tail -n +"$((before + 1))" | grep -q "is activated" && break; sleep 1; done
+            sleep 8
+            wid=$(DISPLAY=:98 xdotool search --pid $CPID 2> /dev/null | tail -1)
+            DISPLAY=:98 import -window "${wid:-root}" "$OUT/fsclose-headless-$mode-$n-before.png" 2> /dev/null
+            as_other "systemd-run --user --unit=fs-anim --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 2560 1440" >> "$OUT/units.log" 2>&1
+            sleep 15
+            as_other "systemctl --user stop fs-anim" >> "$OUT/units.log" 2>&1
+            sleep 12
+            DISPLAY=:98 import -window "${wid:-root}" "$OUT/fsclose-headless-$mode-$n-after.png" 2> /dev/null
+            db=$(compare -metric PSNR "$OUT/fsclose-headless-$mode-$n-before.png" "$OUT/fsclose-headless-$mode-$n-after.png" null: 2>&1 | grep -oE '^[0-9.]+|^inf' | head -1)
+            record "fullscreen-close headless (RecordVirtual 2560x1440): publisher $mode, run $n: ${db:-?} dB ($(other_shadow | tail -n +"$((before + 1))" | grep -oE 'frames published [a-zA-Z ]+' | tail -1); $(other_shadow | tail -n +"$((before + 1))" | grep -oE 'AV1 2560x1440 [^:]*: [0-9]+ frames in [0-9.]+ s \([0-9.]+ fps\), encode avg [0-9.]+ ms' | tail -1))"
+            kill $CPID 2> /dev/null; sleep 2
+        done
+    done
+    rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/publisher.conf
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    kill $xpid 2> /dev/null
 }
 
 # soak <seconds>: his daily load in a sesman session, backlog item 1's done-means (10 min of video,
@@ -764,9 +805,13 @@ if [ "$MODE" = gnome ]; then
     kill $CPID 2> /dev/null; sleep 3
     # several screens, and (recorded) removed and plugged while connected, a client's scale
     monitors_sway other_shadow
+    # a still desktop for the next two: the clock window goes
+    pkill -u other -x foot
+    # #459 in its own conditions (RecordVirtual, 2560x1440): a full-screen window closed, A/B
+    mkdir -p /etc/systemd/system/freerdp-shadow-sesman.service.d
+    fullscreen_close_headless
     # backlog item 1: 10 minutes of video, sound, typing and scrolling, measured
     soak 600
-    pkill -u other -x foot
     check "sesman headless: the GNOME keeps running after the client leaves" \
         'systemctl is-active --quiet freerdp-sesman-gnome-other.service'
     sesman > "$OUT/sesman.log"
