@@ -152,6 +152,41 @@ multimon_one() {
         '! $log | grep -qE "TS_UD_CS_MONITOR_EX\)::monitorCount [0-9]+ != expected"'
     record "multimon-one: lone TS_UD_CS_MONITOR_EX skipped by the server: $($log | grep -c 'TS_UD_CS_MONITOR_EX without TS_UD_CS_MONITOR: ignored') (0 with the .5 client)"
 }
+# modes_one_screen: /multimon and /span on the runner's one screen (1600x1000, Xvfb :99). Both log
+# in and get frames, and the client's decision about the server's monitor list (its log: "server
+# layout: Reset Graphics WxH, N monitor(s)", then the decision) is the right one:
+# - /multimon follows a list that is not its own (here the desktop's own 1280x800 monitor:
+#   letterboxed on the screen, as designed), and keeps its windows for its own list ("same as
+#   sent", e.g. sesman's virtual monitor at the client's size);
+# - /span asks for one desktop (no monitor data), and never follows: "no follow (/span)", the
+#   client's FreeRDP 05d0cb311 (before it, with two screens, the whole desktop went onto one
+#   and the other stayed black: Boss Cong, 2026-11-30). Two screens need TestSDLServerLayout's
+#   matrix: CI has one.
+modes_one_screen() {
+    local n mode line reset want
+    for mode in multimon span; do
+        connect "mode-$mode" /gfx:AV2:off "/$mode"
+        sleep 15
+        n=$(frames "mode-$mode" AV1)
+        check "/$mode on one screen: the session holds, at least 20 frames in AV1" \
+            'kill -0 $CPID && [ "${n:-0}" -ge 20 ]' "$(codecs "mode-$mode")"
+        reset=$(grep -oE 'server layout: Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor' "$OUT/mode-$mode.wlog" 2> /dev/null | tail -1)
+        line=$(grep -oE 'server layout: (no )?follow \([^)]*\)' "$OUT/mode-$mode.wlog" 2> /dev/null | tail -1)
+        if [ "$mode" = multimon ]; then
+            if [ "$reset" = "server layout: Reset Graphics 1600x1000, 1 monitor" ]; then
+                want="server layout: no follow (same as sent)"
+            else
+                want="server layout: follow (the server's 1 monitors)"
+            fi
+        else
+            want="server layout: no follow (/span)"
+        fi
+        check "/$mode on one screen: the client's decision fits the server's list" \
+            '[ -n "$reset" ] && [ "$line" = "$want" ]' "${reset#server layout: }; ${line:-no decision line}"
+        kill $CPID 2> /dev/null
+        sleep 2
+    done
+}
 # cpu <pid> <seconds>: the process's CPU use over that time, in % of one core
 cpu() {
     local t0 t1
@@ -281,6 +316,8 @@ if [ "$MODE" = gnome ]; then
     i420 journal
     # one monitor picked (rdp-kit-client: /multimon /monitors:<id>)
     multimon_one journal
+    # /multimon and /span: both work, neither follows the server onto one screen
+    modes_one_screen
     as "pkill -x foot"
 
     # sound: what the session plays (the tone, 4 s) reaches the client in Opus, as it
@@ -519,6 +556,7 @@ else
     # AV1 4:2:0, the xterm's clock changing
     i420 "cat $OUT/server.log"
     multimon_one "cat $OUT/server.log"
+    modes_one_screen
     # (the X11 subsystem checks the login after the activation: what counts is
     # the refusal, and that no frame reached the client)
     before=$(wc -l < "$OUT/server.log")
