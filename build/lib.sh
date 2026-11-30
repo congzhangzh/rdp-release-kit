@@ -384,20 +384,34 @@ gpl_source_names() {
         "gpl-source-kit-build-${1:0:12}.tar.xz gpl-source-libavm-${SHA[avm]}.tar.xz"
 }
 
-# gpl_host_notice <package dir>: x265's licence (LICENSE.x265) and the notice saying where the
-# corresponding source is (NOTICE.x265), at the top of the "-gpl" host's archive
+# gpl_host_notice <package dir>: at the top of the "-gpl" host's archive, x265's licence
+# (LICENSE.x265, its COPYING: GPL-2.0-or-later), the GNU GPL version 3 under which the package as a
+# whole is distributed (LICENSE.GPL-3.0: FreeRDP's Apache-2.0 is compatible with GPLv3, not with
+# GPLv2 alone; the RM's licence call, 2026-11-30), and the notice that says so and where the
+# corresponding source is (NOTICE.x265). The GPLv3 text is FFmpeg's COPYING.GPLv3, from a source
+# the host already pins, checked against the canonical gpl-3.0.txt's SHA-256
+GPL3_SHA256=8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903
 gpl_host_notice() {
-    local pkg=$1 src_x265 src_host src_kit src_avm
+    local pkg=$1 src_x265 src_host src_kit src_avm ff
     cp "$WORK/src/x265/COPYING" "$pkg/LICENSE.x265"
     grep -q 'GNU GENERAL PUBLIC LICENSE' "$pkg/LICENSE.x265"
+    ff=$(fetch ffmpeg)
+    tar -xJOf "$ff" "ffmpeg-${VERSION[ffmpeg]}/COPYING.GPLv3" > "$pkg/LICENSE.GPL-3.0"
+    [ "$(sha256sum < "$pkg/LICENSE.GPL-3.0" | cut -d' ' -f1)" = "$GPL3_SHA256" ] ||
+        { echo "GPL_HOST=1: FFmpeg's COPYING.GPLv3 is not the GNU GPL v3 text" >&2; return 1; }
     read -r src_x265 src_host src_kit src_avm < <(gpl_source_host_names "${GITHUB_SHA:-unknown}")
     {
         echo 'This is the "-gpl" build of FreeRDP'"'"'s shadow server for Linux (freerdp-host-*-gpl). It contains x265'
         echo "(https://bitbucket.org/multicoreware/x265_git), release ${VERSION[x265]}, linked statically"
         echo "into freerdp-shadow-cli as its HEVC encoder. x265 is free software under the GNU General"
         echo "Public License, version 2 or later (GPL-2.0-or-later): LICENSE.x265 beside this file is its"
-        echo "licence, and this package as a whole is distributed under the GPL's terms. The default"
-        echo 'build (freerdp-host-<version>-linux-<arch>.tar.xz, no "-gpl") contains no x265.'
+        echo "licence."
+        echo
+        echo "This package as a whole is distributed under the GNU General Public License, version 3"
+        echo "(LICENSE.GPL-3.0 beside this file): FreeRDP (Apache-2.0) is compatible with GPLv3 and x265"
+        echo "may be used under GPLv3 (\"or later\"). The other libraries in it keep their own licences"
+        echo "(licenses/), which allow that. The default build (freerdp-host-<version>-linux-<arch>.tar.xz,"
+        echo 'no "-gpl") contains no x265 and is not under the GPL.'
         echo
         echo "The corresponding source is published with this package: the GitHub release of"
         echo "rdp-release-kit (https://github.com/congzhangzh/rdp-release-kit/releases) that holds it"
