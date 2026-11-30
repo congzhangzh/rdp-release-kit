@@ -13,6 +13,12 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **FreeRDP 20261130.9: on upstream FreeRDP 3.34.0** (release manager; freerdp-comp-shadow-g9): our whole stack
+  (245 commits) now sits on upstream's release 3.34.0 of 2026-11-30 instead of master of 11-20. Two upstream 3.34.0
+  bugs fixed on the way: the GFX EndFrame carried frame id 0 (the client acknowledged 0, so our flow control would have
+  held every frame after the 8th), and the Windows drive hotplug stored a window class ATOM in an HINSTANCE (3.34.0 did
+  not build with llvm-mingw). README x4, Licences: the HEVC patent line (the Linux and Windows clients decode HEVC in
+  software with FFmpeg, LGPL; elsewhere the GPU's or the system's codec).
 - **FreeRDP 20261130.8: no stale areas after a dropped round** (release manager; freerdp-comp-shadow-g8): when the
   server drops an update round a slow client did not take, it now tells that client, which asks for the whole screen
   (like a Refresh Rect), so no stale areas stay (the fix of 2026-11-13, never picked until now; TestShadowMissedRounds).

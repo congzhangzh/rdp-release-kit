@@ -219,3 +219,5 @@ gnome-remote-desktop 和任何其他 RDP 服务器也是同样的做法。
 FreeType（FTL）、OpenSSL（Apache-2.0）、Opus 和 dav1d（BSD）、zlib 和
 jansson（MIT 风格）。它们的许可证文本在每个压缩包的
 `licenses/` 目录下。
+
+HEVC 受专利保护。Linux 和 Windows 客户端用 FFmpeg（LGPL）以软件方式解码 HEVC；其他情况下，HEVC 使用你的显卡或操作系统自带的编解码器。商业用户请自行确认 HEVC 的授权。

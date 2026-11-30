@@ -226,3 +226,5 @@ gnome-remote-desktopやその他のRDPサーバーにも、同じことが当て
 クライアントは、FreeRDP(Apache-2.0)、SDL3とSDL3_ttf(zlib)、FreeType(FTL)、OpenSSL(Apache-2.0)、
 Opusとdav1d(BSD)、zlibとjansson(MIT系)を組み合わせています。各ライセンス文は、各アーカイブの
 `licenses/` に入っています。
+
+HEVCは特許の対象です。LinuxとWindowsのクライアントはFFmpeg(LGPL)でHEVCをソフトウェアでデコードします。それ以外では、HEVCはGPUまたはOSのコーデックを使います。商用で使う場合は、HEVCのライセンスをご自身で確認してください。

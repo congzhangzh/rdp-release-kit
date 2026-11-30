@@ -229,3 +229,5 @@ Le client combine FreeRDP (Apache-2.0), SDL3 et SDL3_ttf (zlib),
 FreeType (FTL), OpenSSL (Apache-2.0), Opus et dav1d (BSD), zlib et
 jansson (style MIT). Le texte de leurs licences se trouve dans chaque archive sous
 `licenses/`.
+
+HEVC est couvert par des brevets. Les clients Linux et Windows décodent HEVC en logiciel avec FFmpeg (LGPL) ; ailleurs, HEVC passe par le codec de votre carte graphique ou de votre système. Les utilisateurs commerciaux doivent vérifier leur propre licence HEVC.
