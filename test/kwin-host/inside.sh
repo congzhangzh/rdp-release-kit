@@ -25,6 +25,11 @@ check() {  # check <name> <condition> [detail]
 }
 record() { echo "RECORD  $*"; }
 finish() {
+    # what the session did, also when a check stopped the run early
+    journalctl --no-pager > "$OUT/journal.log" 2>&1
+    journalctl --no-pager _UID=1000 > "$OUT/journal-tester.log" 2>&1
+    ls -la "$RUN" > "$OUT/run-user.txt" 2>&1
+    ps -u tester -o pid,ppid,etime,cmd > "$OUT/ps-tester.txt" 2>&1
     echo "== $pass passed, $fail failed"
     [ "$fail" = 0 ]
     exit $?
@@ -48,17 +53,26 @@ check "the user's systemd and session bus" '[ -S "$RUN/bus" ]'
 [ -S "$RUN/bus" ] || finish
 as() {
     su tester -s /bin/bash -c "export XDG_RUNTIME_DIR=$RUN DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN/bus \
-        WAYLAND_DISPLAY=wayland-0 HOME=/home/tester; cd; $*"
+        WAYLAND_DISPLAY=${WL:-wayland-0} HOME=/home/tester; cd; $*"
 }
 
 # Plasma: KWin on its virtual backend at 1280x800, then the shell
 as "systemd-run --user --unit=kit-plasma -p StandardOutput=append:$OUT/plasma.log \
     -p StandardError=append:$OUT/plasma.log /bin/sh /t/start-plasma.sh" > "$OUT/systemd-run.log" 2>&1
-for _ in $(seq 90); do [ -S "$RUN/wayland-0" ] && pgrep -u tester -x plasmashell > /dev/null && break; sleep 1; done
-check "a headless Plasma: KWin's Wayland socket and plasmashell" \
-    '[ -S "$RUN/wayland-0" ] && pgrep -u tester -x plasmashell > /dev/null' \
-    "$(pgrep -u tester -l -x 'kwin_wayland|plasmashell' | tr '\n' ' ')"
-[ -S "$RUN/wayland-0" ] || finish
+# the server needs KWin only (its cast and its input); the shell is the desktop on top. KWin's
+# socket: the first wayland-<n> in the runtime folder
+WL=
+for _ in $(seq 60); do
+    for s in "$RUN"/wayland-[0-9]; do [ -S "$s" ] && WL=${s##*/} && break; done
+    [ -n "$WL" ] && break
+    sleep 1
+done
+check "KWin on its virtual backend: its Wayland socket" '[ -n "$WL" ]' \
+    "${WL:-none}; $(pgrep -u tester -l -x kwin_wayland | tr '\n' ' ')"
+[ -n "$WL" ] || finish
+for _ in $(seq 180); do pgrep -u tester -x plasmashell > /dev/null && break; sleep 1; done
+check "a headless Plasma: plasmashell runs" 'pgrep -u tester -x plasmashell > /dev/null' \
+    "$(pgrep -u tester -l -x 'kwin_wayland|ksmserver|plasmashell|startplasma-wayland' | tr '\n' ' ')"
 sleep 5
 as "wayland-info" > "$OUT/wayland-info.txt" 2>&1
 record "KWin's globals: $(grep -oE "'(zkde_screencast_unstable_v1|org_kde_kwin_fake_input)'.*version: [0-9]+" \
@@ -66,7 +80,7 @@ record "KWin's globals: $(grep -oE "'(zkde_screencast_unstable_v1|org_kde_kwin_f
 
 # the server, in the session: the KWin subsystem by name, its log in the out folder
 as "systemd-run --user --unit=kit-shadow -p StandardOutput=append:$OUT/server.log \
-    -p StandardError=append:$OUT/server.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=wayland-0 \
+    -p StandardError=append:$OUT/server.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=$WL \
     /opt/kwin-shadow/bin/freerdp-shadow-cli /port:3388 /subsystem:KWin" >> "$OUT/systemd-run.log" 2>&1
 for _ in $(seq 30); do grep -qiE ":0D3C [0:]+ 0A" /proc/net/tcp /proc/net/tcp6 && break; sleep 1; done
 check "the server picks KWin and shares its output" \
@@ -93,7 +107,7 @@ check "a PAM login of tester gets frames in AV1" 'kill -0 $CPID && [ "$(frames)"
 DISPLAY=:99 import -window root "$OUT/client-1-connected.png" 2> /dev/null
 
 # keys: a terminal of its own, a click into it, a line typed
-as "systemd-run --user --unit=kit-foot -E WAYLAND_DISPLAY=wayland-0 foot --maximized" >> "$OUT/systemd-run.log" 2>&1
+as "systemd-run --user --unit=kit-foot -E WAYLAND_DISPLAY=$WL foot --maximized" >> "$OUT/systemd-run.log" 2>&1
 sleep 5
 WID=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
 DISPLAY=:99 xdotool mousemove --window "$WID" 640 400 click 1
@@ -114,5 +128,4 @@ record "the server's subsystem line: $(grep -oE "(subsystem|KWin)[^\"]{0,120}" "
 
 kill $CPID 2> /dev/null
 as "systemctl --user stop kit-foot kit-shadow kit-plasma" 2> /dev/null
-journalctl --no-pager > "$OUT/journal.log" 2>&1
 finish
