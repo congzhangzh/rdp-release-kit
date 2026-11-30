@@ -37,7 +37,7 @@ FROM docker.io/library/archlinux:base
 # Plasma (KWin 6.8, the shell), a terminal, Mesa for the software renderer, Xwayland, PipeWire;
 # the client's X server and tools; what the server links against
 RUN pacman -Syu --noconfirm --needed systemd polkit procps-ng psmisc iproute2 \
-        kwin plasma-workspace breeze breeze-icons noto-fonts foot wayland-utils \
+        kwin plasma-workspace plasma-desktop breeze breeze-icons noto-fonts foot wayland-utils \
         mesa xorg-xwayland pipewire pipewire-pulse wireplumber \
         xorg-server-xvfb xorg-xauth xdotool imagemagick \
         libxcursor libxi libxrandr libxss libxkbcommon libxdamage libxinerama libxtst \
