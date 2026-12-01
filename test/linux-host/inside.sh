@@ -58,6 +58,75 @@ install_host() {
 }
 # listening sockets on port 3388 (0D3C), the kit's shadow port, or the hex port given, from /proc/net/tcp,
 # whose addresses are hex: 0100007F is 127.0.0.1, 00000000 any address
+# soak <seconds>: a daily load in a sesman session (backlog item 1's done-means: 10 min of video,
+# typing and scrolling: no crackle, no ghost that lasts), measured on the headless GNOME: a window
+# animating (the video), the tone over and over (its sound), a terminal scrolling, keys typed.
+# g8's soak (kit-soak-g7), with the load made visible: on x86_64 its 960x540 video went under the
+# terminal opened after it, GNOME had nothing to paint 9 frames in 10, and the soak measured 6 fps
+# of its own content (trace run 46585791086). Now the terminal comes first and a 640x360 video
+# last, beside it (GNOME places a new window where it fits), and the client's picture is kept at
+# 30 s and at the end. Recorded: the server's gfx periods, the client's frames and longest gaps,
+# the sound's waves and delay. The only check: the session holds.
+soak() {
+    local secs=${1:-600} start end wid before frames waves gaps shot30=0 _
+    printf '[Service]\nEnvironment=FREERDP_SHADOW_GFX_STATS_PERIOD=5 FREERDP_SHADOW_SOUND_DELAY_LOG=10\n' \
+        > /etc/systemd/system/freerdp-shadow-sesman.service.d/soak.conf
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
+    before=$(other_shadow | wc -l)
+    USER_=other PASS_=other-pw connect soak /gfx:AV2:off /sound:sys:fake /dynamic-resolution
+    for _ in $(seq 60); do other_shadow | tail -n +"$((before + 1))" | grep -q "is activated" && break; sleep 1; done
+    sleep 5
+    as_other "nohup foot sh -c '$CLOCK' > /tmp/foot-soak.log 2>&1 &"
+    sleep 3
+    as_other "systemd-run --user --unit=soak-video --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 640 360 window" >> "$OUT/units.log" 2>&1
+    as_other "systemd-run --user --unit=soak-sound bash -c '$(declare -f play_tone); TONE=$TONE; while :; do play_tone; done'" >> "$OUT/units.log" 2>&1
+    sleep 3
+    wid=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
+    start=$SECONDS
+    end=$((start + secs))
+    while [ $SECONDS -lt $end ] && kill -0 $CPID 2> /dev/null; do
+        if [ "$shot30" = 0 ] && [ $((SECONDS - start)) -ge 30 ]; then
+            DISPLAY=:99 import -window "${wid:-root}" "$OUT/soak-30s.png" 2> /dev/null
+            shot30=1
+        fi
+        DISPLAY=:99 xdotool mousemove --window "$wid" 900 500 2> /dev/null
+        DISPLAY=:99 xdotool type --delay 60 "echo soak $((SECONDS - start)) s" 2> /dev/null
+        DISPLAY=:99 xdotool key Return 2> /dev/null
+        DISPLAY=:99 xdotool click --repeat 15 --delay 40 4 2> /dev/null
+        DISPLAY=:99 xdotool click --repeat 15 --delay 40 5 2> /dev/null
+        sleep 4
+    done
+    DISPLAY=:99 import -window "${wid:-root}" "$OUT/soak-end.png" 2> /dev/null
+    check "soak: the sesman session holds $secs s of video, sound, typing and scrolling" 'kill -0 $CPID' \
+        "$((SECONDS - start)) s"
+    kill $CPID 2> /dev/null; sleep 3
+    as_other "systemctl --user stop soak-video soak-sound; pkill -x foot" >> "$OUT/units.log" 2>&1
+    other_shadow | tail -n +"$((before + 1))" > "$OUT/soak-server.log"
+    frames=$(frames soak AV1)
+    waves=$(tone_waves soak)
+    # the longest gaps between two frames the client got (its log's clock, ms)
+    gaps=$(grep 'Got GFX RDPGFX_CODECID_AV1' "$OUT/soak.wlog" 2> /dev/null | sed -E 's/^\[([0-9]+):([0-9]+):([0-9]+):([0-9]+)\].*/\1 \2 \3 \4/' |
+        awk '{ t = (($1 * 60 + $2) * 60 + $3) * 1000 + $4; if (p) { g = t - p; if (g < 0) g += 86400000; if (g > m) m = g; if (g > 500) n5++; if (g > 1000) n1++ } p = t }
+             END { printf "longest %d ms, %d over 500 ms, %d over 1 s", m, n5, n1 }')
+    {
+        echo "soak $secs s, $(date -u +%FT%TZ)"
+        echo "client: $frames AV1 frames ($(awk -v f="$frames" -v s="$secs" 'BEGIN { printf "%.1f", f / s }')/s), gaps: $gaps"
+        echo "client: $waves waves with sound (the tone: $((secs * 20)) at 50 ms a wave)"
+        echo "server gfx periods (captured, sent, held, merged):"
+        grep -oE 'gfx [0-9.]+ s: captured [0-9]+ \([^)]*\), sent [0-9]+ \([^)]*\), held [0-9]+, merged [0-9]+' "$OUT/soak-server.log" |
+            awk '{ c += $5; s += $8; h += $11; m += $13; n++ } END { printf "  %d periods: captured %d, sent %d, held %d, merged %d\n", n, c, s, h, m }'
+        echo "server sound delay (each line ~10 s):"
+        grep -oE 'sound delay: .*' "$OUT/soak-server.log" | sed 's/^/  /' | tail -60
+    } > "$OUT/soak-numbers.txt"
+    record "soak: $(sed -n 2,4p "$OUT/soak-numbers.txt" | tr '\n' ';')"
+    record "soak: sound delay, the worst line: $(grep -oE 'max [0-9]+' "$OUT/soak-server.log" | sort -k2 -n | tail -1)"
+    rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/soak.conf
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+}
+
 listeners() { awk -v port=":${1:-0D3C}\$" '$4 == "0A" && $2 ~ port { print $2 }' /proc/net/tcp /proc/net/tcp6; }
 # udp_sockets <pid>: the UDP sockets that process holds (local address:port, hex), from its
 # descriptors' socket inodes and /proc/net/udp{,6}: the host has UDP built in, but its unit
@@ -1113,6 +1182,11 @@ if [ "$MODE" = gnome ]; then
     check "sesman headless: a full-screen window closed, the client ends on the desktop (3 of 3, #459)" \
         '[ "$fsclose" = "desktop desktop desktop " ]' \
         "${fsclose}; asked Mutter for a whole frame $(other_shadow | grep -c "asking Mutter for a whole frame") time(s)"
+    # the soak, on request (SOAK_SECS from test/linux-host.sh)
+    if [ "${SOAK_SECS:-0}" -gt 0 ]; then
+        mkdir -p /etc/systemd/system/freerdp-shadow-sesman.service.d
+        soak "$SOAK_SECS"
+    fi
     sesman > "$OUT/sesman.log"
     sesman_shadow > "$OUT/sesman-shadow.log"
     other_shadow > "$OUT/sesman-shadow-other.log"

@@ -19,6 +19,9 @@
 # Both: an AV1 4:2:0 session (/gfx:AV1:i420), confirmed by the client's log and
 #   encoded as I420 by the server's own numbers (codec.av1 at DEBUG, WLOG_FILTER).
 #
+# SOAK_SECS=<seconds> (gnome) adds the soak: a sesman session under a daily load for that long
+# (off by default: 600 s would double the job).
+#
 # The archives default to the newest in dist/. Logs and screenshots go to
 # dist/test/linux-host-<mode>/. PODMAN=<command> runs another podman (CI: a
 # rootful one), RUN_OPTS=<options> adds options to the container.
@@ -62,7 +65,7 @@ echo "== $MODE: $(basename "$HOST_ARCHIVE"), client $(basename "$CLIENT_ARCHIVE"
 if [ "$MODE" = gnome ]; then
     $PODMAN run -d --name "$NAME" --hostname linux-host-test --systemd=always "${RUN_OPTS[@]}" "${FUSE[@]}" \
         "${MOUNTS[@]}" "$IMAGE" > /dev/null || exit 1
-    $PODMAN exec "$NAME" bash /t/inside.sh gnome
+    $PODMAN exec -e SOAK_SECS="${SOAK_SECS:-0}" "$NAME" bash /t/inside.sh gnome
     status=$?
     $PODMAN rm -f "$NAME" > /dev/null 2>&1
 else
