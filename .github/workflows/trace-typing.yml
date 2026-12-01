@@ -6,7 +6,7 @@
 name: trace-typing
 on:
   push:
-    branches: [kit-trace-typing-2]
+    branches: [kit-trace-typing-3]
   workflow_dispatch:
     inputs:
       run:
@@ -22,10 +22,10 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
-        # before: the trace build with the client's decode and present lines; after: + the input thread
+        # before: the trace build + the input thread; after: + encode a copy (6e114acca ported)
         variant:
-          - { name: before, sha: 2cb64f399bc3f2180f7a2173d3b1d5e6ad928b72 }
-          - { name: after, sha: 0712c013b7b179e75c46cbb47c67c041b5cfa352 }
+          - { name: before, sha: 0712c013b7b179e75c46cbb47c67c041b5cfa352 }
+          - { name: after, sha: aa61fdc0d25045ca066d5b39fc64d24b1cea76b1 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 200
     env:
