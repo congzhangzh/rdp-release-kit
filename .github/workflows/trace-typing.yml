@@ -6,7 +6,7 @@
 name: trace-typing
 on:
   push:
-    branches: [kit-trace-typing]
+    branches: [kit-trace-typing-2]
   workflow_dispatch:
     inputs:
       run:
@@ -22,8 +22,12 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        # before: the trace build with the client's decode and present lines; after: + the input thread
+        variant:
+          - { name: before, sha: bc76968fa6216ced6c2c70066b19c2b44162cd39 }
+          - { name: after, sha: ae336ecc40c52a71ee36b29b68e0efa436a3b979 }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 200
     env:
       FROM_RUN: ${{ inputs.run || '46570244855' }}
     steps:
@@ -43,17 +47,19 @@ jobs:
           restore-keys: |
             ccache-linux-host-${{ runner.arch }}-
             ccache-linux-${{ runner.arch }}-
+      - name: Pin the variant's FreeRDP (the client and the host rows)
+        run: |
+          sed -i -E 's/^(freerdp(_host|_linux_host)? +[^ ]+ +[^ ]+ +)[0-9a-f]{40}$/\1${{ matrix.variant.sha }}/' sources.lock
+          grep -E '^freerdp(_host|_linux_host)? ' sources.lock
+      - name: Build the client (the same FreeRDP)
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: ./build.sh dist
       - name: Build the host (the trace build)
         env:
           CCACHE_MAXSIZE: 1G
           HOST: "1"
         run: ./build.sh dist
-      - uses: actions/download-artifact@v8
-        with:
-          name: sdl3-freerdp-${{ matrix.runner }}
-          path: dl/client
-          run-id: ${{ env.FROM_RUN }}
-          github-token: ${{ github.token }}
       - name: Tools
         run: |
           command -v podman > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q podman; }
@@ -69,10 +75,10 @@ jobs:
           RUN_OPTS: --security-opt apparmor=unconfined
         run: >
           test/linux-host.sh gnome "$(ls dist/freerdp-host-*-linux-*.tar.xz)"
-          "$(ls dl/client/sdl3-freerdp-*-linux-*.tar.xz)" out
+          "$(ls dist/sdl3-freerdp-*-linux-*.tar.xz)" out
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: trace-typing-gnome-${{ runner.arch }}
+          name: trace-typing-${{ matrix.variant.name }}-${{ runner.arch }}
           path: out
           retention-days: 7
