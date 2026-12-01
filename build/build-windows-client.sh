@@ -268,10 +268,14 @@ if [ -n "${HOST:-}" ]; then
             { echo "HOST=1: no $found in the CMake cache, no camera (log/freerdp.log)" >&2; exit 1; }
     done
     # HEVC through the GFX channel's Azure extension, Kvazaar its encoder in software
-    for found in "WITH_GFX_AZURE:BOOL=ON" "WITH_KVAZAAR:BOOL=ON" "KVAZAAR_FOUND:INTERNAL=1"; do
+    for found in "WITH_GFX_AZURE:BOOL=ON" "WITH_KVAZAAR:BOOL=ON"; do
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "HOST=1: no $found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
     done
+    # Kvazaar found: pkg-config's entry, or the library FreeRDP's Findkvazaar.cmake found without it
+    # (a cross build has no pkg-config: next87 round 46570244855 had no KVAZAAR_FOUND to see)
+    grep -q -E '^(KVAZAAR_FOUND:INTERNAL=1|KVAZAAR_LIBRARY:FILEPATH=.*kvazaar[^/]*)$' "$WORK/build/$FREERDP/CMakeCache.txt" ||
+        { echo "HOST=1: Kvazaar not found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
 fi
 # the client's camera: the channel and its Media Foundation backend (a FreeRDP without them
 # would build no camera: CMake only warns about an option it does not know)

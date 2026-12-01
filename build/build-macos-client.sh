@@ -257,10 +257,14 @@ configure "$WORK/build/freerdp" \
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 # the host's HEVC: the Azure extension, Kvazaar its encoder in software
 if [ -n "${HOST:-}" ]; then
-    for found in "WITH_GFX_AZURE:BOOL=ON" "WITH_KVAZAAR:BOOL=ON" "KVAZAAR_FOUND:INTERNAL=1"; do
+    for found in "WITH_GFX_AZURE:BOOL=ON" "WITH_KVAZAAR:BOOL=ON"; do
         grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
             { echo "HOST=1: no $found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
     done
+    # Kvazaar found: pkg-config's entry, or the library FreeRDP's Findkvazaar.cmake found without it
+    # (a cross build has no pkg-config: next87 round 46570244855 had no KVAZAAR_FOUND to see)
+    grep -q -E '^(KVAZAAR_FOUND:INTERNAL=1|KVAZAAR_LIBRARY:FILEPATH=.*kvazaar[^/]*)$' "$WORK/build/freerdp/CMakeCache.txt" ||
+        { echo "HOST=1: Kvazaar not found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
 fi
 cmake --build "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1
 # an object built for a newer macOS than MACOS_MIN may call what an older
