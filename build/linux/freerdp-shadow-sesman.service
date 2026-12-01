@@ -38,6 +38,13 @@ RuntimeDirectory=freerdp-sesman
 RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=5
+# A stop or restart (an update) ends only the session manager: each client's
+# relay is a child of its own and keeps its connection until the client leaves,
+# with the program it started with (an update reaches it at its next
+# connection). New connections wait only while it restarts. To end the relays
+# too (before removing the program): systemctl stop freerdp-shadow-sesman, then
+# systemctl kill --kill-whom=all freerdp-shadow-sesman
+KillMode=process
 
 [Install]
 WantedBy=multi-user.target
