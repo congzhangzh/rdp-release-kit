@@ -305,10 +305,12 @@ hevc() {
     # AV2:off,AV1:off,HEVC:i444 that way and got its default order, HEVC 4:2:0
     PORT_=3390 connect "$name" "/gfx:AV2:off,AV1:off,HEVC:$chroma${HEVC_GFX:+,$HEVC_GFX}" "$@"
     sleep 10
-    local b0 b1
+    local b0 b1 t0 t1
     b0=$(hevc_sent)
+    t0=$(date +%H:%M:%S)
     sleep 20
     b1=$(hevc_sent)
+    t1=$(date +%H:%M:%S)
     local n others
     n=$(frames "$name" "$codec")
     others=$(grep -ohE "Got GFX RDPGFX_CODECID_[A-Z0-9_]+" "$OUT/$name.wlog" 2> /dev/null | grep -v -x "Got GFX RDPGFX_CODECID_$codec" | sort | uniq -c | tr '\n' ' ')
@@ -329,7 +331,13 @@ hevc() {
         'grep -q -F "HEVC$mode $sent-bit encoder: Kvazaar (software)" "$OUT/$name-server.log"' \
         "$(grep -ohE 'HEVC[^:]* encoder: [^)]*\)' "$OUT/$name-server.log" | head -1)"
     if [ -n "${b0:-}" ] && [ -n "${b1:-}" ]; then
-        echo "INFO  $name: $(( (b1 - b0) * 8 / 20000 )) kbit/s over 20 s (${HEVC_SIZE[$disp]:-?}, QP 22 constant quality, scrolling text), server CPU $(cpu "$hspid" 5) %" | tee -a "$OUT/hevc-bitrate.txt"
+        # the frame rate in the same 20 s: the client's HEVC frame lines with a time between t0 and t1
+        # (its log and this script share the container's clock; a run across midnight counts none).
+        # Kvazaar is CPU-bound here, so the bit rate follows the frame rate (next87 records)
+        local fps
+        fps=$(awk -v a="$t0" -v b="$t1" '/Got GFX RDPGFX_CODECID_HEVC/ { t = substr($1, 2, 8); if (t >= a && t <= b) n++ }
+            END { printf "%.1f", n / 20 }' "$OUT/$name.wlog")
+        echo "INFO  $name: $(( (b1 - b0) * 8 / 20000 )) kbit/s at $fps frames/s over 20 s (${HEVC_SIZE[$disp]:-?}, QP 22 constant quality, scrolling text), server CPU $(cpu "$hspid" 5) %" | tee -a "$OUT/hevc-bitrate.txt"
     fi
     kill $CPID 2> /dev/null; sleep 2
     kill "$hspid" 2> /dev/null; sleep 2
