@@ -64,6 +64,63 @@ install_host() {
 # and each send (tag com.freerdp.server.shadow.trace459) and dumps its surface on request. Per
 # close: GNOME's own screenshot, the server's surface, the client's picture, and the timeline.
 # Recorded only: the verdict is read from the files.
+# typing_trace: typing latency per keystroke (the PO's plan, typing-latency-plan.v1): 60 keys every
+# 300 ms into a terminal in the session manager's headless GNOME, at 1920x1080 and 2560x1440, AV1
+# (the default) and AV2 at qp 120, alone and with a 960x540 window playing. Raw lines only: the
+# typer's times, the server's trace (key, buffer, capture, round, encode, send; journald's clock)
+# and the client's log; the stage table is made from them afterwards.
+typing_trace() {
+    local size codec video run before n T TO="$OUT/typing" args
+    mkdir -p "$TO" /etc/systemd/journald.conf.d /etc/systemd/system/freerdp-shadow-sesman.service.d
+    printf '[Journal]\nRateLimitIntervalSec=0\nRateLimitBurst=0\n' > /etc/systemd/journald.conf.d/trace.conf
+    systemctl restart systemd-journald
+    Xvfb :98 -noreset -screen 0 2560x1440x24 > "$OUT/xvfb-client-1440.log" 2>&1 &
+    local xpid=$!
+    sleep 2
+    for codec in av1 av2; do
+        # the session manager passes FREERDP_SHADOW_* on to the server it starts
+        printf '[Service]\nEnvironment=FREERDP_SHADOW_CODEC=av2:qp:120\nExecStart=\nExecStart=%s\n' \
+            "$(systemctl show -p ExecStart --value freerdp-shadow-sesman.service | sed -E 's/.*argv\[\]=([^;]*);.*/\1/') /log-level:INFO /log-filters:com.freerdp.server.shadow.trace459:DEBUG" \
+            > /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
+        systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+        as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+        for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
+        args=/gfx:AV2:off
+        [ "$codec" = av2 ] && args=/gfx:AV2:on
+        for size in 1920x1080 2560x1440; do
+            for video in off on; do
+                run="$codec-$size-video-$video"
+                before=$(other_shadow | wc -l)
+                DISPLAY_=:98 SIZE_=$size USER_=other PASS_=other-pw connect "typing-$run" "$args"
+                for _ in $(seq 60); do other_shadow | tail -n +"$((before + 1))" | grep -q "is activated" && break; sleep 1; done
+                sleep 4
+                [ "$video" = on ] && as_other "systemd-run --user --unit=typing-video --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 960 540 window" >> "$OUT/units.log" 2>&1
+                sleep 2
+                as_other "nohup foot > /tmp/foot-typing.log 2>&1 &"
+                sleep 4
+                for n in $(seq 60); do
+                    echo "type $(date +%s.%N) $n" >> "$TO/$run-typer.txt"
+                    DISPLAY=:98 xdotool key "$(printf '%s' abcdefghijklmnopqrstuvwxyz | cut -c$(( (n - 1) % 26 + 1 )))" 2> /dev/null
+                    sleep 0.3
+                done
+                sleep 2
+                journalctl _UID="$(id -u other)" _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service -o short-unix --no-pager 2> /dev/null |
+                    tail -n +"$((before + 1))" > "$TO/$run-server.log"
+                kill $CPID 2> /dev/null
+                sleep 1
+                cp "$OUT/typing-$run.wlog" "$TO/" 2> /dev/null
+                as_other "systemctl --user stop typing-video; pkill -x foot" >> "$OUT/units.log" 2>&1
+                record "typing $run: $(grep -c ' key code=' "$TO/$run-server.log") key events, $(grep -c ' encode ' "$TO/$run-server.log") encodes, $(grep -c 'Got GFX' "$OUT/typing-$run.wlog" 2> /dev/null) frames at the client"
+                sleep 2
+            done
+        done
+    done
+    rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    kill $xpid 2> /dev/null
+}
+
 trace459() {
     local n before wid tclose kicks first T=/tmp/trace459 TO="$OUT/trace459" shots i p
     mkdir -p "$TO" /etc/systemd/journald.conf.d /etc/systemd/system/freerdp-shadow-sesman.service.d
@@ -1073,7 +1130,7 @@ if [ "$MODE" = gnome ]; then
     # several screens, and (recorded) removed and plugged while connected, a client's scale
     monitors_sway other_shadow
     pkill -u other -x foot
-    trace459
+    typing_trace
     check "sesman headless: the GNOME keeps running after the client leaves" \
         'systemctl is-active --quiet freerdp-sesman-gnome-other.service'
     # UDP into the headless session too (the session manager has --udp from its UDP checks
