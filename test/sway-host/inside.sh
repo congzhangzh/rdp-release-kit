@@ -120,6 +120,12 @@ sleep 5
 DISPLAY=:99 import -window root "$OUT/client-2-typed.png" 2> /dev/null
 check "keys reach sway (typed into foot)" 'grep -qx sway-typed-42 /tmp/typed.txt' \
     "$(cat /tmp/typed.txt 2> /dev/null || echo 'no /tmp/typed.txt')"
+# the pointer drawn by the client (ext-image-copy-capture's cursor session): the server says so,
+# and the client got sway's pointer image, larger than the 1x1 of a hidden pointer
+cursor_images() { grep -oE "cursor scale: pixel:SDL_Rect\{[^}]*\}" "$OUT/session.wlog" 2> /dev/null; }
+check "the pointer is drawn by the client (sway's cursor session), with sway's image" \
+    'grep -q "the pointer: drawn by the client (cursor session)" "$OUT/server.log" && cursor_images | grep -qE -e "-([89]|[1-9][0-9]+)(\.[0-9]+)?x([89]|[1-9][0-9]+)"' \
+    "$(grep -oE "the pointer: [^\"]{0,50}" "$OUT/server.log" | head -1); $(cursor_images | sort -u | tail -2 | tr '\n' ' ')"
 check "the picture follows the session: at least 20 more AV1 frames while it scrolls" \
     '[ $(( $(frames) - before )) -ge 20 ] && kill -0 $CPID' "$(( $(frames) - before )) more"
 
