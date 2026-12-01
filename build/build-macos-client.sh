@@ -351,7 +351,7 @@ if [ -z "${HOST:-}" ]; then
         -DWITH_MANPAGES=OFF > "$WORK/log/freerdp-tests.log" 2>&1
     cmake --build "$TESTS_BUILD" --target TestPrimitives TestFreeRDPCodec >> "$WORK/log/freerdp-tests.log" 2>&1
     for t in TestPrimitives:TestPrimitivesYUV TestFreeRDPCodec:TestFreeRDPCodecH264; do
-        WLOG_LEVEL=INFO "$TESTS_BUILD/Testing/${t%%:*}" "${t#*:}" > "$WORK/log/${t#*:}.log" 2>&1 ||
+        WLOG_LEVEL=INFO WLOG_FILTER=com.freerdp.codec:DEBUG "$TESTS_BUILD/Testing/${t%%:*}" "${t#*:}" > "$WORK/log/${t#*:}.log" 2>&1 ||
             { cat "$WORK/log/${t#*:}.log" >&2; echo "${t#*:} failed" >&2; exit 1; }
         echo "${t#*:}: passed"
     done

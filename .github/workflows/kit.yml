@@ -1302,7 +1302,7 @@ jobs:
           X265: ${{ matrix.x265 || 'OFF' }}
           ENCODER: ${{ matrix.x265 == 'ON' && 'x265' || 'Kvazaar' }}
         run: |
-          WLOG_LEVEL=INFO ctest --test-dir build \
+          WLOG_LEVEL=INFO WLOG_FILTER=com.freerdp.codec:DEBUG ctest --test-dir build \
               -R "^(TestPrimitivesYUV|TestFreeRDPCodecH264|TestShadowCodecOptions|TestShadowCapsOrder)\$" \
               --output-on-failure -V > logs/ctest.log 2>&1 || { tail -80 logs/ctest.log; exit 1; }
           for t in TestPrimitivesYUV TestFreeRDPCodecH264 TestShadowCodecOptions TestShadowCapsOrder; do
