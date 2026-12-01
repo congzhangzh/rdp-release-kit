@@ -1,0 +1,24 @@
+Subject: [PATCH] CMake: -Wa,-muse-unaligned-vector-move for GCC only
+
+Kit note: a patch of ours, for Kvazaar master 9657b0ba4 (sources.lock). The
+GNU-as flag -muse-unaligned-vector-move works around GCC's misaligned AVX
+stack spills on Windows (GCC bug 54412); Kvazaar adds it for every compiler
+on a target that is not Linux, Apple, Android, Emscripten or BSD, so the
+kit's Windows hosts, built with llvm-mingw's clang, failed (next87 round
+46556170419): "clang: error: unsupported argument
+'-muse-unaligned-vector-move' to option '-Wa,'". Clang's integrated
+assembler has no such option and clang realigns the stack itself, so the
+flag is now GCC's only. Drop it when Kvazaar's own CMakeLists.txt does that
+(the upstream ledger has it).
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -361,7 +361,7 @@
+   # CYGWIN, MSYS, and MINGW seem to be needing this but in some cases 
+   # it might be that the toolset is not properly set, so also use this
+   # in cases where we are not sure that it is not needed
+-  if((NOT MSVC AND NOT LINUX AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT BSD) OR ((CYGWIN OR MSYS OR MINGW) AND CMAKE_C_COMPILER_ID MATCHES "GNU"))
++  if(CMAKE_C_COMPILER_ID MATCHES "GNU" AND ((NOT MSVC AND NOT LINUX AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT BSD) OR CYGWIN OR MSYS OR MINGW))
+     set(CMAKE_C_FLAGS "-Wa,-muse-unaligned-vector-move ${CMAKE_C_FLAGS}")
+   endif()
+ 
