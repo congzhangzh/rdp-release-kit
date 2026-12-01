@@ -4,9 +4,6 @@
 # (by default the freerdp_linux_host pin). Publishes nothing.
 name: kwin-host
 on:
-  # R2's probe tries (removed with the last of them): a push of this branch runs it
-  push:
-    branches: [kit-r2-lockedhint]
   workflow_dispatch:
     inputs:
       freerdp:
@@ -41,7 +38,7 @@ jobs:
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-          KWIN_FREERDP: ${{ inputs.freerdp || '31580a9bf947bfb8e72b805c8b2f5e6957aece5f' }}
+          KWIN_FREERDP: ${{ inputs.freerdp }}
         run: test/kwin-host.sh "$(ls dl/client/sdl3-freerdp-*-linux-x86_64.tar.xz)" out
       - uses: actions/upload-artifact@v7
         if: always()
