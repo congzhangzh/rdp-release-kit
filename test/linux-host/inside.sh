@@ -1332,10 +1332,15 @@ if [ "$MODE" = gnome ]; then
     # Only recorded: "behind" (keys taken within 2 ms after "frame sent") also counts the client's
     # own pumping. The SDL client sends a waiting key when a frame wakes its event loop, so keys
     # arrive right after the server's sends with no hold on the server (next88's round 46604507891:
-    # 10 of 20 at 0-2 ms, chance about 11 %). The hold itself needs the encode's start in the log
-    # (keys taken inside an encode: none without FreeRDP's input thread), next89.
+    # 10 of 20 at 0-2 ms, chance about 11 %). The hold itself is checked: keys the server read
+    # between "encode begins" and "encode ends" (FreeRDP next89, shadow.frames). Without FreeRDP's
+    # input thread the client thread reads the connection only between its encodes, so none is
+    # inside; with it, a video playing, some are.
+    typinside=$(echo "$typing" | sed -nE 's/.*; inside ([0-9]+) of [0-9]+ \([0-9]+ encodes\).*/\1/p')
     check "sesman headless: typing beside a playing video, the keys reach the server (at least 18 of 20)" \
         '[ "${typkeys:-0}" -ge 18 ]' "$typing"
+    check "sesman headless: typing beside a playing video, the server reads keys while it encodes (at least 1 inside an encode)" \
+        '[ "${typinside:-0}" -ge 1 ]' "$(echo "$typing" | grep -oE 'inside .*')"
     record "typing beside a playing video (AV1 1920x1080): $typing"
     rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
     systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service

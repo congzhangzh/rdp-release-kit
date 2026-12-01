@@ -4,7 +4,13 @@
 the typer's times (HH:MM:SS.mmm), how many keys the server took within 2 ms after a frame went out
 (before FreeRDP's input thread: 57 to 60 of 60 with a video playing; with it 0 to 5), and the time
 from a typed key to the client's next frame after the server took it.
-    keywait.py <server log> <client wlog> <typer file>   -> "behind N of M, key -> client P50 A ms, P95 B ms"
+And the hold itself: how many keys the server read INSIDE an encode, between shadow.frames'
+"encode begins" and "encode ends" (FreeRDP next89), counted by the lines' order in the log, not
+their millisecond stamps. Without FreeRDP's input thread the client thread reads the connection
+only between its encodes: none can be inside. With it some are.
+    keywait.py <server log> <client wlog> <typer file>
+        -> "behind N of M, key -> client P50 A ms, P95 B ms (K keys followed); inside I of M (E encodes)"
+    ("inside - of M (no encode lines)" when the server logs no "encode begins")
 """
 import re
 import sys
@@ -56,8 +62,30 @@ def main():
         g = next((x for x in got if f is not None and x >= f - 0.002), None)
         if g is not None:
             lat.append((g - t) * 1000.0)
+    inside, encodes = keys_inside(server)
     print(f"behind {behind} of {len(keys)}, key -> client P50 {pct(lat, 50):.0f} ms, P95 {pct(lat, 95):.0f} ms "
-          f"({len(lat)} keys followed)")
+          f"({len(lat)} keys followed); "
+          + (f"inside {inside} of {len(keys)} ({encodes} encodes)" if encodes else
+             f"inside - of {len(keys)} (no encode lines)"))
+
+
+def keys_inside(path):
+    """the key presses read between an "encode begins" and its "encode ends", by line order"""
+    inside = 0
+    encodes = 0
+    encoding = False
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if "encode begins" in line:
+                encoding = True
+                encodes += 1
+            elif "encode ends" in line:
+                encoding = False
+            elif encoding and "[use] flags=0x" in line:
+                m = re.search(r"flags=0x([0-9a-fA-F]+)", line)
+                if m and not int(m.group(1), 16) & 0x8000:
+                    inside += 1
+    return inside, encodes
 
 
 main()
