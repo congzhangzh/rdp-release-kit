@@ -33,6 +33,9 @@ WORK=/work
 STAGE=$WORK/stage
 # shellcheck source=build/lib.sh
 . "$KIT/build/lib.sh"
+# shellcheck source=build/quic.sh
+. "$KIT/build/quic.sh"
+quic_setup
 export PKG_CONFIG_PATH=$DEPS/lib/pkgconfig:$DEPS/lib64/pkgconfig
 export CFLAGS="-O2 -fPIC"
 export CXXFLAGS="-O2 -fPIC"
@@ -55,6 +58,7 @@ if ! built openssl; then
         > "$WORK/log/openssl.log" 2>&1
     stamp openssl
 fi
+quic_ngtcp2
 
 cmake_dep opus -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF
 cmake_dep jansson -DJANSSON_BUILD_DOCS=OFF -DJANSSON_WITHOUT_TESTS=ON -DJANSSON_EXAMPLES=OFF
@@ -227,7 +231,8 @@ if [ -n "${HOST:-}" ]; then
         -DCHANNEL_RDPDR=ON -DCHANNEL_RDPDR_SERVER=ON -DWITH_SHADOW_DRIVE=ON \
         -DWITHOUT_WINPR_3x_DEPRECATED=ON -DWITHOUT_FREERDP_3x_DEPRECATED=ON \
         -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_SERVER=ON -DWITH_RDPEUDP_DEFAULT=OFF \
-        -DWITH_MANPAGES=OFF "${CAMERA_OPTS[@]}" "${DEV[@]}" > "$WORK/log/freerdp.log" 2>&1
+        -DWITH_MANPAGES=OFF "${CAMERA_OPTS[@]}" "${DEV[@]}" "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
+    quic_cache_check "$WORK/build/$FREERDP"
     # RDP's UDP (MS-RDPEMT reliable tunnel, FreeRDP's experimental WITH_RDPEUDP_SERVER, needs the
     # OpenSSL this host has): built in, offered only with /multitransport, which the unit has only
     # after `rdp-kit-server install --udp`. The server opens a UDP socket only when a client that
@@ -552,7 +557,8 @@ configure "$WORK/build/freerdp" env PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig" \
     -DWITH_SYSTEMD=OFF -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
     -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON \
     -DWITH_MANPAGES=OFF "${CAMERA_CLIENT_OPTS[@]}" "${UDP_CLIENT_OPTS[@]}" "${DEV[@]}" \
-    > "$WORK/log/freerdp.log" 2>&1
+    "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
+quic_cache_check "$WORK/build/freerdp"
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 # the camera channel and its V4L2 backend; no libusb, movie or GStreamer backend (a FreeRDP
 # without these options would build no camera: CMake only warns about an option it does not know)

@@ -2,7 +2,7 @@
 # The Linux host (build.sh HOST=1) on a desktop, in a throwaway container, with
 # the kit's own Linux client:
 #
-#   test/linux-host.sh gnome|xorg <host archive> <client archive> [out dir]
+#   test/linux-host.sh gnome|xorg|quic <host archive> <client archive> [out dir]
 #
 # gnome: GNOME Shell 50 headless on Wayland, systemd as PID 1 (podman
 #   --systemd=always). The server runs as the package's systemd user unit,
@@ -29,7 +29,7 @@ set -uo pipefail
 
 KIT=$(cd "$(dirname "$0")/.." && pwd)
 MODE=${1:-}
-case $MODE in gnome | xorg) ;; *) echo "usage: $0 gnome|xorg <host archive> <client archive> [out dir]" >&2; exit 2 ;; esac
+case $MODE in gnome | xorg | quic) ;; *) echo "usage: $0 gnome|xorg|quic <host archive> <client archive> [out dir]" >&2; exit 2 ;; esac
 ARCH=$(uname -m)
 HOST_ARCHIVE=${2:-$(find "$KIT/dist" -maxdepth 1 -name "freerdp-host-*-linux-$ARCH*.tar.xz" | sort -V | tail -1)}
 CLIENT_ARCHIVE=${3:-$(find "$KIT/dist" -maxdepth 1 -name "sdl3-freerdp-*-linux-$ARCH*.tar.xz" | sort -V | tail -1)}
@@ -70,7 +70,7 @@ if [ "$MODE" = gnome ]; then
     $PODMAN rm -f "$NAME" > /dev/null 2>&1
 else
     $PODMAN run --rm --name "$NAME" --hostname linux-host-test "${RUN_OPTS[@]}" "${FUSE[@]}" "${MOUNTS[@]}" \
-        "$IMAGE" bash /t/inside.sh xorg
+        "$IMAGE" bash /t/inside.sh "$MODE"
     status=$?
 fi
 echo "(logs and screenshots in $OUT)"
