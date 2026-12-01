@@ -300,7 +300,10 @@ hevc() {
     for _ in $(seq 30); do grep -q "Listening on" "$OUT/$name-server.log" 2> /dev/null && break; sleep 1; done
     local hspid
     hspid=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
-    PORT_=3390 connect "$name" "/gfx:AV2:off,AV1:off,HEVC:$chroma" "$@"
+    # HEVC_GFX: more /gfx: options in the same list. A second /gfx on the command line replaces
+    # the first (the client keeps one value per switch): next87 round 46556170419 lost
+    # AV2:off,AV1:off,HEVC:i444 that way and got its default order, HEVC 4:2:0
+    PORT_=3390 connect "$name" "/gfx:AV2:off,AV1:off,HEVC:$chroma${HEVC_GFX:+,$HEVC_GFX}" "$@"
     sleep 10
     local b0 b1
     b0=$(hevc_sent)
@@ -343,11 +346,13 @@ hevc_modes() {
     check "hevc-444-8: the server says it sends 8-bit to everyone" \
         'grep -q -F "HEVC: 8-bit for every client (hevc:bit-depth:8)" "$OUT/hevc-444-8-server.log"'
     hevc hevc-444-10 :2 i444 10
-    # a client that hides FRDP_3 (/gfx:mask, its bit 17 with AV1, AV2 and HEVC built in) gets
+    # a client that hides FRDP_3 (/gfx:...,mask:131072, its bit 17 with AV1, AV2 and HEVC built in) gets
     # 8-bit HEVC from a server set for 10, and the server says why
-    HEVC_DEPTH_SENT=8 hevc hevc-444-noflag :2 i444 10 /gfx:mask:131072
+    HEVC_GFX=mask:131072 HEVC_DEPTH_SENT=8 hevc hevc-444-noflag :2 i444 10
     check "hevc-444-noflag: the server says the client can't decode 10-bit" \
         'grep -q "HEVC: .* can.t decode 10-bit, sending 8-bit" "$OUT/hevc-444-noflag-server.log"'
+    check "hevc-444-noflag: the client offers no FRDP_3 (the mask in its /gfx list)" \
+        '! grep -q "Sending RDPGFX_CAPVERSION_FRDP_3" "$OUT/hevc-444-noflag.wlog"'
     hevc hevc-1440-444-10 :3 i444 10
     hevc hevc-1440-420-10 :3 i420 10
 }
