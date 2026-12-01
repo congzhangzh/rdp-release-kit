@@ -301,10 +301,13 @@ quic_compare() {
     # the typing target over the whole screen; no window manager: the keys go where the pointer is
     as "DISPLAY=:96 nohup xterm -geometry 200x60+0+0 > /dev/null 2>&1 &"
     qargs=${ARGS/\/port:3388/\/port:3390}
+    # QUIC_FAIR=transfer: the server also offers RDP's UDP (MS-RDPEMT), for the transfer cells
+    local mt=""
+    [ "${QUIC_FAIR:-}" != transfer ] || mt=/multitransport
     as "WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
         WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=quic-server.log \
         WLOG_FILTER=com.freerdp.server.shadow.input:DEBUG,com.freerdp.server.shadow.frames:DEBUG \
-        FREERDP_QUIC_CC=$cc DISPLAY=:96 nohup $qargs /quic:3387 /gfx-stats-period:5 /subsystem:x11 > $OUT/quic-server.out 2>&1 &"
+        FREERDP_QUIC_CC=$cc DISPLAY=:96 nohup $qargs /quic:3387 $mt /gfx-stats-period:5 /subsystem:x11 > $OUT/quic-server.out 2>&1 &"
     for _ in $(seq 30); do grep -q "listening for RDP over QUIC" "$OUT/quic-server.log" 2> /dev/null && break; sleep 1; done
     qpid=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
     check "quic: one server offers TCP 3390 and RDP over QUIC on UDP 3387" \
@@ -312,7 +315,7 @@ quic_compare() {
         "$(grep -m1 -o 'listening for RDP over QUIC.*' "$OUT/quic-server.log" 2> /dev/null)"
     # QUIC_FAIR=full or shallow: only a worst-case fairness cell below (the loss rows are table v4's)
     local losses="0 1 3"
-    case ${QUIC_FAIR:-} in full | shallow) losses="" ;; esac
+    case ${QUIC_FAIR:-} in full | shallow | transfer) losses="" ;; esac
     for loss in $losses; do
         for way in tcp quic; do
             name=q$loss-$way
@@ -382,7 +385,7 @@ quic_compare() {
             kill $CPID 2> /dev/null; sleep 2
         done
     done
-    case ${QUIC_FAIR:-} in full | shallow) ;; *) quic_fair 1 20 qf1 ;; esac
+    case ${QUIC_FAIR:-} in full | shallow) ;; transfer) quic_transfer 20 qx ;; *) quic_fair 1 20 qf1 ;; esac
     # the worst case for a neighbour (QUIC_FAIR=full): no loss, a full 8 Mbit/s bottleneck, netem's
     # deep default queue (1000 packets, ~1.5 s); QUIC_FAIR=shallow: the same with a queue of 30
     # packets (~1 bandwidth-delay product at 8 Mbit/s and 40 ms), where BBR v1 is known to crowd
@@ -463,6 +466,86 @@ quic_fair() {
         check "$name: the session holds beside a bulk download" '[ $ok = held ] && [ "$f1" -gt "$f0" ]' "$f0 then $f1 frames"
         kill $CPID 2> /dev/null; sleep 2
     done
+}
+# quic_transfer <rate Mbit/s> <name prefix>: does a big file transfer stall the picture? Our
+# session (the animation) behind <rate> Mbit/s, 20 ms each way, no loss, netem's default queue,
+# with the client sharing a folder (/drive:share): on TCP, on RDP's UDP (/multitransport:udp: the
+# dynamic channels, the picture among them, move to the UDP tunnel; the drive, a static channel,
+# stays on TCP) and on QUIC (Q1: everything on stream 0). Three windows each: idle (20 s); push,
+# the server's user copies 200 MB of random bytes into ~/RemoteDrives/share, i.e. to the client,
+# the picture's direction (30 s); pull, it copies 200 MB from there (30 s). Each window: frames/s,
+# the worst and average frame ack, and the MB the copy moved. ⚠ one netem on lo carries both
+# directions (a pull shares the rate with the picture, unlike most real links)
+quic_transfer() {
+    local rate=$1 prefix=$2 way name before dir=/tmp/xfer-share mnt=$T_HOME/RemoteDrives/share f0 t0 ok udp cpy
+    local -a flags
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    head -c 200000000 /dev/urandom > "$dir/pull.bin"
+    as "head -c 200000000 /dev/urandom > ~/push-src.bin"
+    xfer_mounted() { grep -qE " $mnt [^ ]+ (.* )?- fuse" /proc/self/mountinfo; }
+    # xfer_window <name> <phase> <seconds> <file whose growth is the copy's progress, or ->
+    xfer_window() {
+        local s0=0 s1=0 f1 fps ack mb
+        t0=$(wc -l < "$OUT/quic-server.log")
+        f0=$(frames "$1" AV1)
+        [ "$4" = - ] || s0=$(stat -c %s "$4" 2> /dev/null || echo 0)
+        sleep "$3"
+        f1=$(frames "$1" AV1)
+        [ "$4" = - ] || s1=$(stat -c %s "$4" 2> /dev/null || echo 0)
+        ack=$(tail -n +$((t0 + 1)) "$OUT/quic-server.log" | grep -o 'ack delay avg [0-9]* ms max [0-9]* ms' |
+            awk '{ if ($7 > m) m = $7; s += $4; n++ } END { if (n) printf "%d ms (avg %d)", m, s / n; else print "none" }')
+        fps=$(awk -v a="$f0" -v b="$f1" -v t="$3" 'BEGIN { printf "%.1f", (b - a) / t }')
+        mb=$(awk -v a="$s0" -v b="$s1" -v t="$3" 'BEGIN { printf "%.1f MB in %d s (%.1f Mbit/s)", (b - a) / 1e6, t, (b - a) * 8 / t / 1e6 }')
+        kill -0 $CPID 2> /dev/null && ok=held || ok=ENDED
+        record "quic-xfer rate ${rate}mbit $way $2: session $fps frames/s, worst frame ack ${ack:-none}; copy ${mb}; picture on UDP: $udp; session $ok; logs $1.wlog" |
+            tee -a "$OUT/quic-compare.txt"
+    }
+    for way in tcp udp quic; do
+        name=$prefix-$way
+        tc qdisc del dev lo root 2> /dev/null
+        if ! { tc qdisc add dev lo root handle 1: prio &&
+            tc qdisc add dev lo parent 1:3 handle 30: netem delay 20ms rate "${rate}mbit" &&
+            tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip dport 3390 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip sport 3390 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 3 u32 match ip dport 3387 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 4 u32 match ip sport 3387 0xffff flowid 1:3; } \
+            2> "$OUT/tc-$name.log"; then
+            check "$name: 20 ms and $rate Mbit/s on TCP/UDP 3390 and UDP 3387 (tc netem on lo)" false "$(tr '\n' ' ' < "$OUT/tc-$name.log")"
+            continue
+        fi
+        case $way in
+            tcp) flags=(/multitransport:tcp-only) ;;
+            udp) flags=(/multitransport:udp) ;;
+            quic) flags=(/multitransport:tcp-only /quic:3387) ;;
+        esac
+        before=$(wc -l < "$OUT/quic-server.log")
+        PORT_=3390 connect "$name" /gfx:AV2:off "${flags[@]}" /drive:share,"$dir"
+        for _ in $(seq 40); do tail -n +$((before + 1)) "$OUT/quic-server.log" | grep -q "is activated" && break; sleep 1; done
+        for _ in $(seq 30); do xfer_mounted && break; sleep 1; done
+        check "$name: the server mounts the client's folder" 'xfer_mounted'
+        as "DISPLAY=:96 GDK_BACKEND=x11 GSK_RENDERER=cairo nohup dbus-run-session -- \
+            python3 /t/fullscreen-anim.py 1280 800 window > $OUT/$name-anim.log 2>&1 &"
+        sleep 10
+        udp=no
+        tail -n +$((before + 1)) "$OUT/quic-server.log" | grep -q "Soft-Sync Response" && udp=yes
+        [ $way != udp ] || check "$name: the picture moved to RDP's UDP tunnel (Soft-Sync)" '[ $udp = yes ]'
+        xfer_window "$name" idle 20 -
+        cpy=$(as "nohup cp ~/push-src.bin ~/RemoteDrives/share/push.bin > /dev/null 2>&1 & echo \$!")
+        sleep 2
+        xfer_window "$name" push 30 "$dir/push.bin"
+        kill "$cpy" 2> /dev/null
+        sleep 5
+        cpy=$(as "nohup cp ~/RemoteDrives/share/pull.bin ~/pull.bin > /dev/null 2>&1 & echo \$!")
+        sleep 2
+        xfer_window "$name" pull 30 "$T_HOME/pull.bin"
+        kill "$cpy" 2> /dev/null
+        as "pkill -f 'fullscreen-anim[.]py 1280 800'" 2> /dev/null
+        check "$name: the session holds through both copies" '[ $ok = held ]'
+        kill $CPID 2> /dev/null; sleep 3
+        rm -f "$dir/push.bin" "$T_HOME/pull.bin"
+    done
+    rm -rf "$dir" "$T_HOME/push-src.bin"
 }
 # udp_ended_by <server log command> <client log>: who noticed the dead UDP path and ended the
 # connection, and what the client did on its reconnect (a record): the server when its
