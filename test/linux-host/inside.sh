@@ -1147,6 +1147,38 @@ if [ "$MODE" = gnome ]; then
         'kill -0 $CPID && [ "$(frames sesman-headless-udp AV1)" -ge 20 ]' "$(codecs sesman-headless-udp)"
     kill $CPID 2> /dev/null; sleep 2
     pkill -u other -x foot
+    # #459: a full-screen window that closes while a client is connected; the client must end on
+    # the desktop, not the window's last frame. Where it was found: the session manager's headless
+    # GNOME (RecordVirtual) at 2560x1440. Mutter sends one picture of the desktop, then pointer
+    # buffers; FreeRDP lost that picture when it came during an encode (kit trace runs 46573420194:
+    # 3 of 10 closes right, 46578905158 with the fix: 10 of 10). The animation's coloured stripes
+    # (mean brightness about 0.49) against the desktop (about 0.29).
+    fsclose_kind() {
+        convert "$1" -colorspace gray -format '%[fx:mean]' info: 2> /dev/null |
+            awk '{ print ($1 < 0.05) ? "black" : ($1 < 0.38) ? "desktop" : "stripes" }'
+    }
+    Xvfb :98 -noreset -screen 0 2560x1440x24 > "$OUT/xvfb-client-1440.log" 2>&1 &
+    fsxpid=$!
+    sleep 2
+    fsclose=""
+    for n in 1 2 3; do
+        hbefore=$(other_shadow | wc -l)
+        DISPLAY_=:98 SIZE_=2560x1440 USER_=other PASS_=other-pw connect "fsclose-$n" /gfx:AV2:off
+        for _ in $(seq 60); do hsince | grep -q "is activated" && break; sleep 1; done
+        sleep 8
+        as_other "systemd-run --user --unit=fs-anim --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 2560 1440" >> "$OUT/units.log" 2>&1
+        sleep 15
+        as_other "systemctl --user stop fs-anim" >> "$OUT/units.log" 2>&1
+        sleep 8
+        fswid=$(DISPLAY=:98 xdotool search --pid $CPID 2> /dev/null | tail -1)
+        DISPLAY=:98 import -window "${fswid:-root}" "$OUT/fsclose-$n-client.png" 2> /dev/null
+        fsclose="$fsclose$(fsclose_kind "$OUT/fsclose-$n-client.png") "
+        kill $CPID 2> /dev/null; sleep 2
+    done
+    kill $fsxpid 2> /dev/null
+    check "sesman headless: a full-screen window closed, the client ends on the desktop (3 of 3, #459)" \
+        '[ "$fsclose" = "desktop desktop desktop " ]' \
+        "${fsclose}; asked Mutter for a whole frame $(other_shadow | grep -c "asking Mutter for a whole frame") time(s)"
     sesman > "$OUT/sesman.log"
     sesman_shadow > "$OUT/sesman-shadow.log"
     other_shadow > "$OUT/sesman-shadow-other.log"
