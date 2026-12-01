@@ -13,6 +13,25 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-01
 
+- **FreeRDP 20261201.4** (release manager g4; freerdp-comp-hevc-g3, freerdp-comp-shadow-g10, freerdp-comp-udp-g3; freerdp-web 20261201.2 by freerdp-comp-web-g4; RDP Kit Client 20261201.4):
+- **10-bit HEVC encodes faster:** the 16-bit RGB to YUV conversion is exact by shift (no 64-bit division per sample) and
+  has AVX2 and NEON versions, bit-exact with the old code (every sample compared). In the Linux bed the 10-bit minus 8-bit
+  encode gap shrank by 7-9 ms on x86_64 and 5 ms on ARM64 for 4:2:0 (probe 46741486341); ARM64 4:4:4 unchanged.
+- **Windows: HEVC 4:2:0 is decoded on the GPU through D3D11VA** when the graphics card has a DXVA HEVC decoder, else Media
+  Foundation or software as before, with one INFO line saying why. 4:4:4 stays in software. Zips +1.9 %. Not proven on a
+  real GPU yet (CI runners have none).
+- **X11 servers:** a frame is compared a word at a time (capture 42 ms → ~7 ms in the bed), the display is unlocked after a
+  failed grab, and capture/encode timing lines are at DEBUG under `com.freerdp.server.shadow.frames`.
+- **The session manager's `--tcp-congestion bbr|cubic|system`** (default: the system's) sets the congestion control of each
+  client's connection as root. BBR stays an opt-in: it keeps a session fluid on a lossy link (2-2.5x the frames) but takes
+  most of a shallow-buffered link from a neighbour (runs 46743355371, 46750901339, 46754108520). The GNOME bed checks it live.
+- **`/gfx-codec-strict`** exits 162 also when the codec check trips just after the connection.
+- **freerdp-web 20261201.2:** Video offers the ticked codecs in the list's order (the server follows it), each row says
+  offered or off; the 10-bit tooltip.
+- **RDP Kit Client 20261201.4:** the codec list (tick, order, Colour, HEVC Bit depth) and, on Linux, a hint when Chinese
+  or Japanese can't be drawn; the client demo uses the list's arrows.
+- The bed's scrolling text runs at a set pace (120 lines/s) so it no longer starves the server (a new baseline for the speed
+  records).
 - **FreeRDP 20261201.3** (release manager g4; freerdp-comp-shadow-g10, freerdp-comp-hevc-g3; freerdp-web 20261201.1 by freerdp-comp-web-g4):
 - **GNOME: a restarted server begins with the monitors of the last client,** not one 1920x1080 monitor, so an update
   of the server no longer moves your windows. The layout is kept in `$XDG_RUNTIME_DIR` (gone with the session). Checked
