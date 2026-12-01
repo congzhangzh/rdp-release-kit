@@ -128,7 +128,7 @@
 # 20261103.1: .4 + the input race fix (#14020), WinPR's 8 MiB default stack (#14004), the Mutter review fixes
 # 20261102.4: integration-all rebuilt on master 9f9d97e81 (#13934, #13948, #13974 merged upstream), with the
 # DXGI cleanup and the Linux GNOME (Mutter) shadow backend incl. its no-spin and end-on-Stop fixes (freerdp-d2, freerdp-ce)
-freerdp     20261201.3 git+https://github.com/congzhangzh/FreeRDP.git                                     25b9e67566b4b59c36be33b69bb5bd421779397b
+freerdp     20261201.3 git+https://github.com/congzhangzh/FreeRDP.git                                     1aa1a0dfc47109704f6765dd13b78da573ddb0e8
 # FreeRDP for the Windows host (freerdp-shadow-cli, freerdp-shadow-service),
 # not for the clients: our release-20261030.7, picked from the fork's
 # integration-shadow-win, FreeRDP master 2a508c725 (2026-10-31) plus our pull
@@ -147,7 +147,7 @@ freerdp     20261201.3 git+https://github.com/congzhangzh/FreeRDP.git           
 # 20261031.8: the keys a client leaves held are let go when it leaves or sends a
 # Synchronize (#13958; before, a client dropped mid-shortcut left Win/Alt down)
 # 20261031.11: integration-all, the one FreeRDP the clients and the Mac host build too
-freerdp_host 20261201.3 git+https://github.com/congzhangzh/FreeRDP.git                                     25b9e67566b4b59c36be33b69bb5bd421779397b
+freerdp_host 20261201.3 git+https://github.com/congzhangzh/FreeRDP.git                                     1aa1a0dfc47109704f6765dd13b78da573ddb0e8
 # FreeRDP for the macOS host (FreeRDP-Shadow.app, build-macos-client.sh HOST=1):
 # freerdp-d0's release-20261031.4, picked from the fork's integration-shadow-mac,
 # FreeRDP master dae0390a4 plus the AV2 extension (#13925), the shadow server's
