@@ -1,0 +1,126 @@
+# RDP over QUIC (FreeRDP -DWITH_QUIC=ON: ngtcp2 with its OpenSSL backend on the kit's OpenSSL):
+# does it build and pass its own tests on every target? ngtcp2's OpenSSL backend is marked
+# experimental upstream, so this proves it on Linux x86_64/aarch64, macOS arm64 and Windows
+# x86_64/aarch64 before anything builds on it. On demand only (build-quic-probe.sh): a push to the
+# branch quic-probe (never main: a probe is not worth a full kit round), or a dispatch. It builds no
+# product and publishes nothing: the products keep WITH_QUIC off until this is green everywhere.
+name: quic-probe
+on:
+  push:
+    branches: [quic-probe]
+  workflow_dispatch:
+    inputs:
+      freerdp:
+        description: "The FreeRDP commit (40 hex, on sources.lock's freerdp repository) with WITH_QUIC; empty: FREERDP_DEFAULT"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  # feature-quic-3387 on the fork (8 commits on integration-all-next89 7b70a28ce); a push has no
+  # inputs, so a push tests this one
+  FREERDP_DEFAULT: be70d5b04a38119c23c146aa1b3e562f8d2eb7d8
+
+jobs:
+  # TestQuic (stream 0 echo, loss, certificate, fast TCP fallback) and TestConnect (a Sample
+  # server session over TCP, and one over QUIC with nothing on the client's TCP port), in the
+  # Linux build image
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and test
+        env:
+          QUIC_FREERDP: ${{ inputs.freerdp || env.FREERDP_DEFAULT }}
+        run: ./build-quic-probe.sh linux out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quic-probe-linux-${{ matrix.runner }}
+          path: out/quic-probe
+          retention-days: 7
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      # bash 4.4+ for the build (macOS has 3.2)
+      - name: Build tools
+        run: brew install bash ccache
+      - name: Build and test
+        env:
+          QUIC_FREERDP: ${{ inputs.freerdp || env.FREERDP_DEFAULT }}
+        run: ./build-quic-probe.sh macos out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quic-probe-macos-arm64
+          path: out/quic-probe
+          retention-days: 7
+
+  # Windows: built in the Windows build image (llvm-mingw), run on Windows itself
+  windows-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        env:
+          QUIC_FREERDP: ${{ inputs.freerdp || env.FREERDP_DEFAULT }}
+        run: ./build-quic-probe.sh windows ${{ matrix.arch }} out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quic-probe-windows-build-${{ matrix.arch }}
+          path: out/quic-probe
+          retention-days: 7
+
+  windows-test:
+    needs: [windows-build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: windows-2025
+          - arch: aarch64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: quic-probe-windows-build-${{ matrix.arch }}
+          path: dl
+      - name: TestQuic
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          $env:WLOG_LEVEL = "INFO"
+          & "dl/TestCore-windows-${{ matrix.arch }}.exe" TestQuic *> out/TestQuic.log
+          $rc = $LASTEXITCODE
+          Get-Content out/TestQuic.log | Select-String -Pattern '^(closed port|loss )' | ForEach-Object { "RECORD  TestQuic: $($_.Line)" } | Tee-Object -FilePath out/windows-${{ matrix.arch }}.txt -Append
+          if ($rc -ne 0) {
+            "FAIL  TestQuic exit $rc" | Tee-Object -FilePath out/windows-${{ matrix.arch }}.txt -Append
+            Get-Content out/TestQuic.log -Tail 60
+            exit 1
+          }
+          "PASS  TestQuic on Windows ${{ matrix.arch }}" | Tee-Object -FilePath out/windows-${{ matrix.arch }}.txt -Append
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quic-probe-windows-test-${{ matrix.arch }}
+          path: out
+          retention-days: 7
