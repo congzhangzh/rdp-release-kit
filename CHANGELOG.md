@@ -13,6 +13,25 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-01
 
+- **FreeRDP 20261201.2** (release manager g4; freerdp-comp-shadow-g10, freerdp-comp-hevc-g3; freerdp-web 20261201.1 by freerdp-comp-web-g4):
+- **GNOME: a restarted server begins with the monitors of the last client,** not one 1920x1080 monitor, so an update
+  of the server no longer moves your windows. The layout is kept in `$XDG_RUNTIME_DIR` (gone with the session). Checked
+  in the GNOME bed: 5 reconnects without a monitor made or lost, then a restarted server with the same monitors
+  (probe 46665988731). One INFO line when GNOME's scale differs from the client's (150 % → 1.33).
+- **Typing beside a video:** the server encodes a copy of the frame, so capture and key reading go on during an
+  encode. DEBUG lines "encode begins"/"encode ends" under `com.freerdp.server.shadow.frames`; the GNOME bed counts the
+  keys read inside an encode (x86_64 checked, ARM64 recorded: the client's ack pacing; probe 46666648305).
+- **sway: the pointer is drawn by the client** (sway's cursor session) and **an AZERTY client types its own letters**
+  (sway bed 38/38, run 46667222944).
+- **Quieter logs:** the certificate line is an ERROR only on a real failure (upstream 12202fb3e); the codec check names
+  the connection's encoder in one INFO line (e.g. "HEVC 4:4:4 10-bit encoder: Kvazaar (software)") instead of four
+  false "Failed to find libav HEVC codec" ERRORs; the server tells the client its encoder (ASTATS_PDU_ENCODER, old
+  readers skip it), and the SDL overlay shows codec, encoder and decoder, hardware or software, on both ends.
+- **Kvazaar with a bit rate** keeps its rate control picture by picture (a bit rate alone made "no bitstream").
+- **HEVC 10-bit (`HEVC:i444:10`) is checked by the GFX channel when it opens,** not while parsing: in the web client
+  the check had run on the browser's main thread and turned HEVC off for the session.
+- **freerdp-web 20261201.1:** Video's list has an HEVC row (Colour, Bit depth: Automatic, 10-bit, 8-bit), offered only
+  where the browser decodes HEVC; AV1 and AV2 show 8-bit greyed (10-bit comes later).
 - **FreeRDP 20261201.1** (release manager; freerdp-comp-shadow-g9, freerdp-comp-hevc-g2, freerdp-comp-udp-g2; kit round 46609969117):
 - **GNOME: after you close a full-screen video, game or window, the remote picture no longer stays frozen on it;** the
   desktop shows within a moment. When a full-screen window closed, GNOME sent one picture of the desktop while the
