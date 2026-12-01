@@ -13,7 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-01
 
-- **FreeRDP 20261201.2** (release manager g4; freerdp-comp-shadow-g10, freerdp-comp-hevc-g3; freerdp-web 20261201.1 by freerdp-comp-web-g4):
+- **FreeRDP 20261201.3** (release manager g4; freerdp-comp-shadow-g10, freerdp-comp-hevc-g3; freerdp-web 20261201.1 by freerdp-comp-web-g4):
 - **GNOME: a restarted server begins with the monitors of the last client,** not one 1920x1080 monitor, so an update
   of the server no longer moves your windows. The layout is kept in `$XDG_RUNTIME_DIR` (gone with the session). Checked
   in the GNOME bed: 5 reconnects without a monitor made or lost, then a restarted server with the same monitors

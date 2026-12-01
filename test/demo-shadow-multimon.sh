@@ -137,7 +137,7 @@ check "the overlay's numbers came" '[ -s "$L/stats.jsonl" ]'
 check "the video was recorded" '[ -s "$L/raw.mp4" ]'
 
 # the numbers, from the logs and the last reading of the overlay
-encoder=$(grep -o "AV1 encoder: .*" "$L/server.log" | head -1 || true)
+encoder=$(grep -oE "AV1( 4:4:4)? encoder: .*" "$L/server.log" | head -1 || true)
 [ -n "$encoder" ] || encoder=$(grep -o "AV1 [0-9]*x[0-9]* I420: .*" "$L/server.log" | tail -1 || true)
 decoder=$(grep -o "AV1 decoder: .*" "$L/client.log" | head -1 || true)
 # the server's own encoder reading, every 5 s: the last one
