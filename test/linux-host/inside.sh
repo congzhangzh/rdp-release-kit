@@ -58,6 +58,71 @@ install_host() {
 }
 # listening sockets on port 3388 (0D3C), the kit's shadow port, or the hex port given, from /proc/net/tcp,
 # whose addresses are hex: 0100007F is 127.0.0.1, 00000000 any address
+# trace459: #459 (a full-screen window closed, the client keeps its last frame) traced where it
+# was reproduced (run 46424233575: aarch64, the session manager's headless GNOME, RecordVirtual
+# 2560x1440, about 1 close in 3). FreeRDP's trace build logs each PipeWire buffer, each round
+# and each send (tag com.freerdp.server.shadow.trace459) and dumps its surface on request. Per
+# close: GNOME's own screenshot, the server's surface, the client's picture, and the timeline.
+# Recorded only: the verdict is read from the files.
+trace459() {
+    local n before wid tclose dbc dbs dbd nbuf npic nround nsend
+    local T=/tmp/trace459 TO="$OUT/trace459"
+    mkdir -p "$TO" /etc/systemd/journald.conf.d /etc/systemd/system/freerdp-shadow-sesman.service.d
+    install -d -o other -m 0777 "$T"
+    printf '[Journal]\nRateLimitIntervalSec=0\nRateLimitBurst=0\n' > /etc/systemd/journald.conf.d/trace459.conf
+    systemctl restart systemd-journald
+    printf '[Service]\nEnvironment=FREERDP_SHADOW_TRACE_DUMP_DIR=%s\nExecStart=\nExecStart=%s\n' "$T" \
+        "$(systemctl show -p ExecStart --value freerdp-shadow-sesman.service | sed -E 's/.*argv\[\]=([^;]*);.*/\1/') /log-level:INFO /log-filters:com.freerdp.server.shadow.trace459:DEBUG" \
+        > /etc/systemd/system/freerdp-shadow-sesman.service.d/trace459.conf
+    cp /etc/systemd/system/freerdp-shadow-sesman.service.d/trace459.conf "$TO/sesman-dropin.conf"
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
+    Xvfb :98 -noreset -screen 0 2560x1440x24 > "$OUT/xvfb-client-1440.log" 2>&1 &
+    local xpid=$!
+    sleep 2
+    for n in $(seq 10); do
+        before=$(other_shadow | wc -l)
+        DISPLAY_=:98 SIZE_=2560x1440 USER_=other PASS_=other-pw connect "t459-$n" /gfx:AV2:off
+        for _ in $(seq 60); do other_shadow | tail -n +"$((before + 1))" | grep -q "is activated" && break; sleep 1; done
+        sleep 8
+        wid=$(DISPLAY=:98 xdotool search --pid $CPID 2> /dev/null | tail -1)
+        DISPLAY=:98 import -window "${wid:-root}" "$TO/$n-client-before.png" 2> /dev/null
+        as_other "systemd-run --user --unit=fs-anim --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 2560 1440" >> "$OUT/units.log" 2>&1
+        sleep 15
+        tclose=$(date +%s.%N)
+        echo "$n close $tclose" >> "$TO/marks.txt"
+        as_other "systemctl --user stop fs-anim" >> "$OUT/units.log" 2>&1
+        sleep 12
+        rm -f "$T/server-$n.png"
+        as_other "gdbus call --session --dest org.gnome.Shell.Screenshot --object-path /org/gnome/Shell/Screenshot --method org.gnome.Shell.Screenshot.Screenshot false false $T/server-$n.png" > "$TO/$n-screenshot.out" 2>&1
+        cp "$T/server-$n.png" "$TO/$n-server-gnome.png" 2> /dev/null
+        rm -f "$T"/surface-*.ppm
+        touch "$T/dump"
+        sleep 4
+        for p in "$T"/surface-*.ppm; do [ -e "$p" ] && convert "$p" "$TO/$n-server-surface.png" && rm -f "$p"; done
+        DISPLAY=:98 import -window "${wid:-root}" "$TO/$n-client-after.png" 2> /dev/null
+        psnr() { compare -metric PSNR "$1" "$2" null: 2>&1 | grep -oE '^[0-9.]+|^inf' | head -1; }
+        dbc=$(psnr "$TO/$n-client-before.png" "$TO/$n-client-after.png")
+        dbs=$(psnr "$TO/$n-client-before.png" "$TO/$n-server-gnome.png")
+        dbd=$(psnr "$TO/$n-client-before.png" "$TO/$n-server-surface.png")
+        journalctl _UID="$(id -u other)" _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service --since "@$tclose" -o short-precise --no-pager > "$TO/$n-after-close.log" 2> /dev/null
+        nbuf=$(grep -c " buf " "$TO/$n-after-close.log")
+        npic=$(grep " buf " "$TO/$n-after-close.log" | grep -vc "chunk=0 ")
+        nround=$(grep -c " round " "$TO/$n-after-close.log")
+        nsend=$(grep -c " send " "$TO/$n-after-close.log")
+        record "#459 trace close $n: client after/before ${dbc:-?} dB, GNOME's screenshot/before ${dbs:-none} dB, server surface/before ${dbd:-none} dB; after the close: $nbuf buffers ($npic with a picture), $nround rounds, $nsend sends"
+        kill $CPID 2> /dev/null
+        sleep 2
+    done
+    journalctl _UID="$(id -u other)" _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service -o short-precise --no-pager > "$TO/shadow-all.log" 2> /dev/null
+    cp "$OUT"/t459-*.wlog "$TO/" 2> /dev/null
+    rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/trace459.conf
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    kill $xpid 2> /dev/null
+}
+
 listeners() { awk -v port=":${1:-0D3C}\$" '$4 == "0A" && $2 ~ port { print $2 }' /proc/net/tcp /proc/net/tcp6; }
 # udp_sockets <pid>: the UDP sockets that process holds (local address:port, hex), from its
 # descriptors' socket inodes and /proc/net/udp{,6}: the host has UDP built in, but its unit
@@ -209,9 +274,9 @@ connect() {
     local name=$1
     shift
     WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
-        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$name.wlog" DISPLAY=:99 \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$name.wlog" DISPLAY="${DISPLAY_:-:99}" \
         "$CLIENT" /v:127.0.0.1:"${PORT_:-3388}" /u:"${USER_:-tester}" /p:"${PASS_:-$PW}" /cert:ignore /sec:tls \
-        /size:1280x800 "$@" > "$OUT/$name.out" 2>&1 &
+        /size:"${SIZE_:-1280x800}" "$@" > "$OUT/$name.out" 2>&1 &
     CPID=$!
 }
 # ends <seconds>: waits that long at most for the client to end by itself, then stops it;
@@ -985,6 +1050,7 @@ if [ "$MODE" = gnome ]; then
     # several screens, and (recorded) removed and plugged while connected, a client's scale
     monitors_sway other_shadow
     pkill -u other -x foot
+    trace459
     check "sesman headless: the GNOME keeps running after the client leaves" \
         'systemctl is-active --quiet freerdp-sesman-gnome-other.service'
     # UDP into the headless session too (the session manager has --udp from its UDP checks
