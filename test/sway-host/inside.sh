@@ -334,6 +334,82 @@ kill $CPID 2> /dev/null
 for _ in $(seq 20); do { drive_mounted || [ -e "$MNT" ]; } || break; sleep 1; done
 check "drive: after the client goes no mount is left, nor its folder" '! drive_mounted && [ ! -e "$MNT" ]'
 
+# S4: the session manager starts the desktop each user chose. Its default (--headless-desktop)
+# is gnome; swayuser's ~/.config/freerdp/sesman/desktop says sway, oddone's an unknown word
+# (and oddone is not in the group: refused, no GNOME here)
+SESMAN=/opt/sway-shadow/sbin/freerdp-shadow-sesman
+groupadd rdp-desktops
+useradd -m -s /bin/bash -G rdp-desktops swayuser && echo "swayuser:$PW" | chpasswd
+useradd -m -s /bin/bash oddone && echo "oddone:$PW" | chpasswd
+useradd -m -s /bin/bash fifouser
+mkdir -p /home/fifouser/.config/freerdp/sesman && mkfifo /home/fifouser/.config/freerdp/sesman/desktop \
+    && chown -R fifouser: /home/fifouser/.config
+for u in swayuser:sway oddone:fluxbox; do
+    d=/home/${u%%:*}/.config/freerdp/sesman
+    mkdir -p "$d" && echo "${u#*:}" > "$d/desktop" && chown -R "${u%%:*}:" "/home/${u%%:*}/.config"
+done
+systemd-run --unit=kit-sesman -p StandardOutput=append:"$OUT/sesman.log" -p StandardError=append:"$OUT/sesman.log" \
+    "$SESMAN" --bind 127.0.0.1 --port 3390 --headless-group rdp-desktops --headless-desktop gnome \
+    --headless-size 1280x800 -- /log-level:INFO >> "$OUT/systemd-run.log" 2>&1
+for _ in $(seq 20); do grep -q "listening on" "$OUT/sesman.log" 2> /dev/null && break; sleep 1; done
+check "sesman: listens, headless GNOME by default for its group" \
+    'grep -q "listening on 127.0.0.1:3390, headless GNOME for group rdp-desktops" "$OUT/sesman.log"'
+kshadow() { journalctl _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service _UID="$(id -u swayuser)" -o cat --no-pager 2> /dev/null; }
+sconnect() {
+    WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$1.wlog" DISPLAY=:99 \
+        "$CLIENT" /v:127.0.0.1:3390 /u:"$2" /p:"$PW" /cert:ignore /sec:tls /size:1280x800 \
+        > "$OUT/$1.out" 2>&1 &
+    CPID=$!
+}
+sframes() { grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/$1.wlog" 2> /dev/null || true; }
+sconnect sesman-sway swayuser
+for _ in $(seq 150); do [ "$(sframes sesman-sway)" -ge 1 ] && break; kill -0 $CPID 2> /dev/null || break; sleep 1; done
+check "sesman: swayuser's file says sway: a headless sway comes up" \
+    'grep -q "swayuser has no sway session: starting a headless one" "$OUT/sesman.log" && grep -q "headless sway of swayuser is up" "$OUT/sesman.log"' \
+    "$(grep -oE "headless sway of swayuser is up.*" "$OUT/sesman.log" | tail -1)"
+check "sesman: swayuser is handed to the shadow server of their sway session" \
+    'grep -q "swayuser -> the shadow server of their sway session" "$OUT/sesman.log"'
+check "sesman: that shadow server's probe picks wlroots and shares sway" 'kshadow | grep -q "subsystem: wlroots" && kshadow | grep -q "sharing the output"' \
+    "$(kshadow | grep -oE "(subsystem: wlroots|sharing the output.{0,80})" | tail -2 | tr '\n' ';')"
+check "sesman: swayuser logs in (PAM) and gets frames in AV1" '[ "$(sframes sesman-sway)" -ge 1 ]' \
+    "$(sframes sesman-sway) frame(s)"
+DISPLAY=:99 import -window root "$OUT/client-4-sesman-sway.png" 2> /dev/null
+kill $CPID 2> /dev/null
+sleep 3
+sconnect sesman-sway-again swayuser
+for _ in $(seq 60); do [ "$(sframes sesman-sway-again)" -ge 1 ] && break; sleep 1; done
+check "sesman: the next connection finds the same sway (none started again), frames come" \
+    '[ "$(grep -c "starting a headless one" "$OUT/sesman.log")" = 1 ] && [ "$(sframes sesman-sway-again)" -ge 1 ]' \
+    "$(grep -c "starting a headless one" "$OUT/sesman.log") start(s), $(sframes sesman-sway-again) frame(s)"
+kill $CPID 2> /dev/null
+sleep 2
+sconnect sesman-odd oddone
+for _ in $(seq 20); do grep -q "oddone has no" "$OUT/sesman.log" && break; sleep 1; done
+kill $CPID 2> /dev/null
+check "sesman: an unknown word in the file: one log line, then the default (gnome; refused here)" \
+    'grep -qF "oddone/.config/freerdp/sesman/desktop says \"fluxbox\", which isn'"'"'t gnome, plasma or sway: starting gnome" "$OUT/sesman.log" && grep -q "oddone has no GNOME session: refused" "$OUT/sesman.log"'
+# a FIFO as the file (it would block a reader): not a regular file, so no choice: the default
+# at once (refused here), the connection does not hang
+t0=$(date +%s)
+sconnect sesman-fifo fifouser
+for _ in $(seq 15); do grep -q "fifouser has no" "$OUT/sesman.log" && break; sleep 1; done
+t1=$(date +%s)
+kill $CPID 2> /dev/null
+check "sesman: a FIFO as the file: the default (refused here) within 10 s, no hang" \
+    'grep -q "fifouser has no GNOME session: refused" "$OUT/sesman.log" && [ $((t1 - t0)) -le 10 ]' \
+    "$((t1 - t0)) s"
+systemctl stop kit-sesman "freerdp-sesman-sway-swayuser" 2> /dev/null
+
+# --headless-desktop sway, refused at start until S4: a session manager given it listens
+systemd-run --unit=kit-sesman-sway -p StandardOutput=append:"$OUT/sesman-sway.log" -p StandardError=append:"$OUT/sesman-sway.log" \
+    "$SESMAN" --bind 127.0.0.1 --port 3391 --headless-group rdp-desktops --headless-desktop sway >> "$OUT/systemd-run.log" 2>&1
+for _ in $(seq 20); do grep -q "listening on" "$OUT/sesman-sway.log" 2> /dev/null && break; sleep 1; done
+check "sesman: --headless-desktop sway is taken (headless sway for its group)" \
+    'grep -q "listening on 127.0.0.1:3391, headless sway for group rdp-desktops" "$OUT/sesman-sway.log"' \
+    "$(head -c 160 "$OUT/sesman-sway.log")"
+systemctl stop kit-sesman-sway 2> /dev/null
+
 # the image builds KWin and Mutter too, as the kit's host: a server given no /subsystem probes
 # them in order, KWin's probe finds no KWin here, wlroots' finds sway
 as "systemctl --user stop kit-shadow" 2> /dev/null

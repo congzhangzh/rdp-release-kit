@@ -40,7 +40,7 @@ jobs:
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-          SWAY_FREERDP: ${{ inputs.freerdp || 'f5d47c27a70a688e10dc5886bffc8a42c0e8e189' }}
+          SWAY_FREERDP: ${{ inputs.freerdp || '3a23ff93836e1d0d95fc89f57dcf3f2dc9548c56' }}
         run: test/sway-host.sh "$(ls dl/client/sdl3-freerdp-*-linux-x86_64.tar.xz)" out
       - uses: actions/upload-artifact@v7
         if: always()
