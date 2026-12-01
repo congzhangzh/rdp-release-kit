@@ -271,13 +271,24 @@ udp_loss() {
 # - netem's dropped and sent packets for the session (tc -s).
 # One RECORD per session, with its log names, also in out/quic-compare.txt; the QUIC sessions must
 # say "QUIC connection" (no TCP fallback).
+# QUIC_CC (linux-host.sh: cubic or bbr) is both transports' congestion control: TCP's is this
+# namespace's sysctl (checked here), QUIC's FREERDP_QUIC_CC; each RECORD names it.
+# Then a fairness cell at 1 % loss behind a shared 20 Mbit/s (netem rate): each way's session with a
+# competing CUBIC bulk download (bulk.py) through the same link: the session's frames/s and worst ack,
+# the download's received rate (what a BBR session leaves a CUBIC neighbour).
 # The loopback first gets a real path's packet size: MTU 1500 and no large segments (gso_max_size
 # 1500, one segment), so TCP crosses netem in packets like QUIC's ~1.4 KB datagrams, not in up to
 # 64 KiB GSO segments (table v2, run 46733287682: TCP 3-4x fewer, bigger packets, the same % not the
 # same loss). This is the container's own network namespace (linux-host.sh: podman gives it one),
 # never the runner's.
 quic_compare() {
-    local loss way name qx qargs before kb0 kb1 f0 f1 kbps fps keys qpid ok ack drops t0 t1 frozen
+    local loss way name qx qargs before kb0 kb1 f0 f1 kbps fps keys qpid ok ack drops t0 t1 frozen cc tcpcc bulk bpid
+    cc=${QUIC_CC:-cubic}
+    export FREERDP_QUIC_CC=$cc
+    tcpcc=$(cat /proc/sys/net/ipv4/tcp_congestion_control)
+    check "quic: both transports on $cc (TCP: this namespace's sysctl; QUIC: FREERDP_QUIC_CC)" \
+        '[ "$tcpcc" = "$cc" ]' "net.ipv4.tcp_congestion_control = $tcpcc; available: $(cat /proc/sys/net/ipv4/tcp_available_congestion_control)"
+    echo "RECORD  quic-compare cc $cc: TCP $tcpcc (sysctl), QUIC $cc (FREERDP_QUIC_CC)" | tee -a "$OUT/quic-compare.txt"
     ip link set dev lo mtu 1500 2> "$OUT/lo-link.log"
     ip link set dev lo gso_max_size 1500 gso_max_segs 1 2>> "$OUT/lo-link.log"
     ip -d link show dev lo > "$OUT/lo-link.txt" 2>&1
@@ -293,7 +304,7 @@ quic_compare() {
     as "WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
         WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=quic-server.log \
         WLOG_FILTER=com.freerdp.server.shadow.input:DEBUG,com.freerdp.server.shadow.frames:DEBUG \
-        DISPLAY=:96 nohup $qargs /quic:3387 /gfx-stats-period:5 /subsystem:x11 > $OUT/quic-server.out 2>&1 &"
+        FREERDP_QUIC_CC=$cc DISPLAY=:96 nohup $qargs /quic:3387 /gfx-stats-period:5 /subsystem:x11 > $OUT/quic-server.out 2>&1 &"
     for _ in $(seq 30); do grep -q "listening for RDP over QUIC" "$OUT/quic-server.log" 2> /dev/null && break; sleep 1; done
     qpid=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
     check "quic: one server offers TCP 3390 and RDP over QUIC on UDP 3387" \
@@ -362,11 +373,56 @@ quic_compare() {
             tc -s qdisc show dev lo > "$OUT/tc-$name-stats.txt" 2>&1
             drops=$(awk '/qdisc netem 30:/ { n = 1 } n && /Sent/ { gsub(/[(),]/, " "); for (i = 1; i <= NF; i++) { if ($i == "pkt") p = $(i - 1); if ($i == "dropped") d = $(i + 1) } print d " dropped of " p + d " packets"; exit }' "$OUT/tc-$name-stats.txt")
             kill -0 $CPID 2> /dev/null && ok=held || ok=ENDED
-            record "quic-compare loss $loss% $way: $fps frames/s (AV1, full-screen animation), $kbps kbit/s (lo), worst frame ack ${ack:-none}, frozen ${frozen:-?}, ${keys:-key -> client: none}, netem ${drops:-?}, session $ok; logs $name.wlog $name-server.log $name-typer.txt tc-$name-stats.txt" |
+            record "quic-compare loss $loss% $way cc $cc: $fps frames/s (AV1, full-screen animation), $kbps kbit/s (lo), worst frame ack ${ack:-none}, frozen ${frozen:-?}, ${keys:-key -> client: none}, netem ${drops:-?}, session $ok; logs $name.wlog $name-server.log $name-typer.txt tc-$name-stats.txt" |
                 tee -a "$OUT/quic-compare.txt"
             check "$name: the session holds and gets frames" '[ $ok = held ] && [ "$f1" -gt "$f0" ]' "$f0 then $f1 frames"
             kill $CPID 2> /dev/null; sleep 2
         done
+    done
+    # fairness: 1 % loss behind a shared 20 Mbit/s, our session beside a CUBIC bulk download (port 3395)
+    for way in tcp quic; do
+        name=qf1-$way
+        tc qdisc del dev lo root 2> /dev/null
+        if ! { tc qdisc add dev lo root handle 1: prio &&
+            tc qdisc add dev lo parent 1:3 handle 30: netem loss 1% delay 20ms rate 20mbit &&
+            tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip dport 3390 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip sport 3390 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 3 u32 match ip dport 3387 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 4 u32 match ip sport 3387 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 5 u32 match ip dport 3395 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 6 u32 match ip sport 3395 0xffff flowid 1:3; } \
+            2> "$OUT/tc-$name.log"; then
+            check "$name: 1 % loss, 20 ms and 20 Mbit/s shared (tc netem on lo)" false "$(tr '\n' ' ' < "$OUT/tc-$name.log")"
+            continue
+        fi
+        before=$(wc -l < "$OUT/quic-server.log")
+        if [ $way = quic ]; then
+            PORT_=3390 connect "$name" /gfx:AV2:off /multitransport:tcp-only /quic:3387
+        else
+            PORT_=3390 connect "$name" /gfx:AV2:off /multitransport:tcp-only
+        fi
+        for _ in $(seq 40); do tail -n +$((before + 1)) "$OUT/quic-server.log" | grep -q "is activated" && break; sleep 1; done
+        as "DISPLAY=:96 GDK_BACKEND=x11 GSK_RENDERER=cairo nohup dbus-run-session -- \
+            python3 /t/fullscreen-anim.py 1280 800 window > $OUT/$name-anim.log 2>&1 &"
+        sleep 5
+        python3 /t/bulk.py sink 3395 > "$OUT/$name-bulk.txt" 2>&1 &
+        bpid=$!
+        sleep 0.5
+        t0=$(wc -l < "$OUT/quic-server.log")
+        f0=$(frames "$name" AV1)
+        python3 /t/bulk.py send 3395 20 cubic 2>> "$OUT/$name-bulk.txt"
+        f1=$(frames "$name" AV1)
+        wait $bpid 2> /dev/null
+        ack=$(tail -n +$((t0 + 1)) "$OUT/quic-server.log" | grep -o 'ack delay avg [0-9]* ms max [0-9]* ms' |
+            awk '{ if ($7 > m) m = $7; s += $4; n++ } END { if (n) printf "%d ms (avg %d)", m, s / n; else print "none" }')
+        as "pkill -f 'fullscreen-anim[.]py 1280 800'" 2> /dev/null
+        fps=$(awk -v a="$f0" -v b="$f1" 'BEGIN { printf "%.1f", (b - a) / 20 }')
+        bulk=$(grep -o "bulk received: [0-9.]* Mbit/s over [0-9.]* s ([a-z]*)" "$OUT/$name-bulk.txt")
+        kill -0 $CPID 2> /dev/null && ok=held || ok=ENDED
+        record "quic-fair loss 1% rate 20mbit $way cc $cc: session $fps frames/s, worst frame ack ${ack:-none}; competing ${bulk:-bulk: none}; session $ok; logs $name.wlog $name-bulk.txt" |
+            tee -a "$OUT/quic-compare.txt"
+        check "$name: the session holds beside a bulk download" '[ $ok = held ] && [ "$f1" -gt "$f0" ]' "$f0 then $f1 frames"
+        kill $CPID 2> /dev/null; sleep 2
     done
     tc qdisc del dev lo root 2> /dev/null
     check "quic: the server still runs" '[ -n "$qpid" ] && kill -0 $qpid'

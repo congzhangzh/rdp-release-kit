@@ -2,7 +2,8 @@
 # (build/quic.sh: FreeRDP's WITH_QUIC on ngtcp2, a probe switch, never a product default), then
 # test/linux-host.sh quic: one shadow server offering TCP and QUIC, sessions under 0, 1 and 3 % loss
 # (tc netem), a full-screen animation's frames/s, kbit/s, worst frame acknowledgement and frozen
-# moments, 60 keys' key -> screen, netem's drop count (RECORD lines). A probe on the branch
+# moments, 60 keys' key -> screen, netem's drop count (RECORD lines); each with both transports on
+# CUBIC, then on BBR, and a fairness cell (a CUBIC bulk download beside the session, 1 %, 20 Mbit/s). A probe on the branch
 # quic-host (never main); x86_64 and aarch64, the comparison three times on each (medians, spread).
 name: quic-host
 on:
@@ -19,9 +20,9 @@ permissions:
   contents: read
 
 env:
-  # feature-quic-3387 on the fork (11 commits on integration-all-next89 25b9e6756: + each frame's
-  # acknowledgement delay at DEBUG, for the frozen moments)
-  FREERDP_DEFAULT: d990478f2481ee46bcf9fdb6dcd00f76f62d0df4
+  # feature-quic-3387 on the fork (12 commits on integration-all-next89 25b9e6756: + each frame's
+  # acknowledgement delay at DEBUG, + FREERDP_QUIC_CC for QUIC on CUBIC)
+  FREERDP_DEFAULT: 68341f5420bdf3c1ae666fa433713b3203fac716
 
 jobs:
   client:
@@ -113,19 +114,34 @@ jobs:
           sudo aa-teardown > /dev/null && echo "AppArmor profiles unloaded"
           sudo systemctl restart docker
           podman --version
-      - name: QUIC against TCP under loss
+      # BBR's module, so a container's own namespace can choose it; the runner's own default is
+      # left as it is (printed before and after)
+      - name: TCP congestion controls
+        run: |
+          echo "runner default before: $(cat /proc/sys/net/ipv4/tcp_congestion_control)"
+          sudo modprobe tcp_bbr
+          echo "available: $(cat /proc/sys/net/ipv4/tcp_available_congestion_control)"
+          echo "runner default after: $(cat /proc/sys/net/ipv4/tcp_congestion_control)"
+      # both transports on CUBIC, then both on BBR (TCP: the container's namespaced sysctl;
+      # QUIC: FREERDP_QUIC_CC): the four rows that split "QUIC" from "BBR"
+      - name: QUIC against TCP under loss, CUBIC then BBR
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-        run: >
-          test/linux-host.sh quic "$(ls dl/host/freerdp-host-*-linux-*.tar.xz)"
-          "$(ls dl/client/sdl3-freerdp-*-linux-*.tar.xz)" out
+        run: |
+          status=0
+          for cc in cubic bbr; do
+            QUIC_CC=$cc test/linux-host.sh quic "$(ls dl/host/freerdp-host-*-linux-*.tar.xz)" \
+              "$(ls dl/client/sdl3-freerdp-*-linux-*.tar.xz)" "out/$cc" || status=1
+          done
+          exit $status
       - name: The run, for the table
         if: always()
         run: |
           mkdir -p out
+          cat out/cubic/quic-compare.txt out/bbr/quic-compare.txt 2> /dev/null || true
           echo "run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT, ${{ runner.arch }} rep ${{ matrix.rep }}, kit $GITHUB_SHA, FreeRDP ${{ inputs.freerdp || env.FREERDP_DEFAULT }}" > out/run.txt
-          cat out/quic-compare.txt 2> /dev/null || echo "no out/quic-compare.txt"
+          true
       - uses: actions/upload-artifact@v7
         if: always()
         with:
