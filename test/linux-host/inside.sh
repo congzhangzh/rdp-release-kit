@@ -387,8 +387,12 @@ monitors_sway() {
     sw "output HEADLESS-3 mode --custom 1280x1024"
     sleep 1
     export SDL_VIDEO_DRIVER=wayland WAYLAND_DISPLAY=$wl XDG_RUNTIME_DIR=$rt SDL_LOGGING=app=debug,video=debug
+    # every event SDL queues (SDL_EVENT_LOGGING) and every one the client's loop takes (sdl_run
+    # at TRACE): the backlog of update events ahead of a display event, recorded below (the
+    # hotplug trace, 46540389913: 36 ahead, 3.6 s; the SDL client now keeps one pending)
+    export SDL_EVENT_LOGGING=1 WLOG_FILTER=com.freerdp.client.SDL:TRACE
     USER_=other PASS_=other-pw connect monitors /gfx:AV2:off /multimon /dynamic-resolution
-    unset SDL_VIDEO_DRIVER WAYLAND_DISPLAY XDG_RUNTIME_DIR SDL_LOGGING
+    unset SDL_VIDEO_DRIVER WAYLAND_DISPLAY XDG_RUNTIME_DIR SDL_LOGGING SDL_EVENT_LOGGING WLOG_FILTER
     for _ in $(seq 40); do grep -q 'Reset Graphics [0-9]*x[0-9]*, 3 monitor' "$OUT/monitors.wlog" 2> /dev/null && break; sleep 1; done
     sleep 5
     check "monitors: three screens of mixed sizes: a virtual monitor of each size, the client's list has three" \
@@ -420,6 +424,11 @@ monitors_sway() {
         '[ "$layouts" -ge 1 ] && $log | tail -n +"$((before + 1))" | grep -q "a virtual monitor of 1920x1080" && [ "$(grep -oE "Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor" "$OUT/monitors.wlog" | tail -1 | grep -oE "[0-9]+ monitor")" = "3 monitor" ] && kill -0 $CPID' \
         "$layouts layout(s) from the client; $(grep -oE 'Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor' "$OUT/monitors.wlog" 2> /dev/null | tail -1)"
     record "monitors: the client's SDL display events: $(grep -ciE 'display with id [0-9]+ was (connected|disconnected)|A new display' "$OUT/monitors.wlog" 2> /dev/null) line(s)"
+    # the most update events ever waiting in SDL's queue (queued minus taken): 1 when the client
+    # coalesces them, dozens when it does not (and then display and input events wait behind)
+    record "monitors: the client's largest backlog of update events: $(awk '
+        /SDL EVENT: SDL_EVENT_USER\+1 / { q++ } /got event SDL_EVENT_USER_UPDATE/ { q-- }
+        { if (q > max) max = q } END { print max + 0 }' "$OUT/monitors.wlog" 2> /dev/null)"
     kill $CPID 2> /dev/null; sleep 3
     pkill -x sway 2> /dev/null
     # recorded only: a client's scale, GNOME's monitor at 2 (2560x1600: 2 is among GNOME's scales;
