@@ -456,6 +456,63 @@ DISPLAY=:99 import -window root "$OUT/client-4-sesman-unlocked.png" 2> /dev/null
 check "R2 probe: KDE's lock screen follows logind and sets LockedHint (before no, locked yes, unlocked no)" \
     '[ "$L0" = no ] && [ "$L1" = yes ] && [ "$L2" = no ]' \
     "session ${KSID:-none}: before ${L0:-?}, after lock-session ${L1:-?}, after unlock-session ${L2:-?}; ${LOCKER:-no locker process}"
+# R2: kdeuser's Plasma shared as a session of their own (a server started without
+# FREERDP_SHADOW_HEADLESS, as their own user unit does): locked when the first client came, it is
+# locked again when the last leaves; not locked, it is left as it is
+KUID=$(id -u kdeuser)
+KWL=""
+for sock in /run/user/"$KUID"/wayland-?; do [ -S "$sock" ] && KWL=${sock##*/} && break; done
+SCPID=$CPID  # the session manager's client, still connected
+systemd-run --user -M kdeuser@.host --unit=kit-mirror -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY="$KWL" \
+    /opt/kwin-shadow/bin/freerdp-shadow-cli /port:3393 /subsystem:KWin >> "$OUT/systemd-run.log" 2>&1
+mlog() { journalctl _SYSTEMD_USER_UNIT=kit-mirror.service _UID="$KUID" -o cat --no-pager 2> /dev/null; }
+for _ in $(seq 30); do mlog | grep -q "sharing KWin" && break; sleep 1; done
+mconnect() {
+    WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$1.wlog" DISPLAY=:99 \
+        "$CLIENT" /v:127.0.0.1:3393 /u:kdeuser /p:"$PW" /cert:ignore /sec:tls /size:1280x800 \
+        > "$OUT/$1.out" 2>&1 &
+    CPID=$!
+    for _ in $(seq 60); do [ "$(sframes "$1")" -ge 1 ] && break; kill -0 $CPID 2> /dev/null || break; sleep 1; done
+}
+mleave() { kill $CPID 2> /dev/null; wait $CPID 2> /dev/null; sleep 4; }
+waithint() { for _ in $(seq 20); do [ "$(lhint)" = "$1" ] && break; sleep 1; done; }
+record "kdeuser's mirrored server: $(mlog | grep -oE "sharing KWin's output: [^,]*,[^,]*, input [^,]*, [^,]*" | head -1)"
+# A: not locked at connect: left as it is
+mconnect relock-a
+check "relock: a session not locked when the client came is left unlocked when it leaves" \
+    'mlog | grep -q "was not locked when the first client came" && { mleave; [ "$(lhint)" = no ]; }' \
+    "$(sframes relock-a) frame(s), LockedHint after: $(lhint)"
+# B: locked at connect, unlocked on the lock screen by the remote user, then the client leaves
+loginctl lock-session "$KSID" 2>> "$OUT/loginctl.log"
+waithint yes
+mconnect relock-b
+DISPLAY=:99 import -window root "$OUT/client-relock-b-locked.png" 2> /dev/null
+loginctl unlock-session "$KSID" 2>> "$OUT/loginctl.log"
+waithint no
+B1=$(lhint)
+mleave
+waithint yes
+check "relock: locked when the client came, unlocked during it: locked again when it leaves" \
+    'mlog | grep -q "was locked when the first client came" && [ "$B1" = no ] && [ "$(lhint)" = yes ] && mlog | grep -q "the user.s session is locked again"' \
+    "$(sframes relock-b) frame(s), during: $B1, after: $(lhint)"
+# C: locked at connect, unlocked, then locked again by its user: not locked twice
+loginctl unlock-session "$KSID" 2>> "$OUT/loginctl.log"
+waithint no
+loginctl lock-session "$KSID" 2>> "$OUT/loginctl.log"
+waithint yes
+mconnect relock-c
+loginctl unlock-session "$KSID" 2>> "$OUT/loginctl.log"
+waithint no
+loginctl lock-session "$KSID" 2>> "$OUT/loginctl.log"
+waithint yes
+mleave
+check "relock: locked again by its user before the client left: not locked a second time" \
+    'mlog | grep -q "the user.s session is locked already" && [ "$(mlog | grep -c "the user.s session is locked again")" = 1 ] && [ "$(lhint)" = yes ]' \
+    "$(mlog | grep -oE "the last client left: [^(]*" | tr '\n' ';')"
+loginctl unlock-session "$KSID" 2>> "$OUT/loginctl.log"
+systemctl --user -M kdeuser@.host stop kit-mirror 2> /dev/null
+CPID=$SCPID
 kill $CPID 2> /dev/null
 sleep 2
 sconnect sesman-odd oddone
