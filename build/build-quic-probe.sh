@@ -78,6 +78,14 @@ mkdir -p "$RES"
 SUMMARY=$RES/$TARGET-$ARCH.txt
 : > "$SUMMARY"
 say() { echo "$*" | tee -a "$SUMMARY"; }
+# the logs go with the results, whatever the end (a failed configure left only the summary in run
+# 46679950798)
+# shellcheck disable=SC2329 # the EXIT trap below calls it
+save_logs() {
+    mkdir -p "$RES/logs-$TARGET-$ARCH"
+    cp "$WORK"/log/*.log "$RES/logs-$TARGET-$ARCH/" 2> /dev/null || true
+}
+trap save_logs EXIT
 say "RECORD  target $TARGET $ARCH, FreeRDP ${SHA[freerdp]}, ngtcp2 ${VERSION[ngtcp2]}, OpenSSL ${VERSION[openssl]}"
 
 # ---- the target's toolchain and OpenSSL, as the products build it ----
@@ -121,7 +129,10 @@ case $TARGET in
         CROSSARGS=(-DCMAKE_TOOLCHAIN_FILE="$KIT/build/windows/llvm-mingw-$ARCH.cmake")
         export PKG_CONFIG_LIBDIR=$DEPS/lib/pkgconfig
         unset PKG_CONFIG_PATH
-        LDF=(-DCMAKE_EXE_LINKER_FLAGS="-static -lws2_32 -lgdi32 -lcrypt32 -lbcrypt")
+        LDF=(-DCMAKE_EXE_LINKER_FLAGS="-static -lws2_32 -lgdi32 -lcrypt32 -lbcrypt"
+             -DZLIB_LIBRARY="$DEPS/lib/libzs.a" -DZLIB_INCLUDE_DIR="$DEPS/include")
+        # FreeRDP needs zlib, which the cross toolchain has not: as build-windows-client.sh
+        cmake_dep zlib "${CROSSARGS[@]}" -DZLIB_BUILD_TESTING=OFF -DZLIB_BUILD_SHARED=OFF
         if ! built openssl; then
             src=$(unpack openssl)
             sslcc=/llvm-mingw/bin/$ARCH-w64-mingw32-clang
@@ -213,7 +224,5 @@ say "RECORD  TestConnect: $n of 2 sessions (TCP, QUIC only)"
 grep -q 'QUIC connection to 127.0.0.1' "$WORK/log/TestConnect.log" ||
     { say "FAIL  TestConnect: no QUIC connection logged"; fail=1; }
 
-mkdir -p "$RES/logs-$TARGET-$ARCH"
-cp "$WORK"/log/*.log "$RES/logs-$TARGET-$ARCH/"
 ccache_stats
 exit $fail
