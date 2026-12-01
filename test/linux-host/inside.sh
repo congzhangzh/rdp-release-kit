@@ -1121,7 +1121,14 @@ if [ "$MODE" = gnome ]; then
     # each tunnel to the user's shadow server, which it starts with /multitransport (tester's
     # running one goes first, so that the next connection starts it so). The shadow server holds
     # no UDP port itself: only its end of a socket pair, which is no inet socket
-    sed -i 's|bin/freerdp-shadow-sesman --bind|bin/freerdp-shadow-sesman --udp --bind|' \
+    # with it, TCP's congestion control for the clients' connections (--tcp-congestion, FreeRDP
+    # next90): bbr, so that the root path is checked live (the session manager sets it on the
+    # client's socket before its privilege drop); only when this session manager lists the option
+    tcpcc=""
+    if /opt/freerdp-host/bin/freerdp-shadow-sesman --help 2>&1 | grep -q -- "--tcp-congestion"; then
+        tcpcc="--tcp-congestion bbr "
+    fi
+    sed -i "s|bin/freerdp-shadow-sesman --bind|bin/freerdp-shadow-sesman ${tcpcc}--udp --bind|" \
         /etc/systemd/system/freerdp-shadow-sesman.service
     as "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
     { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
@@ -1136,6 +1143,18 @@ if [ "$MODE" = gnome ]; then
     since_sh() { sesman_shadow | tail -n +$((sbefore + 1)); }
     connect sesman-udp /gfx:AV2:off /multitransport:udp +auto-reconnect
     sleep 25
+    if [ -n "$tcpcc" ]; then
+        # the session manager's end of the client's connection (it owns 127.0.0.1:3388 as root)
+        ss -tni state established "( sport = :3388 )" > "$OUT/sesman-tcpcc-ss.txt" 2>&1
+        check "sesman tcp: the session manager put the client's connection on BBR (--tcp-congestion bbr, as root)" \
+            'since_s | grep -q "TCP congestion control bbr (asked for bbr)"' \
+            "$(since_s | grep -o 'TCP congestion control [a-z0-9]* (asked for [a-z0-9]*)' | tail -1)"
+        check "sesman tcp: ss -ti on its end of the client's connection says bbr" \
+            'grep -q -w "bbr" "$OUT/sesman-tcpcc-ss.txt"' \
+            "$(grep -o -w 'bbr\|cubic\|reno' "$OUT/sesman-tcpcc-ss.txt" | sort | uniq -c | tr '\n' ' ')"
+    else
+        echo "SKIP  sesman tcp: this session manager has no --tcp-congestion (FreeRDP before next90)"
+    fi
     n1=$(frames sesman-udp AV1)
     sleep 10
     n2=$(frames sesman-udp AV1)

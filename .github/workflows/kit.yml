@@ -1068,6 +1068,10 @@ jobs:
           sudo aa-teardown > /dev/null && echo "AppArmor profiles unloaded"
           sudo systemctl restart docker
           podman --version
+          # BBR's module, for the session manager's --tcp-congestion bbr check (a container cannot
+          # load it); the runner's own default is left as it is
+          sudo modprobe tcp_bbr || echo "no tcp_bbr module on this runner"
+          echo "TCP congestion controls: $(cat /proc/sys/net/ipv4/tcp_available_congestion_control), runner default $(cat /proc/sys/net/ipv4/tcp_congestion_control)"
       - name: The Linux host on ${{ matrix.desktop }}
         env:
           PODMAN: /usr/local/bin/podman-root
