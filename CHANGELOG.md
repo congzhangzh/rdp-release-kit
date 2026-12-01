@@ -13,6 +13,34 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-01
 
+- **FreeRDP 20261201.1** (release manager; freerdp-comp-shadow-g9, freerdp-comp-hevc-g2, freerdp-comp-udp-g2; kit round 46609969117):
+- **GNOME: after you close a full-screen video, game or window, the remote picture no longer stays frozen on it;** the
+  desktop shows within a moment. When a full-screen window closed, GNOME sent one picture of the desktop while the
+  server was still encoding the previous frame, and that picture was lost (a PipeWire sequence gap). Now a gap makes
+  the next picture count whole, or the server asks GNOME for a fresh frame (pause/resume, at most every 500 ms).
+  Checked: 10/10 closes (before 3/10), no black frame, the fresh-frame step never fired in 180 s of normal use; a
+  lasting check in the GNOME bed (#459).
+- **Typing while a video plays is faster:** the server now reads your keys while it encodes the picture, instead of
+  between pictures (an input thread per client, ported from comp-shadow-g4's 11-14 design). Measured on a test machine,
+  a key reaches the screen in about 150 ms instead of 240 at 1080p with AV1 (290 instead of 440 at 1440p with AV2);
+  frame rate no worse (trace runs 46593478053). The GNOME bed checks that the keys arrive and records the time from key
+  to client (P50 69 ms in this round). A DEBUG line per frame sent, under `com.freerdp.server.shadow.frames`.
+- **UDP: when the connection gets slower, the server lowers AV1's bit rate to fit it at once,** and raises it again
+  slowly once the link is steady. Over MS-RDPEUDP the shadow server caps AV1 (CQ default, 12000 kbit/s) and
+  bitrate-mode AV1/AV2 at 0.8x the measured UDP rate: down at once on a 15 % drop or more, up at most +25 % after 4 s
+  steady, floor 200 kbit/s, no key frame on a change (libaom/libavm `config_set`). The periods line shows
+  ", bitrate N kbit/s" when it steps. AV2's default (Q, qp 120) and TCP are unchanged.
+- **KDE Plasma: a session of your own that was locked when a client came is locked again** when the last client
+  leaves (R2); README x4 says how the lock works on your own Plasma or sway (R3).
+- **The SDL client: `/gfx-codec-strict`** (the video codec asked for, or the session ends, no silent fallback) and the
+  bit depth in `/gfx` (`HEVC:i444:10`, `HEVC:i420:8`); both build without WITH_GFX_AZURE. Session checks in the
+  GNOME bed.
+- **Windows client and host: OpenSSL in place of LibreSSL,** so RDP's UDP is built there too (the client when asked,
+  the host with `/multitransport`). Our client's TLS 1.3 login to Windows' own Remote Desktop still works (the reason
+  for the old LibreSSL patch); the host's UDP tunnel checked on windows-2025 (and ARM64). Zips +0.4-0.9 MB (client).
+- **The sesman soak on demand** (workflow_dispatch, SOAK_SECS), with its video kept on the screen.
+- Not in this release: the sway pointer drawn by the client and "encode a copy" (next round).
+
 - **FreeRDP 20261130.12** (release manager; freerdp-comp-shadow-g9, freerdp-comp-hevc-g2; kit round 46584384186):
 - **The Plasma or sway you're logged in to is shared as it is** (mirrored: no resize, no extra outputs), also by the
   user unit. This fixes a hazard of 20261201.1: on KDE Plasma the user unit could change the real monitor's mode when
