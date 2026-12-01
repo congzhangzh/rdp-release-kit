@@ -435,6 +435,27 @@ for _ in $(seq 60); do [ "$(sframes sesman-plasma-again)" -ge 1 ] && break; slee
 check "sesman: the next connection finds the same Plasma (none started again), frames come" \
     '[ "$(grep -c "starting a headless one" "$OUT/sesman.log")" = 1 ] && [ "$(sframes sesman-plasma-again)" -ge 1 ]' \
     "$(grep -c "starting a headless one" "$OUT/sesman.log") start(s), $(sframes sesman-plasma-again) frame(s)"
+# R2 probe: does KDE's lock screen tell logind it is locked (LockedHint), and does it follow
+# logind's lock and unlock? kdeuser's Plasma runs in a logind session of its own (the session
+# manager's unit logs in through PAM), as a Plasma started by a display manager does
+KSID=$(loginctl list-sessions --no-legend 2> /dev/null | awk '$3 == "kdeuser" { print $1; exit }')
+lhint() { loginctl show-session "$KSID" -p LockedHint --value 2> /dev/null; }
+record "kdeuser's logind session: ${KSID:-none}: $(loginctl show-session "$KSID" -p Type -p Class -p Seat -p Remote -p Active 2> /dev/null | tr '\n' ' ')"
+L0=$(lhint)
+loginctl lock-session "$KSID" 2>> "$OUT/loginctl.log"
+for _ in $(seq 20); do [ "$(lhint)" = yes ] && break; sleep 1; done
+L1=$(lhint)
+sleep 3
+LOCKER=$(pgrep -u kdeuser -a 'kscreenlocker|ksmserver' 2> /dev/null | cut -c1-60 | tr '\n' ';')
+DISPLAY=:99 import -window root "$OUT/client-4-sesman-locked.png" 2> /dev/null
+loginctl unlock-session "$KSID" 2>> "$OUT/loginctl.log"
+for _ in $(seq 20); do [ "$(lhint)" = no ] && break; sleep 1; done
+L2=$(lhint)
+sleep 3
+DISPLAY=:99 import -window root "$OUT/client-4-sesman-unlocked.png" 2> /dev/null
+check "R2 probe: KDE's lock screen follows logind and sets LockedHint (before no, locked yes, unlocked no)" \
+    '[ "$L0" = no ] && [ "$L1" = yes ] && [ "$L2" = no ]' \
+    "session ${KSID:-none}: before ${L0:-?}, after lock-session ${L1:-?}, after unlock-session ${L2:-?}; ${LOCKER:-no locker process}"
 kill $CPID 2> /dev/null
 sleep 2
 sconnect sesman-odd oddone

@@ -4,6 +4,9 @@
 # (by default the freerdp_linux_host pin). Publishes nothing.
 name: kwin-host
 on:
+  # R2's probe tries (removed with the last of them): a push of this branch runs it
+  push:
+    branches: [kit-r2-lockedhint]
   workflow_dispatch:
     inputs:
       freerdp:
