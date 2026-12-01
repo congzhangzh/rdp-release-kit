@@ -271,8 +271,18 @@ class Driver:
         yield 0.6
         yield from self.fill(a.vars["size"], "1280x720", select_all=True)
         if MODE == "release":
-            # the kit's client has AV1 (dav1d); Debian's has not, and gets H.264
-            yield from self.choose(a.vars["gfx"], "AV1:i444", tkapp.GFX_CHOICES)
+            # the kit's client has AV1 (dav1d); Debian's has not, and gets H.264. RDP Kit
+            # Client's codec list (codec-list-v2 and later): AV1 first, with its arrow up;
+            # before it, the "Graphics codec" list
+            up = next((w for w in walk(self.root) if w.winfo_name() == "codec-av1-up"), None)
+            if up is not None:
+                yield self.to(up)
+                yield self.click()
+                yield 0.5
+                if not a.vars["gfx"].get().startswith("AV1:i444,"):
+                    raise RuntimeError(f"AV1 not first: {a.vars['gfx'].get()}")
+            else:
+                yield from self.choose(a.vars["gfx"], "AV1:i444", tkapp.GFX_CHOICES)
         if win:
             # Windows' own Remote Desktop takes TLS 1.2 from our client, not 1.3 (run
             # 41176456545): until a client release fixes it, the extra argument a user adds
