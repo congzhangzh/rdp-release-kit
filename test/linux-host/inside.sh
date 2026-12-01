@@ -1187,6 +1187,50 @@ if [ "$MODE" = gnome ]; then
         mkdir -p /etc/systemd/system/freerdp-shadow-sesman.service.d
         soak "$SOAK_SECS"
     fi
+    # typing with a video playing: the server must read the keys while it encodes (FreeRDP's input
+    # thread, next88). 20 keys every 300 ms into a terminal beside a 960x540 video, AV1 at
+    # 1920x1080; from the server's own lines at DEBUG (shadow.input: each key, shadow.frames: each
+    # frame sent) the keys taken within 2 ms after a frame went out: before the input thread 57 to
+    # 60 of 60, with it 0 to 5 (kit trace run 46593478053). Runner-independent; the time from the
+    # typed key to the client's next frame is recorded for the trend.
+    mkdir -p /etc/systemd/system/freerdp-shadow-sesman.service.d
+    printf '[Service]\nExecStart=\nExecStart=%s\n' \
+        "$(systemctl show -p ExecStart --value freerdp-shadow-sesman.service | sed -E 's/.*argv\[\]=([^;]*);.*/\1/') /log-level:INFO /log-filters:com.freerdp.server.shadow.input:DEBUG,com.freerdp.server.shadow.frames:DEBUG" \
+        > /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
+    Xvfb :98 -noreset -screen 0 1920x1080x24 > "$OUT/xvfb-client-typing.log" 2>&1 &
+    typxpid=$!
+    sleep 2
+    hbefore=$(other_shadow | wc -l)
+    DISPLAY_=:98 SIZE_=1920x1080 USER_=other PASS_=other-pw connect typing /gfx:AV2:off
+    for _ in $(seq 60); do hsince | grep -q "is activated" && break; sleep 1; done
+    sleep 4
+    as_other "systemd-run --user --unit=typing-video --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 960 540 window" >> "$OUT/units.log" 2>&1
+    sleep 2
+    as_other "nohup foot > /tmp/foot-typing.log 2>&1 &"
+    sleep 4
+    rm -f "$OUT/typing-typer.txt"
+    for n in $(seq 20); do
+        echo "type $(date +%T.%3N)" >> "$OUT/typing-typer.txt"
+        DISPLAY=:98 xdotool key "$(printf '%s' abcdefghijklmnopqrst | cut -c"$n")" 2> /dev/null
+        sleep 0.3
+    done
+    sleep 2
+    hsince > "$OUT/typing-server.log"
+    kill $CPID 2> /dev/null; sleep 1
+    as_other "systemctl --user stop typing-video; pkill -x foot" >> "$OUT/units.log" 2>&1
+    kill $typxpid 2> /dev/null
+    typing=$(python3 /t/keywait.py "$OUT/typing-server.log" "$OUT/typing.wlog" "$OUT/typing-typer.txt" 2>&1)
+    typbehind=$(echo "$typing" | sed -nE 's/^behind ([0-9]+) of ([0-9]+).*/\1/p')
+    typkeys=$(echo "$typing" | sed -nE 's/^behind ([0-9]+) of ([0-9]+).*/\2/p')
+    check "sesman headless: typing beside a playing video, the server reads the keys while it encodes (at most 4 of 20 taken right after a frame)" \
+        '[ "${typkeys:-0}" -ge 18 ] && [ "${typbehind:-99}" -le 4 ]' "$typing"
+    record "typing beside a playing video (AV1 1920x1080): $typing"
+    rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
     sesman > "$OUT/sesman.log"
     sesman_shadow > "$OUT/sesman-shadow.log"
     other_shadow > "$OUT/sesman-shadow-other.log"
