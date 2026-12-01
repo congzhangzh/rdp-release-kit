@@ -99,7 +99,7 @@ Both listen on 3388: install one or the other.
 
 **sway** (1.12 or newer): write `sway` in the same file. It has the picture, keys and pointer, resizing and several monitors, the clipboard (text both ways, and files from your computer), sound, your shared drives, and reconnecting to the same session. The mouse pointer is part of the picture, so it looks a little soft and can trail your hand slightly on a slow connection (on GNOME and KDE your own computer draws it). Other compositors built on wlroots may work too, with one monitor, but only sway is tested. Not yet: unlocking a locked desktop with your RDP login.
 
-**The Plasma or sway you're logged in to:** if you're already logged in to KDE Plasma or sway at this computer, the session manager shares that desktop as it is, with its own monitors, which your client scales. The computer's own screen shows everything you do, so anyone sitting at it can see and use it.
+**Your own Plasma or sway:** if you're already logged in to KDE Plasma or sway on this computer, the session manager shares that desktop as it is: its own monitors, which your client scales. The computer's own screen shows everything you do, so anyone sitting at it can see and use it. If that desktop is locked, you see its lock screen and type your password there; the RDP login can't unlock KDE or sway. When you disconnect, a KDE desktop that was locked when you connected is locked again. A sway desktop isn't locked for you, so lock it yourself before you disconnect if someone could be at the computer.
 
 **macOS**, after unzipping, as an administrator: the daemon. One server for the Mac, there before
 anyone logs in: it shows the login window and follows you into your desktop on the same connection:
