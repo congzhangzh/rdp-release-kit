@@ -64,6 +64,67 @@ install_host() {
 # and each send (tag com.freerdp.server.shadow.trace459) and dumps its surface on request. Per
 # close: GNOME's own screenshot, the server's surface, the client's picture, and the timeline.
 # Recorded only: the verdict is read from the files.
+# trace_soak <seconds>: the x86_64 soak's 6 fps (g8, run 46424233575) traced: per 5 s the frames
+# the animation drew, the frames Mutter recorded (its sequence numbers), the buffers FreeRDP got and
+# the rounds it published, and gnome-shell's and the server's CPU. g8's soak (kit-soak-g7): a
+# window animating, a tone, a terminal scrolling, typing and wheel scrolling every 4 s.
+trace_soak() {
+    local secs=${1:-300} start end wid before TO="$OUT/trace-soak" _
+    mkdir -p "$TO" /etc/systemd/journald.conf.d /etc/systemd/system/freerdp-shadow-sesman.service.d
+    printf '[Journal]\nRateLimitIntervalSec=0\nRateLimitBurst=0\n' > /etc/systemd/journald.conf.d/trace.conf
+    systemctl restart systemd-journald
+    printf '[Service]\nEnvironment=FREERDP_SHADOW_GFX_STATS_PERIOD=5 FREERDP_SHADOW_SOUND_DELAY_LOG=10\nExecStart=\nExecStart=%s\n' \
+        "$(systemctl show -p ExecStart --value freerdp-shadow-sesman.service | sed -E 's/.*argv\[\]=([^;]*);.*/\1/') /log-level:INFO /log-filters:com.freerdp.server.shadow.trace459:DEBUG" \
+        > /etc/systemd/system/freerdp-shadow-sesman.service.d/trace-soak.conf
+    cp /etc/systemd/system/freerdp-shadow-sesman.service.d/trace-soak.conf "$TO/sesman-dropin.conf"
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
+    before=$(other_shadow | wc -l)
+    USER_=other PASS_=other-pw connect soak /gfx:AV2:off /sound:sys:fake /dynamic-resolution
+    for _ in $(seq 60); do other_shadow | tail -n +"$((before + 1))" | grep -q "is activated" && break; sleep 1; done
+    sleep 5
+    as_other "systemd-run --user --unit=soak-video --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 960 540 window" >> "$OUT/units.log" 2>&1
+    as_other "systemd-run --user --unit=soak-sound bash -c '$(declare -f play_tone); TONE=$TONE; while :; do play_tone; done'" >> "$OUT/units.log" 2>&1
+    sleep 2
+    as_other "nohup foot sh -c 'seq 1 100000; exec bash' > /tmp/foot-soak.log 2>&1 &"
+    sleep 3
+    # the machine: gnome-shell's and the server's CPU every 5 s
+    (while :; do
+        echo "top $(date +%s.%N) $(top -b -n 1 -d 1 -w 200 | awk 'NR > 7 && ($12 ~ /gnome-shell|freerdp-shadow|Xwayland|python3|foot|pipewire/) { printf "%s=%s%% ", $12, $9 }')"
+        sleep 5
+    done) > "$TO/cpu.txt" 2>&1 &
+    local toppid=$!
+    wid=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
+    start=$SECONDS
+    end=$((start + secs))
+    while [ $SECONDS -lt $end ] && kill -0 $CPID 2> /dev/null; do
+        echo "input $(date +%s.%N)" >> "$TO/inputs.txt"
+        DISPLAY=:99 xdotool mousemove --window "$wid" 900 500 2> /dev/null
+        DISPLAY=:99 xdotool type --delay 60 "echo soak $((SECONDS - start)) s" 2> /dev/null
+        DISPLAY=:99 xdotool key Return 2> /dev/null
+        DISPLAY=:99 xdotool click --repeat 15 --delay 40 4 2> /dev/null
+        DISPLAY=:99 xdotool click --repeat 15 --delay 40 5 2> /dev/null
+        sleep 4
+    done
+    kill $toppid 2> /dev/null
+    kill $CPID 2> /dev/null; sleep 3
+    as_other "journalctl --user -u soak-video -o cat --no-pager" > "$TO/anim.txt" 2>&1
+    as_other "systemctl --user stop soak-video soak-sound; pkill -x foot" >> "$OUT/units.log" 2>&1
+    journalctl _UID="$(id -u other)" _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service -o short-unix --no-pager |
+        tail -n +"$((before + 1))" > "$TO/server.log" 2> /dev/null
+    cp "$OUT/soak.wlog" "$TO/" 2> /dev/null
+    # per 5 s: Mutter's frames (the sequence numbers' advance), the buffers FreeRDP got (and with a
+    # picture), the gaps, the rounds; against the app's own lines and the CPU, read from the files
+    grep " buf " "$TO/server.log" | awk '{ t = int($1 / 5) * 5; if (match($0, /seq=[0-9]+/)) { q = substr($0, RSTART + 4, RLENGTH - 4) + 0; if (!(t in lo) || q < lo[t]) lo[t] = q; if (q > hi[t]) hi[t] = q; if (p && q > p + 1) g[t]++; p = q }; b[t]++; if ($0 !~ /chunk=0 /) pic[t]++ }
+        END { for (t in b) printf "%d mutter %d buffers %d pictures %d gaps %d\n", t, hi[t] - lo[t] + 1, b[t], pic[t], g[t] }' | sort -n > "$TO/per5s.txt"
+    record "soak trace $secs s: Mutter recorded $(awk '{ m += $3 } END { print m }' "$TO/per5s.txt") frames, FreeRDP got $(awk '{ b += $5 } END { print b }' "$TO/per5s.txt") buffers ($(awk '{ p += $7 } END { print p }' "$TO/per5s.txt") with a picture, $(awk '{ g += $9 } END { print g }' "$TO/per5s.txt") gaps); the animation drew $(grep -oE '[0-9]+ frames drawn' "$TO/anim.txt" | awk '{ s += $1 } END { print s + 0 }'); captured $(grep -oE 'captured [0-9]+' "$TO/server.log" | awk '{ s += $2 } END { print s + 0 }'); whole frames asked $(grep -c 'asking Mutter for a whole frame' "$TO/server.log")"
+    record "soak trace: CPU, the median of gnome-shell's samples: $(grep -oE 'gnome-shell=[0-9.]+' "$TO/cpu.txt" | cut -d= -f2 | sort -n | awk '{ a[NR] = $1 } END { print a[int((NR + 1) / 2)] "%" }')"
+    rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/trace-soak.conf
+    systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+}
+
 trace459() {
     local n before wid tclose kicks first T=/tmp/trace459 TO="$OUT/trace459" shots i p
     mkdir -p "$TO" /etc/systemd/journald.conf.d /etc/systemd/system/freerdp-shadow-sesman.service.d
@@ -1073,7 +1134,7 @@ if [ "$MODE" = gnome ]; then
     # several screens, and (recorded) removed and plugged while connected, a client's scale
     monitors_sway other_shadow
     pkill -u other -x foot
-    trace459
+    trace_soak 300
     check "sesman headless: the GNOME keeps running after the client leaves" \
         'systemctl is-active --quiet freerdp-sesman-gnome-other.service'
     # UDP into the headless session too (the session manager has --udp from its UDP checks

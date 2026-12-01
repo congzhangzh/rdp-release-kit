@@ -19,9 +19,17 @@ class Bands(Gtk.Widget):
         super().__init__()
         self.set_size_request(w, h)
 
+    drawn = 0
+    since = time.monotonic()
+
     def do_snapshot(self, snap):
         w, h = self.get_width(), self.get_height()
         t = time.monotonic()
+        # its own frame rate, every 5 s on stdout (the soak trace reads it)
+        Bands.drawn += 1
+        if t - Bands.since >= 5.0:
+            print(f"anim {time.time():.1f}: {Bands.drawn} frames drawn in {t - Bands.since:.1f} s", flush=True)
+            Bands.drawn, Bands.since = 0, t
         for i in range(0, w, 16):
             v = ((i + int(t * 400)) % 256) / 255.0
             c = Gdk.RGBA()
