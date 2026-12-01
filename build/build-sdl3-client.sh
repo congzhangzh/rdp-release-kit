@@ -201,6 +201,7 @@ if [ -n "${HOST:-}" ]; then
         -DWITH_SERVER=ON -DWITH_SHADOW=ON -DWITH_SHADOW_X11=ON -DWITH_SHADOW_MUTTER=ON \
         -DWITH_SHADOW_SESMAN=ON -DWITH_SHADOW_PIPEWIRE=ON -DWINPR_UTILS_IMAGE_PNG=ON \
         -DWITH_SHADOW_KWIN=ON -DPLASMA_WAYLAND_PROTOCOLS_DIR="$PLASMA_WP/src/protocols" \
+        -DWITH_SHADOW_WLROOTS=ON \
         -DWAYLAND_PROTOCOLS_DIR="$WAYLAND_P" \
         -DWITH_PROXY=OFF -DWITH_PLATFORM_SERVER=OFF -DWITH_SAMPLE=OFF -DWITH_WINPR_TOOLS=ON \
         -DWITH_X11=ON -DWITH_WAYLAND=OFF -DWITH_XCURSOR=OFF -DWITH_XRANDR=OFF \
@@ -248,6 +249,10 @@ if [ -n "${HOST:-}" ]; then
             { echo "HOST=1: no $found in the CMake cache, no camera (log/freerdp.log)" >&2; exit 1; }
     done
     # KDE Plasma: the KWin subsystem is in, with its clipboard (ext-data-control-v1 found)
+    # sway: the wlroots subsystem is in (its wlr and virtual-keyboard protocol files are FreeRDP's
+    # own, vendored; ext-image-copy-capture comes from the wayland-protocols pin)
+    grep -q -x -F "WITH_SHADOW_WLROOTS:BOOL=ON" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+        { echo "HOST=1: no WITH_SHADOW_WLROOTS in the CMake cache, no sway (log/freerdp.log)" >&2; exit 1; }
     grep -q -x -F "WITH_SHADOW_KWIN:BOOL=ON" "$WORK/build/$FREERDP/CMakeCache.txt" ||
         { echo "HOST=1: no WITH_SHADOW_KWIN in the CMake cache, no KDE Plasma (log/freerdp.log)" >&2; exit 1; }
     if grep -q "no ext-data-control-v1.xml" "$WORK/log/freerdp.log"; then
@@ -277,7 +282,7 @@ if [ -n "${HOST:-}" ]; then
     mkdir -p "$PKG/bin" "$PKG/licenses"
     # what a desktop has: PAM, libsystemd (sd-bus, the journal), PipeWire, X11
     # and its extensions
-    HOST_LIBS='libpam\.so\.0|libsystemd\.so\.0|libpipewire-0\.3\.so\.0|libwayland-client\.so\.0|libX11\.so\.6|libXext\.so\.6|libXdamage\.so\.1|libXfixes\.so\.3|libXinerama\.so\.1|libXtst\.so\.6'
+    HOST_LIBS='libpam\.so\.0|libsystemd\.so\.0|libpipewire-0\.3\.so\.0|libwayland-client\.so\.0|libxkbcommon\.so\.0|libX11\.so\.6|libXext\.so\.6|libXdamage\.so\.1|libXfixes\.so\.3|libXinerama\.so\.1|libXtst\.so\.6'
     # freerdp-shadow-sesman: its own README section and unit; the unit names the
     # shadow server's path (/opt/freerdp-host/bin), so its built-in default
     # (the install prefix) does not count
@@ -342,6 +347,13 @@ NOTICE
     # the KWin subsystem's code is in the server (its log tag)
     grep -a -q -F "com.freerdp.server.shadow.kwin" "$PKG/bin/freerdp-shadow-cli" ||
         { echo "HOST=1: no KWin subsystem (com.freerdp.server.shadow.kwin) in freerdp-shadow-cli" >&2; exit 1; }
+    # and the wlroots subsystem's (sway)
+    grep -a -q -F "com.freerdp.server.shadow.wlroots" "$PKG/bin/freerdp-shadow-cli" ||
+        { echo "HOST=1: no wlroots subsystem (com.freerdp.server.shadow.wlroots) in freerdp-shadow-cli" >&2; exit 1; }
+    # the protocol files FreeRDP vendors for it, compiled in: each carries its own notice (MIT:
+    # virtual-keyboard, wlr-virtual-pointer; HPND-sell-variant: wlr-output-management)
+    mkdir -p "$PKG/licenses/wlroots-protocols"
+    cp "$src"/server/shadow/Wlroots/protocols/*.xml "$PKG/licenses/wlroots-protocols/"
     {
         echo "FreeRDP's shadow server for Linux ${VERSION[$FREERDP]}, $ARCH, built $(date -u +%F)"
         # shellcheck source=/dev/null
@@ -356,6 +368,9 @@ NOTICE
             plasma-wayland-protocols wayland-protocols; do
             printf '  %-18s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
+        echo "vendored in FreeRDP (server/shadow/Wlroots/protocols, licenses/wlroots-protocols/):"
+        echo "  virtual-keyboard-unstable-v1.xml (MIT), wlr-virtual-pointer-unstable-v1.xml (MIT),"
+        echo "  wlr-output-management-unstable-v1.xml (HPND-sell-variant)"
         echo "ffmpeg configuration: $(sed -n 's/^#define FFMPEG_CONFIGURATION "\(.*\)"$/\1/p' "$WORK/build/ffmpeg/config.h")"
         echo
         echo "from the host (readelf -d bin/freerdp-shadow-cli):"
