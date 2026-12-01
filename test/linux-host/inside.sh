@@ -257,6 +257,90 @@ udp_loss() {
     tc qdisc del dev lo root 2> /dev/null
     check "loss: the server still runs" 'kill -0 $SPID'
 }
+# quic_compare (mode quic): FreeRDP's RDP over QUIC (UDP 3387) against TCP (3390), one shadow
+# server offering both (the unit's arguments, /quic:3387), the kit's client built with QUIC=1, on an
+# Xvfb of its own. Under 0, 1 and 3 % loss with 20 ms delay (tc netem on lo, both ports, both ways),
+# each session: 20 s with a clock changing (the client's AV1 frames/s; kbit/s from the loopback's
+# bytes, which counts UDP and TCP alike), then 20 keys into a still xterm, so the client's next
+# frame after the server took a key is its echo (keywait.py: key -> screen P50/P95). One RECORD per
+# session, with its log names; the QUIC sessions must say "QUIC connection" (no TCP fallback).
+quic_compare() {
+    local loss way name qx qargs before kb0 kb1 f0 f1 kbps fps keys qpid ok
+    Xvfb :96 -noreset -screen 0 1280x800x24 > "$OUT/xvfb-quic.log" 2>&1 &
+    qx=$!
+    sleep 2
+    # the typing target over the whole screen; no window manager: the keys go where the pointer is
+    as "DISPLAY=:96 nohup xterm -geometry 200x60+0+0 > /dev/null 2>&1 &"
+    qargs=${ARGS/\/port:3388/\/port:3390}
+    as "WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=quic-server.log \
+        WLOG_FILTER=com.freerdp.server.shadow.input:DEBUG,com.freerdp.server.shadow.frames:DEBUG \
+        DISPLAY=:96 nohup $qargs /quic:3387 /gfx-stats-period:5 /subsystem:x11 > $OUT/quic-server.out 2>&1 &"
+    for _ in $(seq 30); do grep -q "listening for RDP over QUIC" "$OUT/quic-server.log" 2> /dev/null && break; sleep 1; done
+    qpid=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
+    check "quic: one server offers TCP 3390 and RDP over QUIC on UDP 3387" \
+        'grep -q "listening for RDP over QUIC on UDP 127.0.0.1:3387" "$OUT/quic-server.log"' \
+        "$(grep -m1 -o 'listening for RDP over QUIC.*' "$OUT/quic-server.log" 2> /dev/null)"
+    for loss in 0 1 3; do
+        tc qdisc del dev lo root 2> /dev/null
+        if ! { tc qdisc add dev lo root handle 1: prio &&
+            tc qdisc add dev lo parent 1:3 handle 30: netem loss "$loss%" delay 20ms &&
+            tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip dport 3390 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip sport 3390 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 3 u32 match ip dport 3387 0xffff flowid 1:3 &&
+            tc filter add dev lo parent 1: protocol ip prio 4 u32 match ip sport 3387 0xffff flowid 1:3; } \
+            2> "$OUT/tc-quic-$loss.log"; then
+            check "quic: $loss % loss and 20 ms on TCP 3390 and UDP 3387 (tc netem on lo)" false \
+                "$(tr '\n' ' ' < "$OUT/tc-quic-$loss.log")"
+            continue
+        fi
+        for way in tcp quic; do
+            name=q$loss-$way
+            before=$(wc -l < "$OUT/quic-server.log")
+            if [ $way = quic ]; then
+                PORT_=3390 connect "$name" /gfx:AV2:off /multitransport:tcp-only /quic:3387
+            else
+                PORT_=3390 connect "$name" /gfx:AV2:off /multitransport:tcp-only
+            fi
+            for _ in $(seq 40); do tail -n +$((before + 1)) "$OUT/quic-server.log" | grep -q "is activated" && break; sleep 1; done
+            if [ $way = quic ]; then
+                check "$name: the client is on QUIC (no TCP fallback)" \
+                    'grep -q "QUIC connection to 127.0.0.1:3387" "$OUT/$name.wlog"'
+            fi
+            # 20 s of a changing clock in a small window in a corner (not under the pointer)
+            as "DISPLAY=:96 nohup xterm -geometry 30x3+960+720 -e sh -c '$CLOCK' > /dev/null 2>&1 & echo \$! > /tmp/qclock.pid"
+            sleep 4
+            kb0=$(cat /sys/class/net/lo/statistics/tx_bytes)
+            f0=$(frames "$name" AV1)
+            sleep 20
+            kb1=$(cat /sys/class/net/lo/statistics/tx_bytes)
+            f1=$(frames "$name" AV1)
+            kill "$(cat /tmp/qclock.pid 2> /dev/null)" 2> /dev/null
+            kbps=$(( (kb1 - kb0) * 8 / 20000 ))
+            fps=$(awk -v a="$f0" -v b="$f1" 'BEGIN { printf "%.1f", (b - a) / 20 }')
+            # 20 keys into the still xterm, every 300 ms, on the client's display
+            sleep 3
+            rm -f "$OUT/$name-typer.txt"
+            for n in $(seq 20); do
+                echo "type $(date +%T.%3N)" >> "$OUT/$name-typer.txt"
+                DISPLAY=:99 xdotool key "$(printf '%s' abcdefghijklmnopqrst | cut -c"$n")" 2> /dev/null
+                sleep 0.3
+            done
+            sleep 2
+            tail -n +$((before + 1)) "$OUT/quic-server.log" > "$OUT/$name-server.log"
+            keys=$(python3 /t/keywait.py "$OUT/$name-server.log" "$OUT/$name.wlog" "$OUT/$name-typer.txt" 2>&1 |
+                grep -o "key -> client P50 [0-9.-]* ms, P95 [0-9.-]* ms ([0-9]* keys followed)")
+            kill -0 $CPID 2> /dev/null && ok=held || ok=ENDED
+            record "quic-compare loss $loss% $way: $fps frames/s (AV1), $kbps kbit/s (lo), ${keys:-key -> client: none}, session $ok; logs $name.wlog $name-server.log $name-typer.txt" |
+                tee -a "$OUT/quic-compare.txt"
+            check "$name: the session holds and gets frames" '[ $ok = held ] && [ "$f1" -gt "$f0" ]' "$f0 then $f1 frames"
+            kill $CPID 2> /dev/null; sleep 2
+        done
+    done
+    tc qdisc del dev lo root 2> /dev/null
+    check "quic: the server still runs" '[ -n "$qpid" ] && kill -0 $qpid'
+    kill $qx 2> /dev/null
+}
 # udp_ended_by <server log command> <client log>: who noticed the dead UDP path and ended the
 # connection, and what the client did on its reconnect (a record): the server when its
 # retransmits gave up ("UDP tunnel carrying channels failed"), the client when its tunnel broke
@@ -1559,6 +1643,14 @@ else
     # the unit's arguments, as systemd would start it (%h is the home), then
     # /subsystem:x11; its log to a file, there is no journal here
     ARGS=$(sed -n 's/^ExecStart=//p' "$T_HOME/.config/systemd/user/freerdp-shadow.service" | sed "s|%h|$T_HOME|g")
+    # mode quic (a probe: host and client built with QUIC=1): only RDP over QUIC against TCP
+    if [ "$MODE" = quic ]; then
+        quic_compare
+        chmod -R a+rX "$OUT"
+        echo "passed $pass, failed $fail"
+        [ $fail = 0 ]
+        exit
+    fi
     as "WLOG_LEVEL=INFO $SERVER /subsystem" > "$OUT/subsystem-list.txt" 2>&1
     check "/subsystem picks X11 outside GNOME" \
         'grep -q "\* X11: [1-9]" "$OUT/subsystem-list.txt" && grep -q "  Mutter: 0" "$OUT/subsystem-list.txt"' \
