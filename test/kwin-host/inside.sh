@@ -80,7 +80,7 @@ record "KWin's globals: $(grep -oE "'(zkde_screencast_unstable_v1|org_kde_kwin_f
 
 # the server, in the session: the KWin subsystem by name, its log in the out folder
 as "systemd-run --user --unit=kit-shadow -p StandardOutput=append:$OUT/server.log \
-    -p StandardError=append:$OUT/server.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=$WL \
+    -p StandardError=append:$OUT/server.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=$WL -E FREERDP_SHADOW_HEADLESS=1 \
     /opt/kwin-shadow/bin/freerdp-shadow-cli /port:3388 /subsystem:KWin" >> "$OUT/systemd-run.log" 2>&1
 for _ in $(seq 30); do grep -qiE ":0D3C [0:]+ 0A" /proc/net/tcp /proc/net/tcp6 && break; sleep 1; done
 check "the server picks KWin and shares its output" \
@@ -339,7 +339,7 @@ check "sound: the server's own sink goes with the server" '! sinks | grep -q fre
 as "pactl load-module module-null-sink sink_name=kit-null-sink" >> "$OUT/pactl.log" 2>&1
 sleep 2
 as "systemd-run --user --unit=kit-shadow-2 -p StandardOutput=append:$OUT/server-2.log \
-    -p StandardError=append:$OUT/server-2.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=$WL \
+    -p StandardError=append:$OUT/server-2.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=$WL -E FREERDP_SHADOW_HEADLESS=1 \
     /opt/kwin-shadow/bin/freerdp-shadow-cli /port:3388 /subsystem:KWin" >> "$OUT/systemd-run.log" 2>&1
 for _ in $(seq 30); do grep -q "sharing KWin" "$OUT/server-2.log" 2> /dev/null && break; sleep 1; done
 sleep 3
@@ -347,6 +347,35 @@ check "sound: a session that has a sink gets no FreeRDP speaker" \
     'grep -q "sharing KWin" "$OUT/server-2.log" && ! grep -q "made its own" "$OUT/server-2.log" && ! sinks | grep -q freerdp-speaker' \
     "$(sinks)"
 as "systemctl --user stop kit-shadow-2" 2> /dev/null
+
+# R1: a Plasma the user started (this bed's, not the session manager's) is shared through the
+# session manager as it is, mirrored: its monitors as they are, a client's resize changes nothing
+# (the session manager starts its shadow server without FREERDP_SHADOW_HEADLESS)
+systemd-run --unit=kit-sesman-own -p StandardOutput=append:"$OUT/sesman-own.log" \
+    -p StandardError=append:"$OUT/sesman-own.log" /opt/kwin-shadow/sbin/freerdp-shadow-sesman --bind 127.0.0.1 --port 3392 \
+    -- /log-level:INFO >> "$OUT/systemd-run.log" 2>&1
+for _ in $(seq 20); do grep -q "listening on" "$OUT/sesman-own.log" 2> /dev/null && break; sleep 1; done
+ownshadow() { journalctl _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service _UID=1000 -o cat --no-pager 2> /dev/null; }
+WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="own.wlog" DISPLAY=:99 \
+    "$CLIENT" /v:127.0.0.1:3392 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1280x800 /dynamic-resolution \
+    > "$OUT/own.out" 2>&1 &
+CPID=$!
+oframes() { grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/own.wlog" 2> /dev/null || true; }
+for _ in $(seq 60); do [ "$(oframes)" -ge 1 ] && break; sleep 1; done
+check "own Plasma: the session manager shares the user's own Plasma, mirrored" \
+    'grep -q "tester runs a KDE Plasma of their own: sharing it mirrored" "$OUT/sesman-own.log" && ownshadow | grep -q "its outputs as the user.s (mirrored)" && [ "$(oframes)" -ge 1 ]' \
+    "$(ownshadow | grep -oE "(sharing [^\"]{0,40}|its outputs as the user.s \(mirrored\)|its size follows the client)" | head -2 | tr '\n' ';') $(oframes) frame(s)"
+WID=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
+DISPLAY=:99 xdotool windowsize "$WID" 1100 700
+sleep 8
+check "own Plasma: a client's window resize leaves the user's monitors as they are" \
+    '! ownshadow | grep -q "KWin applied the output configuration" && kill -0 $CPID' \
+    "$(ownshadow | grep -oE "(the client asks for[^\"]{0,40}|KWin applied the output configuration[^\"]{0,30}|ignor[^\"]{0,60})" | tail -3 | tr '\n' ';')"
+kill $CPID 2> /dev/null
+systemctl stop kit-sesman-own 2> /dev/null
+as "systemctl --user stop freerdp-sesman-shadow" 2> /dev/null
+sleep 2
 
 as "systemctl --user stop kit-clip-copy kit-foot kit-shadow kit-plasma" 2> /dev/null
 

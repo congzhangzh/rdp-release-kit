@@ -81,7 +81,7 @@ check "sway offers ext-image-copy-capture and the virtual pointer and keyboard" 
 
 # the server, in the session: the wlroots subsystem by name, its log in the out folder
 as "systemd-run --user --unit=kit-shadow -p StandardOutput=append:$OUT/server.log \
-    -p StandardError=append:$OUT/server.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=$WL \
+    -p StandardError=append:$OUT/server.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=$WL -E FREERDP_SHADOW_HEADLESS=1 \
     /opt/sway-shadow/bin/freerdp-shadow-cli /port:3388 /subsystem:wlroots" >> "$OUT/systemd-run.log" 2>&1
 for _ in $(seq 30); do grep -qiE ":0D3C [0:]+ 0A" /proc/net/tcp /proc/net/tcp6 && break; sleep 1; done
 check "the server picks wlroots and shares sway's output" \
@@ -334,6 +334,35 @@ kill $CPID 2> /dev/null
 for _ in $(seq 20); do { drive_mounted || [ -e "$MNT" ]; } || break; sleep 1; done
 check "drive: after the client goes no mount is left, nor its folder" '! drive_mounted && [ ! -e "$MNT" ]'
 
+# R1: a sway the user started (this bed's, not the session manager's) is shared through the
+# session manager as it is, mirrored: its monitors as they are, a client's resize changes nothing
+# (the session manager starts its shadow server without FREERDP_SHADOW_HEADLESS)
+systemd-run --unit=kit-sesman-own -p StandardOutput=append:"$OUT/sesman-own.log" \
+    -p StandardError=append:"$OUT/sesman-own.log" /opt/sway-shadow/sbin/freerdp-shadow-sesman --bind 127.0.0.1 --port 3392 \
+    -- /log-level:INFO >> "$OUT/systemd-run.log" 2>&1
+for _ in $(seq 20); do grep -q "listening on" "$OUT/sesman-own.log" 2> /dev/null && break; sleep 1; done
+ownshadow() { journalctl _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service _UID=1000 -o cat --no-pager 2> /dev/null; }
+WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
+    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="own.wlog" DISPLAY=:99 \
+    "$CLIENT" /v:127.0.0.1:3392 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1280x800 /dynamic-resolution \
+    > "$OUT/own.out" 2>&1 &
+CPID=$!
+oframes() { grep -c "Got GFX RDPGFX_CODECID_AV1\b" "$OUT/own.wlog" 2> /dev/null || true; }
+for _ in $(seq 60); do [ "$(oframes)" -ge 1 ] && break; sleep 1; done
+check "own sway: the session manager shares the user's own sway, mirrored" \
+    'grep -q "tester runs a sway of their own: sharing it mirrored" "$OUT/sesman-own.log" && ownshadow | grep -q "its outputs as the user.s (mirrored)" && [ "$(oframes)" -ge 1 ]' \
+    "$(ownshadow | grep -oE "(sharing [^\"]{0,40}|its outputs as the user.s \(mirrored\)|its size follows the client)" | head -2 | tr '\n' ';') $(oframes) frame(s)"
+WID=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
+DISPLAY=:99 xdotool windowsize "$WID" 1100 700
+sleep 8
+check "own sway: a client's window resize leaves the user's monitors as they are" \
+    '! ownshadow | grep -q "the output is now" && kill -0 $CPID' \
+    "$(ownshadow | grep -oE "(the client asks for[^\"]{0,40}|the output is now[^\"]{0,30}|ignor[^\"]{0,60})" | tail -3 | tr '\n' ';')"
+kill $CPID 2> /dev/null
+systemctl stop kit-sesman-own 2> /dev/null
+as "systemctl --user stop freerdp-sesman-shadow" 2> /dev/null
+sleep 2
+
 # S4: the session manager starts the desktop each user chose. Its default (--headless-desktop)
 # is gnome; swayuser's ~/.config/freerdp/sesman/desktop says sway, oddone's an unknown word
 # (and oddone is not in the group: refused, no GNOME here)
@@ -415,7 +444,7 @@ systemctl stop kit-sesman-sway 2> /dev/null
 as "systemctl --user stop kit-shadow" 2> /dev/null
 sleep 2
 as "systemd-run --user --unit=kit-shadow-2 -p StandardOutput=append:$OUT/server-2.log \
-    -p StandardError=append:$OUT/server-2.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=$WL \
+    -p StandardError=append:$OUT/server-2.log -E WLOG_LEVEL=INFO -E WAYLAND_DISPLAY=$WL -E FREERDP_SHADOW_HEADLESS=1 \
     /opt/sway-shadow/bin/freerdp-shadow-cli /port:3388" >> "$OUT/systemd-run.log" 2>&1
 for _ in $(seq 30); do grep -q "sharing the output\|subsystem: " "$OUT/server-2.log" 2> /dev/null && break; sleep 1; done
 sleep 2
