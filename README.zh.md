@@ -23,7 +23,7 @@ macOS：双击解压后文件夹里的 `RDP Kit Client.app`，并让它留在那
 
 **USB 设备（预览，尚未在真实设备上试过）：** 连接期间，Linux、macOS 和 Windows 客户端可以把一个 USB 设备借给远程电脑使用：在 RDP Kit Client 的“USB 设备（预览）”列表里勾选它，或在命令行加上 `/usb:id:<vid>:<pid>`（`lsusb` 会显示这两个编号）。你不选择，就什么都不共享。在 Linux 上，客户端需要对这个设备的写权限：以 root 身份为这一个设备加一条规则（只需一次），然后重新插拔设备：`echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="<vid>", ATTR{idProduct}=="<pid>", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-freerdp-usb-<vid>-<pid>.rules && sudo udevadm control --reload`。在 macOS 上，被 macOS 自带驱动占用的设备（例如 U 盘）需要在终端里用 `sudo` 运行客户端。**在 Windows 上**，要先用免费工具 Zadig（https://zadig.akeo.ie）给这个设备装上 WinUSB 驱动（每个设备只需一次），客户端才能使用它：插入设备，运行 Zadig（它会请求管理员权限），选择 Options → List All Devices，选中你的设备（确认“USB ID”显示的是它的 `<vid> <pid>`），驱动选 WinUSB，然后点击 Replace Driver。⚠️ **之后这个设备就不再使用它原来的 Windows 驱动：**在这台电脑上，U 盘不再显示为磁盘，打印机或手机也不能再用它们自己的软件，直到你把驱动换回来。Zadig 会列出所有设备，所以千万不要选你的键盘、鼠标、集线器，或者 Windows 所在的磁盘。换回驱动的方法：打开“设备管理器”，右键点击这个设备（在“通用串行总线设备”下），选择“卸载设备”，勾选“尝试删除此设备的驱动程序”，然后拔下设备再重新插入；Windows 会装回它自己的驱动。请在连接之前插入设备：Windows 客户端看不到会话期间才插入的设备。Windows 自带的远程桌面可以接收 USB；我们的 Linux 服务器也可以，需要它的管理员打开（见“Linux 服务器上的 USB”）。
 
-**UDP（可选）：** 在 RDP Kit Client 里勾选“服务器支持时使用 UDP”，或加上 `/multitransport:udp`，就能在直接连接时对提供 UDP 的服务器使用 RDP 的 UDP 传输（Windows 自带的远程桌面，或用 `--udp` 安装的我们的 Linux 服务器）。客户端默认只用 TCP。
+**UDP（可选）：** 在 RDP Kit Client 里勾选“服务器支持时使用 UDP”，或加上 `/multitransport:udp`，就能在直接连接时对提供 UDP 的服务器使用 RDP 的 UDP 传输（Windows 自带的远程桌面，或用 `--enable-udp` 安装的我们的服务器）。客户端默认只用 TCP。
 
 如果要共享一台电脑自己的屏幕（Windows、Linux 或 Mac），请下载它的
 `freerdp-host-*` 压缩包：见 [Shadow server：共享这台电脑自己的屏幕](#shadow-server共享这台电脑自己的屏幕)。
