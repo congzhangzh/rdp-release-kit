@@ -267,11 +267,22 @@ i420() {
 }
 # hevc_screen <display> <size>: an Xvfb of that size with text scrolling over the whole screen
 # (a busy terminal: what a bit rate is quoted for), for the HEVC sessions' own servers
-declare -A HEVC_SIZE
+# hevc_screen <display> <size> flash: instead, the whole screen flashes between two colours about 30
+# times a second (xterm's reverse video, the screen cleared): a known change rate, cheap to encode,
+# so a session's frame rate there measures the capture, conversion and pacing, not the content
+declare -A HEVC_SIZE HEVC_CONTENT
 hevc_screen() {
     HEVC_SIZE[$1]=$2
     Xvfb "$1" -noreset -screen 0 "${2}x24" > "$OUT/xvfb-hevc-${1#:}.log" 2>&1 &
     sleep 2
+    if [ "${3:-}" = flash ]; then
+        HEVC_CONTENT[$1]="full-screen flash ~30/s"
+        printf '%s\n' 'clear; while :; do printf "\033[?5h"; sleep 0.033; printf "\033[?5l"; sleep 0.033; done' \
+            > "$OUT/hevc-flash.sh"
+        as "DISPLAY=$1 nohup xterm -geometry 400x120+0+0 -e sh $OUT/hevc-flash.sh > /dev/null 2>&1 &"
+        return 0
+    fi
+    HEVC_CONTENT[$1]="scrolling text"
     as "DISPLAY=$1 nohup xterm -geometry 400x120+0+0 -e sh -c 'while :; do ls -lR /usr/share; done' > /dev/null 2>&1 &"
 }
 # hevc_sent: the bytes the server on 3390 has sent on its client's connection (TCP, the RDP
@@ -296,7 +307,7 @@ hevc() {
     [ "$sent" = 10 ] && tag=" 10-bit"
     as "DISPLAY=$disp WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
         WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=$name-server.log nohup $SERVER /bind-address:127.0.0.1 \
-        /port:3390 /sec:tls /subsystem:x11 /gfx-hevc:$chroma $opt > $OUT/$name-server.out 2>&1 &"
+        /port:3390 /sec:tls /subsystem:x11 /gfx-stats-period:5 /gfx-hevc:$chroma $opt > $OUT/$name-server.out 2>&1 &"
     for _ in $(seq 30); do grep -q "Listening on" "$OUT/$name-server.log" 2> /dev/null && break; sleep 1; done
     local hspid
     hspid=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
@@ -305,12 +316,7 @@ hevc() {
     # AV2:off,AV1:off,HEVC:i444 that way and got its default order, HEVC 4:2:0
     PORT_=3390 connect "$name" "/gfx:AV2:off,AV1:off,HEVC:$chroma${HEVC_GFX:+,$HEVC_GFX}" "$@"
     sleep 10
-    local b0 b1 t0 t1
-    b0=$(hevc_sent)
-    t0=$(date +%H:%M:%S)
-    sleep 20
-    b1=$(hevc_sent)
-    t1=$(date +%H:%M:%S)
+    perf "$name" "$hspid" "$disp" "Got GFX RDPGFX_CODECID_HEVC" "QP 22 constant quality"
     local n others
     n=$(frames "$name" "$codec")
     others=$(grep -ohE "Got GFX RDPGFX_CODECID_[A-Z0-9_]+" "$OUT/$name.wlog" 2> /dev/null | grep -v -x "Got GFX RDPGFX_CODECID_$codec" | sort | uniq -c | tr '\n' ' ')
@@ -330,15 +336,24 @@ hevc() {
     check "$name: the server encodes HEVC$mode $sent-bit with Kvazaar" \
         'grep -q -F "HEVC$mode $sent-bit encoder: Kvazaar (software)" "$OUT/$name-server.log"' \
         "$(grep -ohE 'HEVC[^:]* encoder: [^)]*\)' "$OUT/$name-server.log" | head -1)"
-    if [ -n "${b0:-}" ] && [ -n "${b1:-}" ]; then
-        # the frame rate in the same 20 s: the client's HEVC frame lines with a time between t0 and t1
-        # (its log and this script share the container's clock; a run across midnight counts none).
-        # Kvazaar is CPU-bound here, so the bit rate follows the frame rate (next87 records)
-        local fps
-        fps=$(awk -v a="$t0" -v b="$t1" '/Got GFX RDPGFX_CODECID_HEVC/ { t = substr($1, 2, 8); if (t >= a && t <= b) n++ }
-            END { printf "%.1f", n / 20 }' "$OUT/$name.wlog")
-        echo "INFO  $name: $(( (b1 - b0) * 8 / 20000 )) kbit/s at $fps frames/s over 20 s (${HEVC_SIZE[$disp]:-?}, QP 22 constant quality, scrolling text), server CPU $(cpu "$hspid" 5) %" | tee -a "$OUT/hevc-bitrate.txt"
-    fi
+    kill $CPID 2> /dev/null; sleep 2
+    kill "$hspid" 2> /dev/null; sleep 2
+}
+# gfx_control <name> <display> <server options> <client /gfx>: the same measure for another codec on the
+# same screen, a record only: the control for the HEVC numbers (an AV1 session in the same test ran at
+# 19.5 fps, next87)
+gfx_control() {
+    local name=$1 disp=$2 sopt=$3 gfx=$4
+    as "DISPLAY=$disp WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=$name-server.log nohup $SERVER /bind-address:127.0.0.1 \
+        /port:3390 /sec:tls /subsystem:x11 /gfx-stats-period:5 $sopt > $OUT/$name-server.out 2>&1 &"
+    for _ in $(seq 30); do grep -q "Listening on" "$OUT/$name-server.log" 2> /dev/null && break; sleep 1; done
+    local hspid
+    hspid=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
+    PORT_=3390 connect "$name" "$gfx"
+    sleep 10
+    perf "$name" "$hspid" "$disp" "Got GFX RDPGFX_CODECID_" "the server's defaults, frames of any codec"
+    echo "INFO  $name: its frames by codec: $(codecs "$name")"
     kill $CPID 2> /dev/null; sleep 2
     kill "$hspid" 2> /dev/null; sleep 2
 }
@@ -363,6 +378,14 @@ hevc_modes() {
         '! grep -q "Sending RDPGFX_CAPVERSION_FRDP_3" "$OUT/hevc-444-noflag.wlog"'
     hevc hevc-1440-444-10 :3 i444 10
     hevc hevc-1440-420-10 :3 i420 10
+    # where the time goes (the speed plan's S1): the same HEVC sessions on a screen with a known change
+    # rate, and AV1 on both screens as controls; records only
+    hevc_screen :4 1920x1080 flash
+    sleep 3
+    hevc hevc-444-10-flash :4 i444 10
+    hevc hevc-420-8-flash :4 i420 8
+    gfx_control av1-text :2 "/gfx-av1 /gfx-av2:off" "/gfx:AV2:off,AV1"
+    gfx_control av1-flash :4 "/gfx-av1 /gfx-av2:off" "/gfx:AV2:off,AV1"
 }
 # multimon_one <command printing the server's log>: ONE monitor picked, as rdp-kit-client passes it
 # (/multimon /monitors:<id>). Before FreeRDP release-20261129.5 the client sent
@@ -591,6 +614,63 @@ cpu() {
     sleep "$2"
     t1=$(awk '{ print $14 + $15 }' "/proc/$1/stat")
     echo $(((t1 - t0) * 100 / $2 / $(getconf CLK_TCK)))
+}
+# thread_ticks <pid>: "tid name ticks" per thread (utime + stime); a name's spaces become _
+thread_ticks() {
+    local f
+    for f in /proc/"$1"/task/*/stat; do
+        awk '{ o = index($0, "("); c = 0
+               for (i = length($0); i > 0; i--) if (substr($0, i, 1) == ")") { c = i; break }
+               n = substr($0, o + 1, c - o - 1); gsub(/ /, "_", n)
+               split(substr($0, c + 2), a, " "); print $1, n, a[12] + a[13] }' "$f" 2> /dev/null
+    done
+}
+# thread_cpu <pid> <seconds>: the process's four busiest threads over that time, "name(tid) N%"
+thread_cpu() {
+    local t
+    t=$(mktemp)
+    thread_ticks "$1" > "$t"
+    sleep "$2"
+    thread_ticks "$1" | awk -v hz="$(getconf CLK_TCK)" -v s="$2" 'NR == FNR { b[$1] = $3; next }
+        { d = $3 - b[$1]; if (d > 0) printf "%d %s(%s)\n", d * 100 / hz / s, $2, $1 }' "$t" - |
+        sort -rn | head -4 | awk '{ printf "%s%s %d%%", (NR > 1 ? ", " : ""), $2, $1 }'
+    rm -f "$t"
+}
+# gfx_window <server log> <from HH:MM:SS> <to>: its /gfx-stats-period lines in that time, averaged
+gfx_window() {
+    awk -v a="$2" -v b="$3" '/ gfx [0-9.]+ s: captured / {
+        t = substr($1, 2, 8); if (t < a || t > b) next
+        if (match($0, /captured [0-9]+ \([0-9.]+\/s\)/)) { v = substr($0, RSTART, RLENGTH); gsub(/.*\(|\/s\)/, "", v); c += v }
+        if (match($0, /sent [0-9]+ \([0-9.]+\/s\)/)) { v = substr($0, RSTART, RLENGTH); gsub(/.*\(|\/s\)/, "", v); se += v }
+        if (match($0, /encode avg [0-9.]+ ms/)) { v = substr($0, RSTART, RLENGTH); gsub(/encode avg | ms/, "", v); e += v; ne++ }
+        n++ }
+        END { if (!n) { printf "no server gfx stats in the window"; exit }
+              printf "server captured %.1f/s, sent %.1f/s", c / n, se / n
+              if (ne) printf ", encode avg %.1f ms", e / ne
+              printf " (%d periods)", n }' "$1"
+}
+# perf <name> <server pid> <display> <frame line regex> <label>: the next 20 s of a session: the bit rate,
+# the client's frames, the server's gfx stats, its CPU and busiest threads; one INFO line (the speed
+# plan's S1: where a session's time goes, next87)
+perf() {
+    local name=$1 pid=$2 disp=$3 re=$4 label=$5 b0 b1 t0 t1 fps c thr gfx
+    b0=$(hevc_sent)
+    t0=$(date +%H:%M:%S)
+    sleep 20
+    b1=$(hevc_sent)
+    t1=$(date +%H:%M:%S)
+    if [ -z "$b0" ] || [ -z "$b1" ]; then
+        echo "INFO  $name: no byte count from ss"
+        return 0
+    fi
+    # the client's frame lines with a time in the window (its log and this script share the
+    # container's clock; a run across midnight counts none)
+    fps=$(awk -v a="$t0" -v b="$t1" -v re="$re" '$0 ~ re { t = substr($1, 2, 8); if (t >= a && t <= b) n++ }
+        END { printf "%.1f", n / 20 }' "$OUT/$name.wlog")
+    c=$(cpu "$pid" 5)
+    thr=$(thread_cpu "$pid" 5)
+    gfx=$(gfx_window "$OUT/$name-server.log" "$t0" "$t1")
+    echo "INFO  $name: $(( (b1 - b0) * 8 / 20000 )) kbit/s at $fps frames/s over 20 s (${HEVC_SIZE[$disp]:-?}, $label, ${HEVC_CONTENT[$disp]:-scrolling text}), server CPU $c %; $gfx; busiest threads: ${thr:-?}" | tee -a "$OUT/hevc-bitrate.txt"
 }
 # a window whose content changes 20 times a second: Mutter sends a full frame only
 # once the screen changes (an idle GNOME records cursor frames and skips the full
