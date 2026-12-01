@@ -1,0 +1,4 @@
+# The QUIC probe's own pins (build/build-quic-probe.sh reads them after sources.lock).
+# Not in sources.lock while no product carries QUIC: products keep FreeRDP's WITH_QUIC off.
+# name   version  url                                            sha256 or commit
+ngtcp2   1.26.0   git+https://github.com/ngtcp2/ngtcp2.git       50370a0bd213f61df6b3a1b7836423027eac14e4
