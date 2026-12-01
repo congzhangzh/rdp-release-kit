@@ -902,6 +902,84 @@ perf() {
     echo "INFO  $name timing${PIN_CLIENT:+ (client on CPU $PIN_CLIENT, server on $PIN_SERVER)}: $(python3 /t/timing.py "$OUT/$name-server.log" "$t0" "$t1" 2>&1); the content's CPU ${cc:-?} %" |
         tee -a "$OUT/hevc-timing.txt"
 }
+# relay_survive: a restart of the session manager (an update's) leaves its clients connected. Each
+# client is relayed by a child of the session manager; the unit's KillMode=process stops only the
+# session manager, so the relay goes on with its client (installer-g2's finding: without it every
+# stop or restart dropped every client). TCP checked; a client with UDP through the session
+# manager recorded (its UDP relay lives in the session manager itself); then the command that
+# ends the relays too (for an uninstall) is checked to leave nothing of the unit behind.
+sesman_main() { systemctl show -p MainPID --value freerdp-shadow-sesman.service; }
+sesman_procs() {
+    local cg
+    cg=$(systemctl show -p ControlGroup --value freerdp-shadow-sesman.service)
+    [ -n "$cg" ] && cat "/sys/fs/cgroup$cg/cgroup.procs" 2> /dev/null
+}
+sesman_restart() {
+    local old
+    old=$(sesman_main)
+    systemctl restart freerdp-shadow-sesman.service
+    for _ in $(seq 30); do
+        [ "$(sesman_main)" != "$old" ] && [ "$(sesman_main)" != 0 ] && [ -n "$(listeners)" ] && break
+        sleep 1
+    done
+}
+relay_survive() {
+    local main relay n1 n2 n3 udprelay
+    as_other "nohup foot sh -c '$CLOCK' > /tmp/foot-clock-relay.log 2>&1 &"
+    hbefore=$(other_shadow | wc -l)
+    USER_=other PASS_=other-pw connect sesman-relay /gfx:AV2:off
+    for _ in $(seq 60); do hsince | grep -q "is activated" && break; sleep 1; done
+    sleep 5
+    main=$(sesman_main)
+    relay=$(pgrep -n -P "$main")
+    n1=$(frames sesman-relay AV1)
+    sesman_restart
+    sleep 12
+    n2=$(frames sesman-relay AV1)
+    check "sesman restart: a connected client stays connected, its relay goes on, at least 20 frames after" \
+        'kill -0 $CPID && [ -n "$relay" ] && kill -0 "$relay" && [ $((n2 - n1)) -ge 20 ]' \
+        "relay $relay, session manager $main -> $(sesman_main), $n1 -> $n2 AV1 frames"
+    local first=$CPID
+    USER_=other PASS_=other-pw connect sesman-relay-2 /gfx:AV2:off
+    sleep 15
+    check "sesman restart: a second client comes in through the new session manager" \
+        'kill -0 $CPID && [ "$(frames sesman-relay-2 AV1)" -ge 10 ]' "$(codecs sesman-relay-2)"
+    kill $CPID 2> /dev/null
+    kill $first 2> /dev/null
+    sleep 5
+    check "sesman restart: the old relay ends with its client (nothing left over)" \
+        '[ -n "$relay" ] && ! kill -0 "$relay" 2> /dev/null' "relay $relay"
+    # UDP (recorded): the session manager has --udp from the checks above
+    hbefore=$(other_shadow | wc -l)
+    USER_=other PASS_=other-pw connect sesman-relay-udp /gfx:AV2:off /multitransport:udp
+    sleep 20
+    n1=$(frames sesman-relay-udp AV1)
+    udprelay=$(hsince | grep -c "UDP relayed by the session manager")
+    sesman_restart
+    sleep 15
+    n2=$(frames sesman-relay-udp AV1)
+    record "sesman restart with UDP: UDP relayed before $udprelay; the client $(kill -0 $CPID 2> /dev/null && echo "still connected" || echo "ended (exit or drop)"), $n1 -> $n2 AV1 frames; its last transport lines: $(grep -ohiE '[^]]*(udp|multitransport|tunnel|transport)[^]]*$' "$OUT/sesman-relay-udp.wlog" 2> /dev/null | tail -3 | tr '\n' '|')"
+    kill $CPID 2> /dev/null; sleep 2
+    # the command that ends the relays too: stop, then kill every process of the unit
+    hbefore=$(other_shadow | wc -l)
+    USER_=other PASS_=other-pw connect sesman-relay-end /gfx:AV2:off
+    for _ in $(seq 60); do hsince | grep -q "is activated" && break; sleep 1; done
+    sleep 3
+    relay=$(pgrep -n -P "$(sesman_main)")
+    systemctl stop freerdp-shadow-sesman.service
+    sleep 2
+    local left
+    left=$(sesman_procs | wc -l)
+    systemctl kill --kill-whom=all freerdp-shadow-sesman.service >> "$OUT/units.log" 2>&1
+    sleep 3
+    check "sesman stop + systemctl kill --kill-whom=all: no process of the unit is left, the client is dropped" \
+        '[ -z "$(sesman_procs)" ] && ! kill -0 $CPID 2> /dev/null' \
+        "after the stop $left process(es) left (the relay $relay), after the kill $(sesman_procs | wc -l)"
+    kill $CPID 2> /dev/null
+    systemctl start freerdp-shadow-sesman.service
+    for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
+    pkill -u other -x foot
+}
 # a window whose content changes 20 times a second: Mutter sends a full frame only
 # once the screen changes (an idle GNOME records cursor frames and skips the full
 # one as "too early"), and X11's capture sends what changed
@@ -1330,6 +1408,7 @@ if [ "$MODE" = gnome ]; then
         'kill -0 $CPID && [ "$(frames sesman-headless-udp AV1)" -ge 20 ]' "$(codecs sesman-headless-udp)"
     kill $CPID 2> /dev/null; sleep 2
     pkill -u other -x foot
+    relay_survive
     # #459: a full-screen window that closes while a client is connected; the client must end on
     # the desktop, not the window's last frame. Where it was found: the session manager's headless
     # GNOME (RecordVirtual) at 2560x1440. Mutter sends one picture of the desktop, then pointer
