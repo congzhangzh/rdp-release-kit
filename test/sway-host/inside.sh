@@ -361,6 +361,24 @@ sleep 8
 check "own sway: a client's window resize leaves the user's monitors as they are" \
     '! ownnew | grep -q "the output is now" && kill -0 $CPID' \
     "$(ownnew | grep -oE "(the client asks for[^\"]{0,40}|the output is now[^\"]{0,30}|ignor[^\"]{0,60})" | tail -3 | tr '\n' ';')"
+# R3: a locked own sway: the client sees swaylock (solid red, no indicator) and the password
+# typed through the client unlocks it (swaylock checks it with PAM)
+redpart() { convert "$1" -fuzz 10% -fill white -opaque "#ff0000" -fill black +opaque white -format "%[fx:mean]" info: 2> /dev/null || echo 0; }
+as "systemd-run --user --unit=kit-swaylock -E WAYLAND_DISPLAY=$WL swaylock -c ff0000 -u" >> "$OUT/systemd-run.log" 2>&1
+sleep 5
+DISPLAY=:99 import -window root "$OUT/client-own-sway-locked.png" 2> /dev/null
+RED1=$(redpart "$OUT/client-own-sway-locked.png")
+DISPLAY=:99 xdotool mousemove --window "$WID" 300 300 windowfocus "$WID" 2> /dev/null
+DISPLAY=:99 xdotool type --delay 120 "$PW"
+DISPLAY=:99 xdotool key Return
+for _ in $(seq 20); do pgrep -u tester -x swaylock > /dev/null || break; sleep 1; done
+sleep 4
+DISPLAY=:99 import -window root "$OUT/client-own-sway-unlocked.png" 2> /dev/null
+RED2=$(redpart "$OUT/client-own-sway-unlocked.png")
+check "own sway: locked, the client sees swaylock; the password typed there unlocks it" \
+    'awk -v a="$RED1" -v b="$RED2" "BEGIN { exit !(a > 0.2 && b < 0.02) }" && ! pgrep -u tester -x swaylock > /dev/null' \
+    "red part of the client's screen: locked $RED1, unlocked $RED2; swaylock $(pgrep -u tester -x swaylock > /dev/null && echo still runs || echo gone)"
+as "systemctl --user stop kit-swaylock" 2> /dev/null
 kill $CPID 2> /dev/null
 systemctl stop kit-sesman-own 2> /dev/null
 as "systemctl --user stop freerdp-sesman-shadow" 2> /dev/null

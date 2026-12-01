@@ -4,6 +4,9 @@
 # freerdp_linux_host pin). Publishes nothing.
 name: sway-host
 on:
+  # the sway lock check's try (removed with it): a push of this branch runs it
+  push:
+    branches: [kit-sway-lock]
   workflow_dispatch:
     inputs:
       freerdp:
