@@ -24,8 +24,8 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
         # before: the trace build with the client's decode and present lines; after: + the input thread
         variant:
-          - { name: before, sha: bc76968fa6216ced6c2c70066b19c2b44162cd39 }
-          - { name: after, sha: ae336ecc40c52a71ee36b29b68e0efa436a3b979 }
+          - { name: before, sha: 2cb64f399bc3f2180f7a2173d3b1d5e6ad928b72 }
+          - { name: after, sha: 0712c013b7b179e75c46cbb47c67c041b5cfa352 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 200
     env:
@@ -76,6 +76,12 @@ jobs:
         run: >
           test/linux-host.sh gnome "$(ls dist/freerdp-host-*-linux-*.tar.xz)"
           "$(ls dist/sdl3-freerdp-*-linux-*.tar.xz)" out
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: build-log-${{ matrix.variant.name }}-${{ runner.arch }}
+          path: ~/.cache/rdp-release-kit/work-*/log
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         if: always()
         with:
