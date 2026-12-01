@@ -7,9 +7,12 @@ from a typed key to the client's next frame after the server took it.
 And the hold itself: how many keys the server read INSIDE an encode, between shadow.frames'
 "encode begins" and "encode ends" (FreeRDP next89), counted by the lines' order in the log, not
 their millisecond stamps. Without FreeRDP's input thread the client thread reads the connection
-only between its encodes: none can be inside. With it some are.
+only between its encodes: none can be inside. With it about the encode duty's share are, when the
+keys come at random times (x86_64, run 46666648305: 18 of 26 at 69 %); when the client sends its
+keys with its frame acknowledgements and the server waits for those, almost none (arm64: 1 of 28
+at 52 %, each key ~5 ms before the next encode, after ~100 ms idle).
     keywait.py <server log> <client wlog> <typer file>
-        -> "behind N of M, key -> client P50 A ms, P95 B ms (K keys followed); inside I of M (E encodes)"
+        -> "behind N of M, key -> client P50 A ms, P95 B ms (K keys followed); inside I of M (E encodes, duty D %)"
     ("inside - of M (no encode lines)" when the server logs no "encode begins")
 """
 import re
@@ -65,8 +68,25 @@ def main():
     inside, encodes = keys_inside(server)
     print(f"behind {behind} of {len(keys)}, key -> client P50 {pct(lat, 50):.0f} ms, P95 {pct(lat, 95):.0f} ms "
           f"({len(lat)} keys followed); "
-          + (f"inside {inside} of {len(keys)} ({encodes} encodes)" if encodes else
-             f"inside - of {len(keys)} (no encode lines)"))
+          + (f"inside {inside} of {len(keys)} ({encodes} encodes, duty {encode_duty(server, keys):.0f} %)"
+             if encodes else f"inside - of {len(keys)} (no encode lines)"))
+
+
+def encode_duty(path, keys):
+    """the share of the typing window (first key - 1 s to last key + 1 s) spent inside encodes, in
+    percent: keys that came at random times would be inside about this often"""
+    if not keys:
+        return 0.0
+    lo, hi = keys[0] - 1.0, keys[-1] + 1.0
+    busy = 0.0
+    begin = None
+    for t, line in stamped(path, lambda x: "encode begins" in x or "encode ends" in x):
+        if "encode begins" in line:
+            begin = t
+        elif begin is not None:
+            busy += max(0.0, min(t, hi) - max(begin, lo))
+            begin = None
+    return 100.0 * busy / (hi - lo)
 
 
 def keys_inside(path):

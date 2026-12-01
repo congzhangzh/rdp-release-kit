@@ -1335,12 +1335,20 @@ if [ "$MODE" = gnome ]; then
     # 10 of 20 at 0-2 ms, chance about 11 %). The hold itself is checked: keys the server read
     # between "encode begins" and "encode ends" (FreeRDP next89, shadow.frames). Without FreeRDP's
     # input thread the client thread reads the connection only between its encodes, so none is
-    # inside; with it, a video playing, some are.
-    typinside=$(echo "$typing" | sed -nE 's/.*; inside ([0-9]+) of [0-9]+ \([0-9]+ encodes\).*/\1/p')
+    # inside; with it about the encode duty's share is (run 46666648305, x86_64: 18 of 26 at 69 %,
+    # 18.0 by chance; sd ~2.4, so at least 5 is ~5 sd below). Checked on x86_64; recorded on
+    # aarch64, where the server waits for the client's frame acknowledgements and the SDL client
+    # sends its key with one: each key came ~5 ms before the next encode, after ~100 ms idle (1 of 28
+    # at 52 %), so none inside is no hold there.
+    typinside=$(echo "$typing" | sed -nE 's/.*; inside ([0-9]+) of [0-9]+ \([0-9]+ encodes, duty [0-9]+ %\).*/\1/p')
     check "sesman headless: typing beside a playing video, the keys reach the server (at least 18 of 20)" \
         '[ "${typkeys:-0}" -ge 18 ]' "$typing"
-    check "sesman headless: typing beside a playing video, the server reads keys while it encodes (at least 1 inside an encode)" \
-        '[ "${typinside:-0}" -ge 1 ]' "$(echo "$typing" | grep -oE 'inside .*')"
+    if [ "$(uname -m)" = x86_64 ]; then
+        check "sesman headless: typing beside a playing video, the server reads keys while it encodes (at least 5 inside an encode)" \
+            '[ "${typinside:-0}" -ge 5 ]' "$(echo "$typing" | grep -oE 'inside .*')"
+    else
+        record "typing beside a playing video, keys inside an encode (aarch64: recorded only, the client's keys come with its frame acknowledgements): $(echo "$typing" | grep -oE 'inside .*')"
+    fi
     record "typing beside a playing video (AV1 1920x1080): $typing"
     rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
     systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
