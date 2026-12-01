@@ -13,6 +13,19 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-11-30
 
+- **FreeRDP 20261130.11: KDE Plasma on the Linux host, UDP that keeps pace, HEVC encoding in FreeRDP** (release manager;
+  freerdp-comp-shadow-g9, freerdp-comp-udp-g2, freerdp-comp-hevc-g2):
+  - **KDE Plasma (KWin 6.8+) in the session manager**: write `plasma` in `~/.config/freerdp/sesman/desktop`. Picture, input,
+    the client's size (the main monitor may come out up to 7 px narrower and 1 px shorter), several monitors, clipboard
+    with files from your computer, shared drives. Sound where the session has a sound output. A server started without
+    `/subsystem` picks KWin only in a KWin session. The host ships KDE's protocol files' source (LGPL-2.1+) as the
+    release asset lgpl-source-plasma-wayland-protocols-1.23.0.tar.xz; wayland-protocols is now signature-checked.
+  - **UDP**: picture frames wait while the tunnel holds more than a round trip (no quality change); a tunnel silent for
+    8-30 s before the connection ended makes the reconnect keep to TCP. Proven: a headless session gets UDP through the
+    session manager. Tests: 2 % loss + 20 ms on the link (records TCP vs UDP).
+  - **HEVC encoding in FreeRDP** with Kvazaar in software (4:2:0 and 4:4:4, 8 and 10-bit, constant QP 22; 10-bit only to
+    clients that announce it): built and tested in CI here, in the kit's hosts from the next release.
+  - Test fixes: the Windows secure-desktop count, /subsystem picks Mutter with KWin built in.
 - **FreeRDP 20261130.10: AV2 sharper by default, UDP, HEVC 10-bit in the clients** (release manager; freerdp-comp-shadow-g9,
   freerdp-comp-udp-g2, freerdp-comp-hevc-g2):
   - **AV2's default is now Q mode at qp 120** on every shadow server (was CQ at qp 100 and 10000 kbit/s, which looked
