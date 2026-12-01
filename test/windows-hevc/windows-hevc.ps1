@@ -54,10 +54,19 @@ $mfDecoded = 'HEVC decoder: MediaFoundation'
 $mfDeclined = 'no MediaFoundation HEVC decoder found'
 $ffDecoded = 'HEVC decoder: libavcodec (software)'
 
-# 4:2:0: Media Foundation or FFmpeg, as this Windows has an HEVC decoder or not
+# 4:2:0: the GPU through D3D11VA first (FreeRDP's D3D11VA subsystem, FFmpeg's hevc_d3d11va); where
+# it declines (no GPU HEVC Main decoder: GitHub's runners), in ONE line, Media Foundation or FFmpeg,
+# as this Windows has an HEVC decoder or not
+# the adapter's name may hold parentheses itself ("Intel(R) UHD Graphics")
+$d3dDecoded = 'HEVC decoder: D3D11VA( \(.*\))? \(hardware\)'
+$d3dDeclined = 'HEVC decoder: D3D11VA not used: '
 $text = Decode '420' '420' $Exe
+$viaGPU = $text -match $d3dDecoded
+Check "420: D3D11VA tried first (used, or '$d3dDeclined...')" ($viaGPU -or $text.Contains($d3dDeclined))
 $viaMF = $text.Contains($mfDecoded)
-if ($viaMF) {
+if ($viaGPU) {
+    Write-Host "420: decoded on the GPU through D3D11VA: $($Matches[0])"
+} elseif ($viaMF) {
     Write-Host "420: decoded by Media Foundation (this Windows has an HEVC decoder)"
     Check "420: $mfDecoded" $true
 } else {
@@ -73,8 +82,13 @@ Check "444: MediaFoundation has no HEVC 4:4:4" $text.Contains('MediaFoundation h
 
 # 10 bits: always FFmpeg, Media Foundation declines them
 $text = Decode '420-10' '420-10' $Exe
-Check "420-10: HEVC 10-bit decoder: libavcodec (software)" $text.Contains('HEVC 10-bit decoder: libavcodec (software)')
-Check "420-10: MediaFoundation is not used for 10-bit HEVC" $text.Contains('MediaFoundation is not used for 10-bit HEVC')
+# a GPU with HEVC Main 10 decodes it through D3D11VA; else FFmpeg in software (Media Foundation declines)
+if ($text -match 'HEVC 10-bit decoder: D3D11VA( \(.*\))? \(hardware\)') {
+    Write-Host "420-10: decoded on the GPU through D3D11VA: $($Matches[0])"
+} else {
+    Check "420-10: HEVC 10-bit decoder: libavcodec (software)" $text.Contains('HEVC 10-bit decoder: libavcodec (software)')
+    Check "420-10: MediaFoundation is not used for 10-bit HEVC" $text.Contains('MediaFoundation is not used for 10-bit HEVC')
+}
 $text = Decode '444-10' '444-10' $Exe
 Check "444-10: HEVC 4:4:4 10-bit decoder: libavcodec (software)" $text.Contains('HEVC 4:4:4 10-bit decoder: libavcodec (software)')
 

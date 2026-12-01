@@ -157,7 +157,8 @@ if [ -z "${HOST:-}" ]; then
                 --disable-autodetect --enable-w32threads \
                 --disable-avformat --disable-avdevice --disable-avfilter --disable-swresample \
                 --enable-avcodec --enable-avutil --enable-swscale \
-                --enable-decoder=hevc,h264 --enable-parser=hevc,h264) > "$WORK/log/ffmpeg.log" 2>&1
+                --enable-decoder=hevc,h264 --enable-parser=hevc,h264 \
+                --enable-d3d11va --enable-hwaccel=hevc_d3d11va) > "$WORK/log/ffmpeg.log" 2>&1
         # LGPL or nothing: configure names the licence it built for
         if ! grep -qx "License: LGPL version 2.1 or later" "$WORK/log/ffmpeg.log"; then
             echo "ffmpeg: configure did not say LGPL 2.1: $(grep '^License:' "$WORK/log/ffmpeg.log")" >&2
@@ -277,8 +278,11 @@ CODECS=(-DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF)
 USB=(-DCHANNEL_URBDRC=OFF)
 if [ -z "${HOST:-}" ]; then
     EXE_LDFLAGS="-static${FFMPEG_SYSLIBS:+ ${FFMPEG_SYSLIBS% }}"
+    # HEVC 4:2:0 decoded on the GPU through D3D11VA (FFmpeg's hevc_d3d11va hwaccel; Boss: D3D11VA
+    # only, NVDEC parked): FreeRDP's hardware path, and swscale for its NV12 -> planar copy
     CODECS=(-DWITH_GFX_AZURE=ON -DWITH_MEDIA_FOUNDATION=ON -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON
-            -DWITH_DSP_FFMPEG=OFF -DWITH_SWSCALE=OFF -DWITH_GFX_H264_DEFAULT=OFF
+            -DWITH_DSP_FFMPEG=OFF -DWITH_SWSCALE=ON -DWITH_FFMPEG_HWACCEL=ON
+            -DWITH_GFX_H264_DEFAULT=OFF
             -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON -DWITH_RDPECAM_MOVIE=OFF
             -DWITH_RDPECAM_GSTREAMER=OFF
             -DCMAKE_PROJECT_FreeRDP_INCLUDE="$KIT/test/windows-hevc/inject.cmake")

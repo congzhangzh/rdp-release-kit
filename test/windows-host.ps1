@@ -434,7 +434,7 @@ foreach ($m in @(@{ Chroma = "i420"; Depth = 8 }, @{ Chroma = "i420"; Depth = 10
     Check "${name}: the frames came in $codec" (($codecs -join " ") -match $codec) ($codecs -join ", ")
     $other = @($codecs | Where-Object { $_ -notmatch "^$codec " })
     Check "${name}: no frame in another codec (negotiated HEVC stays HEVC)" ($other.Count -eq 0) ($other -join ", ")
-    $dec = Select-String -Path "$Out\$name.wlog" -Pattern "HEVC$mode$tag decoder: (libavcodec|MediaFoundation) \(\w+\)" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $dec = Select-String -Path "$Out\$name.wlog" -Pattern "HEVC$mode$tag decoder: (libavcodec|MediaFoundation|D3D11VA( \(.*\))?) \(\w+\)" -ErrorAction SilentlyContinue | Select-Object -First 1
     Check "${name}: the client decodes HEVC$mode$tag" ($null -ne $dec) $(if ($dec) { $dec.Matches[0].Value } else { "no decoder line" })
     $enc = Select-String -Path "$Out\server-$name.wlog" -SimpleMatch -Pattern "HEVC$mode $($m.Depth)-bit encoder: Kvazaar (software)" -ErrorAction SilentlyContinue | Select-Object -First 1
     Check "${name}: the server encodes HEVC$mode $($m.Depth)-bit with Kvazaar" ($null -ne $enc)
