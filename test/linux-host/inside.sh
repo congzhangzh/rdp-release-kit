@@ -271,8 +271,19 @@ udp_loss() {
 # - netem's dropped and sent packets for the session (tc -s).
 # One RECORD per session, with its log names, also in out/quic-compare.txt; the QUIC sessions must
 # say "QUIC connection" (no TCP fallback).
+# The loopback first gets a real path's packet size: MTU 1500 and no large segments (gso_max_size
+# 1500, one segment), so TCP crosses netem in packets like QUIC's ~1.4 KB datagrams, not in up to
+# 64 KiB GSO segments (table v2, run 46733287682: TCP 3-4x fewer, bigger packets, the same % not the
+# same loss). This is the container's own network namespace (linux-host.sh: podman gives it one),
+# never the runner's.
 quic_compare() {
     local loss way name qx qargs before kb0 kb1 f0 f1 kbps fps keys qpid ok ack drops t0 t1 frozen
+    ip link set dev lo mtu 1500 2> "$OUT/lo-link.log"
+    ip link set dev lo gso_max_size 1500 gso_max_segs 1 2>> "$OUT/lo-link.log"
+    ip -d link show dev lo > "$OUT/lo-link.txt" 2>&1
+    check "quic: the loopback has a real path's packet size (MTU 1500, GSO 1500 bytes, 1 segment)" \
+        'grep -q " mtu 1500 " "$OUT/lo-link.txt" && grep -q "gso_max_size 1500 gso_max_segs 1 " "$OUT/lo-link.txt"' \
+        "$(grep -o 'mtu [0-9]*\|gso_max_size [0-9]*\|gso_max_segs [0-9]*' "$OUT/lo-link.txt" | head -3 | tr '\n' ' ') $(tr '\n' ' ' < "$OUT/lo-link.log")"
     Xvfb :96 -noreset -screen 0 1280x800x24 > "$OUT/xvfb-quic.log" 2>&1 &
     qx=$!
     sleep 2
