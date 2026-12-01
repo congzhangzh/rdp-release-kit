@@ -279,7 +279,7 @@ connect() {
     shift
     WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
         WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$name.wlog" DISPLAY="${DISPLAY_:-:99}" \
-        "$CLIENT" /v:127.0.0.1:"${PORT_:-3388}" /u:"${USER_:-tester}" /p:"${PASS_:-$PW}" /cert:ignore /sec:tls \
+        ${PIN_CLIENT:+taskset -c "$PIN_CLIENT"} "$CLIENT" /v:127.0.0.1:"${PORT_:-3388}" /u:"${USER_:-tester}" /p:"${PASS_:-$PW}" /cert:ignore /sec:tls \
         /size:"${SIZE_:-1280x800}" "$@" > "$OUT/$name.out" 2>&1 &
     CPID=$!
 }
@@ -375,7 +375,8 @@ hevc() {
     local tag=""
     [ "$sent" = 10 ] && tag=" 10-bit"
     as "DISPLAY=$disp WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
-        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=$name-server.log nohup $SERVER /bind-address:127.0.0.1 \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=$name-server.log WLOG_FILTER=com.freerdp.server.shadow.frames:DEBUG \
+        nohup ${PIN_SERVER:+taskset -c $PIN_SERVER} $SERVER /bind-address:127.0.0.1 \
         /port:3390 /sec:tls /subsystem:x11 /gfx-stats-period:5 /gfx-hevc:$chroma $opt > $OUT/$name-server.out 2>&1 &"
     for _ in $(seq 30); do grep -q "Listening on" "$OUT/$name-server.log" 2> /dev/null && break; sleep 1; done
     local hspid
@@ -463,7 +464,8 @@ codec_strict() {
 gfx_control() {
     local name=$1 disp=$2 sopt=$3 gfx=$4
     as "DISPLAY=$disp WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
-        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=$name-server.log nohup $SERVER /bind-address:127.0.0.1 \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=$name-server.log WLOG_FILTER=com.freerdp.server.shadow.frames:DEBUG \
+        nohup ${PIN_SERVER:+taskset -c $PIN_SERVER} $SERVER /bind-address:127.0.0.1 \
         /port:3390 /sec:tls /subsystem:x11 /gfx-stats-period:5 $sopt > $OUT/$name-server.out 2>&1 &"
     for _ in $(seq 30); do grep -q "Listening on" "$OUT/$name-server.log" 2> /dev/null && break; sleep 1; done
     local hspid
@@ -504,6 +506,37 @@ hevc_modes() {
     hevc hevc-420-8-flash :4 i420 8
     gfx_control av1-text :2 "/gfx-av1 /gfx-av2:off" "/gfx:AV2:off,AV1"
     gfx_control av1-flash :4 "/gfx-av1 /gfx-av2:off" "/gfx:AV2:off,AV1"
+    hevc_pinned
+}
+# hevc_pinned: the 1080p text sessions again with the client and its X server on a CPU of their
+# own and the server side (the shadow server, its Xvfb, the scrolling terminal) on the others: the
+# frame rate a user with the client on another machine gets, when the runner's CPUs are what the
+# shared sessions above fight over (probe kit-capture-timing-probe; records only)
+hevc_pinned() {
+    local n all pins server_pids client_pids
+    n=$(nproc)
+    if [ "$n" -lt 3 ]; then
+        echo "INFO  pinned sessions: $n CPUs, too few to split"
+        return 0
+    fi
+    all=0-$((n - 1))
+    PIN_CLIENT=$((n - 1))
+    PIN_SERVER=0-$((n - 2))
+    server_pids="$(pgrep -u tester) $(pgrep -f '^Xvfb :[234] ')"
+    client_pids=$(pgrep -f '^Xvfb :99 ')
+    pins() {
+        local p
+        for p in $1; do taskset -a -cp "$2" "$p" > /dev/null 2>&1 || true; done
+    }
+    pins "$server_pids" "$PIN_SERVER"
+    pins "$client_pids" "$PIN_CLIENT"
+    hevc hevc-420-8-pinned :2 i420 8
+    hevc hevc-420-10-pinned :2 i420 10
+    hevc hevc-444-10-pinned :2 i444 10
+    gfx_control av1-text-pinned :2 "/gfx-av1 /gfx-av2:off" "/gfx:AV2:off,AV1"
+    pins "$server_pids $(pgrep -u tester)" "$all"
+    pins "$client_pids" "$all"
+    unset PIN_CLIENT PIN_SERVER
 }
 # multimon_one <command printing the server's log>: ONE monitor picked, as rdp-kit-client passes it
 # (/multimon /monitors:<id>). Before FreeRDP release-20261129.5 the client sent
@@ -844,6 +877,11 @@ perf() {
     thr=$(thread_cpu "$pid" 5)
     gfx=$(gfx_window "$OUT/$name-server.log" "$t0" "$t1")
     echo "INFO  $name: $(( (b1 - b0) * 8 / 20000 )) kbit/s at $fps frames/s over 20 s (${HEVC_SIZE[$disp]:-?}, $label, ${HEVC_CONTENT[$disp]:-scrolling text}), server CPU $c %; $gfx; busiest threads: ${thr:-?}" | tee -a "$OUT/hevc-bitrate.txt"
+    # where each frame's time went in the same 20 s: the server's capture and encode timing lines
+    # (shadow.frames at DEBUG, FreeRDP feature-shadow-capture-overlap), median/P90 ms; a separate
+    # line, so the one above keeps its words
+    echo "INFO  $name timing${PIN_CLIENT:+ (client on CPU $PIN_CLIENT, server on $PIN_SERVER)}: $(python3 /t/timing.py "$OUT/$name-server.log" "$t0" "$t1" 2>&1)" |
+        tee -a "$OUT/hevc-timing.txt"
 }
 # a window whose content changes 20 times a second: Mutter sends a full frame only
 # once the screen changes (an idle GNOME records cursor frames and skips the full
@@ -1369,6 +1407,7 @@ if [ "$MODE" = gnome ]; then
         record "typing beside a playing video, keys inside an encode (aarch64: recorded only, the client's keys come with its frame acknowledgements): $(echo "$typing" | grep -oE 'inside .*')"
     fi
     record "typing beside a playing video (AV1 1920x1080): $typing"
+    record "typing beside a playing video, where a frame's time went (Mutter, median/P90): $(python3 /t/timing.py "$OUT/typing-server.log" 2>&1)"
     rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
     systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
     as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
