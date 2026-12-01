@@ -452,6 +452,12 @@ on_error() {
         log=$(find "$WORK/log" -name '*.log' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
         echo "failed, the end of $log:" >&2
         tail -30 "$log" >&2
+        # ninja goes on after a failed step, so the end may show only other targets (next87 round
+        # 46575110367: a link failed, its errors had scrolled out): its FAILED: blocks too
+        if grep -q '^FAILED: ' "$log"; then
+            echo "the failed steps (ninja's FAILED: blocks):" >&2
+            grep -A 25 '^FAILED: ' "$log" | grep -v '^\[[0-9]*/[0-9]*\] ' | cut -c1-400 | head -80 >&2
+        fi
     fi
 }
 trap on_error ERR

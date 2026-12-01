@@ -53,6 +53,15 @@ jobs:
           HOST: "1"
         run: ./build-windows.sh ${{ matrix.arch }}
 
+      # the build's logs, also when it fails (next87 round 46575110367: a failed link, no log to read)
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-host-log-${{ matrix.arch }}
+          path: ~/.cache/rdp-release-kit/win-${{ matrix.arch }}-host/log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - uses: actions/upload-artifact@v7
         with:
           name: freerdp-host-windows-${{ matrix.arch }}
