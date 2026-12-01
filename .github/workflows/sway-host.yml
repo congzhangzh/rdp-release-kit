@@ -4,9 +4,6 @@
 # freerdp_linux_host pin). Publishes nothing.
 name: sway-host
 on:
-  # R1's tries (removed with the last of them): a push of this branch runs the commit below
-  push:
-    branches: [kit-own-session]
   workflow_dispatch:
     inputs:
       freerdp:
@@ -40,7 +37,7 @@ jobs:
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-          SWAY_FREERDP: ${{ inputs.freerdp || 'fccf75ca465f01cdd08515cbf8042a1661c1caf1' }}
+          SWAY_FREERDP: ${{ inputs.freerdp }}
         run: test/sway-host.sh "$(ls dl/client/sdl3-freerdp-*-linux-x86_64.tar.xz)" out
       - uses: actions/upload-artifact@v7
         if: always()
