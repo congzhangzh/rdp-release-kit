@@ -162,9 +162,13 @@ try {
     `${stalled.length} of ${periods.length} periods stalled${stalled.length ? ": " + stalled[0].slice(0, 160) : ""}`);
   // a session for the screen's size: the 256x256 one is FreeRDP's probe whether an encoder exists
   // (freerdp_codec_supported, at every connection), not this session's encoder
-  const enc = (server.match(/VideoToolbox HEVC encoder: \d+x\d+[^\n]*/g) || []).filter((l) => !/: 256x256 /.test(l));
-  check("the server's HEVC encoder ran for the screen (its log: VideoToolbox HEVC encoder: WxH ...)", enc.length > 0,
-    enc.at(-1) || "no HEVC encoder line (WLOG_LEVEL=DEBUG?)");
+  // VideoToolbox encodes 8-bit; a browser that decodes HEVC Main 10 says so (FRDP_3) and gets 10-bit,
+  // which Kvazaar encodes in software (FreeRDP's H2, the server's default depth): either is this
+  // session's encoder, and the detail names which (next87 round 46556170419 expected VideoToolbox only)
+  const enc = [...(server.match(/VideoToolbox HEVC encoder: \d+x\d+[^\n]*/g) || []).filter((l) => !/: 256x256 /.test(l)),
+    ...(server.match(/HEVC(?: 4:4:4)?(?: \d+-bit)? encoder: Kvazaar \(software\)/g) || [])];
+  check("the server's HEVC encoder ran for the screen (its log: VideoToolbox HEVC encoder: WxH ..., or Kvazaar's for 10-bit)",
+    enc.length > 0, enc.at(-1) || "no HEVC encoder line (WLOG_LEVEL=DEBUG?)");
   const encFailed = (server.match(/freerdp_hevc_compress failed|VideoToolbox HEVC encoder: frame failed/g) || []).length;
   check("the server's HEVC encoder never failed", encFailed === 0, `${encFailed} failures`);
 
