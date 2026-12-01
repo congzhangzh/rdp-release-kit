@@ -353,11 +353,14 @@ check "own sway: the session manager shares the user's own sway, mirrored" \
     'grep -q "tester runs a sway of their own: sharing it mirrored" "$OUT/sesman-own.log" && ownshadow | grep -q "its outputs as the user.s (mirrored)" && [ "$(oframes)" -ge 1 ]' \
     "$(ownshadow | grep -oE "(sharing [^\"]{0,40}|its outputs as the user.s \(mirrored\)|its size follows the client)" | head -2 | tr '\n' ';') $(oframes) frame(s)"
 WID=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
+# only what the server says after the resize: its first capture's own size line comes before
+seen=$(ownshadow | wc -l)
+ownnew() { ownshadow | tail -n +"$((seen + 1))"; }
 DISPLAY=:99 xdotool windowsize "$WID" 1100 700
 sleep 8
 check "own sway: a client's window resize leaves the user's monitors as they are" \
-    '! ownshadow | grep -q "the output is now" && kill -0 $CPID' \
-    "$(ownshadow | grep -oE "(the client asks for[^\"]{0,40}|the output is now[^\"]{0,30}|ignor[^\"]{0,60})" | tail -3 | tr '\n' ';')"
+    '! ownnew | grep -q "the output is now" && kill -0 $CPID' \
+    "$(ownnew | grep -oE "(the client asks for[^\"]{0,40}|the output is now[^\"]{0,30}|ignor[^\"]{0,60})" | tail -3 | tr '\n' ';')"
 kill $CPID 2> /dev/null
 systemctl stop kit-sesman-own 2> /dev/null
 as "systemctl --user stop freerdp-sesman-shadow" 2> /dev/null
