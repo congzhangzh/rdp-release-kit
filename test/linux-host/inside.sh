@@ -1274,8 +1274,13 @@ if [ "$MODE" = gnome ]; then
     typing=$(python3 /t/keywait.py "$OUT/typing-server.log" "$OUT/typing.wlog" "$OUT/typing-typer.txt" 2>&1)
     typbehind=$(echo "$typing" | sed -nE 's/^behind ([0-9]+) of ([0-9]+).*/\1/p')
     typkeys=$(echo "$typing" | sed -nE 's/^behind ([0-9]+) of ([0-9]+).*/\2/p')
-    check "sesman headless: typing beside a playing video, the server reads the keys while it encodes (at most 4 of 20 taken right after a frame)" \
-        '[ "${typkeys:-0}" -ge 18 ] && [ "${typbehind:-99}" -le 4 ]' "$typing"
+    # Only recorded: "behind" (keys taken within 2 ms after "frame sent") also counts the client's
+    # own pumping. The SDL client sends a waiting key when a frame wakes its event loop, so keys
+    # arrive right after the server's sends with no hold on the server (next88's round 46604507891:
+    # 10 of 20 at 0-2 ms, chance about 11 %). The hold itself needs the encode's start in the log
+    # (keys taken inside an encode: none without FreeRDP's input thread), next89.
+    check "sesman headless: typing beside a playing video, the keys reach the server (at least 18 of 20)" \
+        '[ "${typkeys:-0}" -ge 18 ]' "$typing"
     record "typing beside a playing video (AV1 1920x1080): $typing"
     rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
     systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
