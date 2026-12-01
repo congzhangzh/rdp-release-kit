@@ -1,8 +1,9 @@
 # RDP over QUIC against TCP with the shipped Linux host and client: both built with QUIC=1
 # (build/quic.sh: FreeRDP's WITH_QUIC on ngtcp2, a probe switch, never a product default), then
 # test/linux-host.sh quic: one shadow server offering TCP and QUIC, sessions under 0, 1 and 3 % loss
-# (tc netem), frames/s, kbit/s and key -> screen for each (RECORD lines). A probe on the branch
-# quic-host (never main); x86_64 only.
+# (tc netem), a full-screen animation's frames/s, kbit/s, worst frame acknowledgement and frozen
+# moments, 60 keys' key -> screen, netem's drop count (RECORD lines). A probe on the branch
+# quic-host (never main); x86_64 and aarch64, the comparison three times on each (medians, spread).
 name: quic-host
 on:
   push:
@@ -18,12 +19,17 @@ permissions:
   contents: read
 
 env:
-  # feature-quic-3387 on the fork (10 commits on integration-all-next89 25b9e6756)
-  FREERDP_DEFAULT: 548129a87703947b171556a381c3a7220181bada
+  # feature-quic-3387 on the fork (11 commits on integration-all-next89 25b9e6756: + each frame's
+  # acknowledgement delay at DEBUG, for the frozen moments)
+  FREERDP_DEFAULT: d990478f2481ee46bcf9fdb6dcd00f76f62d0df4
 
 jobs:
   client:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -31,10 +37,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/rdp-release-kit/ccache
-          key: ccache-linux-quic-X64-${{ github.sha }}
+          key: ccache-linux-quic-${{ runner.arch }}-${{ github.sha }}
           restore-keys: |
-            ccache-linux-quic-X64-
-            ccache-linux-X64-
+            ccache-linux-quic-${{ runner.arch }}-
+            ccache-linux-${{ runner.arch }}-
       - name: Build the client with QUIC
         env:
           CCACHE_MAXSIZE: 1G
@@ -43,13 +49,17 @@ jobs:
         run: ./build.sh dist
       - uses: actions/upload-artifact@v7
         with:
-          name: quic-client
+          name: quic-client-${{ runner.arch }}
           path: dist/sdl3-freerdp-*-linux-*.tar.xz
           if-no-files-found: error
           retention-days: 7
 
   host:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -57,10 +67,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/rdp-release-kit/ccache
-          key: ccache-linux-host-quic-X64-${{ github.sha }}
+          key: ccache-linux-host-quic-${{ runner.arch }}-${{ github.sha }}
           restore-keys: |
-            ccache-linux-host-quic-X64-
-            ccache-linux-host-X64-
+            ccache-linux-host-quic-${{ runner.arch }}-
+            ccache-linux-host-${{ runner.arch }}-
       - name: Build the host with QUIC
         env:
           CCACHE_MAXSIZE: 1G
@@ -70,24 +80,29 @@ jobs:
         run: ./build.sh dist
       - uses: actions/upload-artifact@v7
         with:
-          name: quic-host
+          name: quic-host-${{ runner.arch }}
           path: dist/freerdp-host-*-linux-*.tar.xz
           if-no-files-found: error
           retention-days: 7
 
   compare:
     needs: [client, host]
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        rep: [1, 2, 3]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: quic-host
+          name: quic-host-${{ runner.arch }}
           path: dl/host
       - uses: actions/download-artifact@v8
         with:
-          name: quic-client
+          name: quic-client-${{ runner.arch }}
           path: dl/client
       - name: Tools
         run: |
@@ -109,11 +124,11 @@ jobs:
         if: always()
         run: |
           mkdir -p out
-          echo "run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT, kit $GITHUB_SHA, FreeRDP ${{ inputs.freerdp || env.FREERDP_DEFAULT }}" > out/run.txt
+          echo "run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT, ${{ runner.arch }} rep ${{ matrix.rep }}, kit $GITHUB_SHA, FreeRDP ${{ inputs.freerdp || env.FREERDP_DEFAULT }}" > out/run.txt
           cat out/quic-compare.txt 2> /dev/null || echo "no out/quic-compare.txt"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: quic-host-compare
+          name: quic-host-compare-${{ runner.arch }}-r${{ matrix.rep }}
           path: out
           retention-days: 7

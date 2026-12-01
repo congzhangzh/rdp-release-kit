@@ -259,13 +259,20 @@ udp_loss() {
 }
 # quic_compare (mode quic): FreeRDP's RDP over QUIC (UDP 3387) against TCP (3390), one shadow
 # server offering both (the unit's arguments, /quic:3387), the kit's client built with QUIC=1, on an
-# Xvfb of its own. Under 0, 1 and 3 % loss with 20 ms delay (tc netem on lo, both ports, both ways),
-# each session: 20 s with a clock changing (the client's AV1 frames/s; kbit/s from the loopback's
-# bytes, which counts UDP and TCP alike), then 20 keys into a still xterm, so the client's next
-# frame after the server took a key is its echo (keywait.py: key -> screen P50/P95). One RECORD per
-# session, with its log names; the QUIC sessions must say "QUIC connection" (no TCP fallback).
+# Xvfb of its own. Under 0, 1 and 3 % loss with 20 ms delay (tc netem on lo, both ports, both ways,
+# made new for each session so its drop count is that session's), a TCP and a QUIC session each:
+# - 20 s of a full-screen animation (fullscreen-anim.py, 1280x800, a video's load): the client's AV1
+#   frames/s, kbit/s from the loopback's bytes (UDP and TCP alike), the server's worst frame
+#   acknowledgement (its gfx periods' "ack delay max") and its "frozen moments": the frames whose
+#   acknowledgement took over 150 ms (shadow.frames' "frame N acknowledged after M ms", FreeRDP
+#   d990478f2);
+# - then 60 keys into a still xterm, so the client's next frame after the server took a key is its
+#   echo (keywait.py: key -> screen P50/P95);
+# - netem's dropped and sent packets for the session (tc -s).
+# One RECORD per session, with its log names, also in out/quic-compare.txt; the QUIC sessions must
+# say "QUIC connection" (no TCP fallback).
 quic_compare() {
-    local loss way name qx qargs before kb0 kb1 f0 f1 kbps fps keys qpid ok
+    local loss way name qx qargs before kb0 kb1 f0 f1 kbps fps keys qpid ok ack drops t0 t1 frozen
     Xvfb :96 -noreset -screen 0 1280x800x24 > "$OUT/xvfb-quic.log" 2>&1 &
     qx=$!
     sleep 2
@@ -282,20 +289,20 @@ quic_compare() {
         'grep -q "listening for RDP over QUIC on UDP 127.0.0.1:3387" "$OUT/quic-server.log"' \
         "$(grep -m1 -o 'listening for RDP over QUIC.*' "$OUT/quic-server.log" 2> /dev/null)"
     for loss in 0 1 3; do
-        tc qdisc del dev lo root 2> /dev/null
-        if ! { tc qdisc add dev lo root handle 1: prio &&
-            tc qdisc add dev lo parent 1:3 handle 30: netem loss "$loss%" delay 20ms &&
-            tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip dport 3390 0xffff flowid 1:3 &&
-            tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip sport 3390 0xffff flowid 1:3 &&
-            tc filter add dev lo parent 1: protocol ip prio 3 u32 match ip dport 3387 0xffff flowid 1:3 &&
-            tc filter add dev lo parent 1: protocol ip prio 4 u32 match ip sport 3387 0xffff flowid 1:3; } \
-            2> "$OUT/tc-quic-$loss.log"; then
-            check "quic: $loss % loss and 20 ms on TCP 3390 and UDP 3387 (tc netem on lo)" false \
-                "$(tr '\n' ' ' < "$OUT/tc-quic-$loss.log")"
-            continue
-        fi
         for way in tcp quic; do
             name=q$loss-$way
+            tc qdisc del dev lo root 2> /dev/null
+            if ! { tc qdisc add dev lo root handle 1: prio &&
+                tc qdisc add dev lo parent 1:3 handle 30: netem loss "$loss%" delay 20ms &&
+                tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip dport 3390 0xffff flowid 1:3 &&
+                tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip sport 3390 0xffff flowid 1:3 &&
+                tc filter add dev lo parent 1: protocol ip prio 3 u32 match ip dport 3387 0xffff flowid 1:3 &&
+                tc filter add dev lo parent 1: protocol ip prio 4 u32 match ip sport 3387 0xffff flowid 1:3; } \
+                2> "$OUT/tc-$name.log"; then
+                check "$name: $loss % loss and 20 ms on TCP 3390 and UDP 3387 (tc netem on lo)" false \
+                    "$(tr '\n' ' ' < "$OUT/tc-$name.log")"
+                continue
+            fi
             before=$(wc -l < "$OUT/quic-server.log")
             if [ $way = quic ]; then
                 PORT_=3390 connect "$name" /gfx:AV2:off /multitransport:tcp-only /quic:3387
@@ -307,31 +314,44 @@ quic_compare() {
                 check "$name: the client is on QUIC (no TCP fallback)" \
                     'grep -q "QUIC connection to 127.0.0.1:3387" "$OUT/$name.wlog"'
             fi
-            # 20 s of a changing clock in a small window in a corner (not under the pointer)
-            as "DISPLAY=:96 nohup xterm -geometry 30x3+960+720 -e sh -c '$CLOCK' > /dev/null 2>&1 & echo \$! > /tmp/qclock.pid"
-            sleep 4
+            # 20 s of a video's load: the animation over the whole screen
+            as "DISPLAY=:96 GDK_BACKEND=x11 GSK_RENDERER=cairo nohup dbus-run-session -- \
+                python3 /t/fullscreen-anim.py 1280 800 window > $OUT/$name-anim.log 2>&1 &"
+            sleep 5
+            t0=$(wc -l < "$OUT/quic-server.log")
             kb0=$(cat /sys/class/net/lo/statistics/tx_bytes)
             f0=$(frames "$name" AV1)
             sleep 20
             kb1=$(cat /sys/class/net/lo/statistics/tx_bytes)
             f1=$(frames "$name" AV1)
-            kill "$(cat /tmp/qclock.pid 2> /dev/null)" 2> /dev/null
+            t1=$(wc -l < "$OUT/quic-server.log")
+            # the acknowledgements of those 20 s: how many took over 150 ms, of how many
+            frozen=$(sed -n "$((t0 + 1)),${t1}p" "$OUT/quic-server.log" | grep -o 'acknowledged after [0-9]* ms' |
+                awk '{ n++; if ($3 > 150) f++ } END { printf "%d of %d acks over 150 ms", f, n }')
+            # the server's worst frame acknowledgement in the periods of those 20 s
+            ack=$(tail -n +$((t0 + 1)) "$OUT/quic-server.log" | grep -o 'ack delay avg [0-9]* ms max [0-9]* ms' |
+                awk '{ if ($7 > m) m = $7; s += $4; n++ } END { if (n) printf "%d ms (avg %d)", m, s / n; else print "none" }')
+            # [.]: not the pattern itself, which the shell running pkill has in its command line
+            as "pkill -f 'fullscreen-anim[.]py 1280 800'" 2> /dev/null
             kbps=$(( (kb1 - kb0) * 8 / 20000 ))
             fps=$(awk -v a="$f0" -v b="$f1" 'BEGIN { printf "%.1f", (b - a) / 20 }')
-            # 20 keys into the still xterm, every 300 ms, on the client's display
+            # 60 keys into the still xterm, every 300 ms, on the client's display
             sleep 3
             rm -f "$OUT/$name-typer.txt"
-            for n in $(seq 20); do
+            for n in $(seq 60); do
                 echo "type $(date +%T.%3N)" >> "$OUT/$name-typer.txt"
-                DISPLAY=:99 xdotool key "$(printf '%s' abcdefghijklmnopqrst | cut -c"$n")" 2> /dev/null
+                DISPLAY=:99 xdotool key "$(printf '%s' abcdefghijklmnopqrst | cut -c"$(( (n - 1) % 20 + 1 ))")" 2> /dev/null
                 sleep 0.3
             done
             sleep 2
             tail -n +$((before + 1)) "$OUT/quic-server.log" > "$OUT/$name-server.log"
             keys=$(python3 /t/keywait.py "$OUT/$name-server.log" "$OUT/$name.wlog" "$OUT/$name-typer.txt" 2>&1 |
                 grep -o "key -> client P50 [0-9.-]* ms, P95 [0-9.-]* ms ([0-9]* keys followed)")
+            # netem's count for this session alone (its qdisc is new): dropped of sent + dropped
+            tc -s qdisc show dev lo > "$OUT/tc-$name-stats.txt" 2>&1
+            drops=$(awk '/qdisc netem 30:/ { n = 1 } n && /Sent/ { gsub(/[(),]/, " "); for (i = 1; i <= NF; i++) { if ($i == "pkt") p = $(i - 1); if ($i == "dropped") d = $(i + 1) } print d " dropped of " p + d " packets"; exit }' "$OUT/tc-$name-stats.txt")
             kill -0 $CPID 2> /dev/null && ok=held || ok=ENDED
-            record "quic-compare loss $loss% $way: $fps frames/s (AV1), $kbps kbit/s (lo), ${keys:-key -> client: none}, session $ok; logs $name.wlog $name-server.log $name-typer.txt" |
+            record "quic-compare loss $loss% $way: $fps frames/s (AV1, full-screen animation), $kbps kbit/s (lo), worst frame ack ${ack:-none}, frozen ${frozen:-?}, ${keys:-key -> client: none}, netem ${drops:-?}, session $ok; logs $name.wlog $name-server.log $name-typer.txt tc-$name-stats.txt" |
                 tee -a "$OUT/quic-compare.txt"
             check "$name: the session holds and gets frames" '[ $ok = held ] && [ "$f1" -gt "$f0" ]' "$f0 then $f1 frames"
             kill $CPID 2> /dev/null; sleep 2
