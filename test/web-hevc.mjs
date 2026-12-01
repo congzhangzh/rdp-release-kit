@@ -116,6 +116,18 @@ try {
   info(`VideoDecoder.isConfigSupported(hvc1.1.6.L93.B0): ${support}`);
   check("the page is ready, cross-origin isolated", ready && env.isolated, JSON.stringify(env));
   if (!ready) await done(1);
+  // the page's console warnings and errors from here on (the decoder's own: a frame format it converts,
+  // a rejected copyTo, a decoder error), which its log does not hold (next87 round 46570244855: Chrome's
+  // -3 had no reason in any log)
+  await js(`window.__con = [];
+    for (const k of ["warn", "error"]) {
+      const f = console[k].bind(console);
+      console[k] = (...a) => {
+        try { window.__con.push(k + ": " + a.map((x) => (x && x.name && x.message) ? x.name + ": " + x.message : String(x)).join(" ")); } catch (e) {}
+        f(...a);
+      };
+    }
+    return true;`).catch((e) => info(`console hook: ${e.message}`));
   await type("#pass", PASSWORD);
   await click("#go");
   const session = await waitFor(async () => js("return document.body.classList.contains('session') && !!document.getElementById('canvas').width"), 45000);
@@ -133,13 +145,18 @@ try {
     const rows = [...document.querySelectorAll("#infoTable tr")].map((tr) => [...tr.cells].map((c) => c.innerText.trim()));
     const log = document.getElementById("log") ? document.getElementById("log").textContent : "";
     return JSON.stringify({ stats: s, rows,
-      decoderLines: log.split("\\n").filter((l) => /HEVC|hvc1|WebCodecs/.test(l)).slice(-8), log: log.slice(-20000) });`));
+      decoderLines: log.split("\\n").filter((l) => /HEVC|hvc1|WebCodecs/.test(l)).slice(-8), log: log.slice(-20000),
+      console: (window.__con || []).slice(-200) });`));
+  // the console's distinct lines, the first few (each frame may repeat the same one)
+  const conDistinct = [...new Set(page.console || [])];
+  if (conDistinct.length) info(`the page's console (${(page.console || []).length} lines, ${conDistinct.length} distinct): ${conDistinct.slice(0, 4).join(" / ").slice(0, 600)}`);
   // the session ends; the server's last lines land in its log
   await wd("POST", `/session/${sid}/url`, { url: "about:blank" }).catch(() => {});
   for (const p of motionProcs) p.kill();
   await sleep(4000);
   if (OUT) {
     writeFileSync(join(OUT, `${BROWSER}-page.log`), page.log);
+    writeFileSync(join(OUT, `${BROWSER}-console.log`), (page.console || []).join("\n") + "\n");
     writeFileSync(join(OUT, `${BROWSER}-info.txt`), page.rows.map((r) => r.join("\t")).join("\n") + "\n");
     writeFileSync(join(OUT, `${BROWSER}-stats.json`), JSON.stringify({ stats: page.stats }, null, 1));
   }
