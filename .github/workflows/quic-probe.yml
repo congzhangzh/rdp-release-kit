@@ -19,9 +19,9 @@ permissions:
   contents: read
 
 env:
-  # feature-quic-3387 on the fork (8 commits on integration-all-next89 7b70a28ce); a push has no
+  # feature-quic-3387 on the fork (9 commits on integration-all-next89 7b70a28ce); a push has no
   # inputs, so a push tests this one
-  FREERDP_DEFAULT: be70d5b04a38119c23c146aa1b3e562f8d2eb7d8
+  FREERDP_DEFAULT: 9cf406c5ac474c7777fa4ab3476217d14d0d26e1
 
 jobs:
   # TestQuic (stream 0 echo, loss, certificate, fast TCP fallback) and TestConnect (a Sample
