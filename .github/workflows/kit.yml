@@ -1009,9 +1009,13 @@ jobs:
             echo "::error::check-no-ffmpeg.sh passed the -gpl host under the default name: it does not see x265"
             exit 1
           fi
-          grep -E 'has GPL code \(.*(x265_api_get|x265_encoder_open|HEVC codec - Copy)' gpl-control.log
+          # the control's lines start with ::error::, which GitHub would show as this green job's error:
+          # printed without it
+          grep -E 'has GPL code \(.*(x265_api_get|x265_encoder_open|HEVC codec - Copy)' gpl-control.log |
+            sed 's/^::[a-z]*:://'
           { echo "GPL check: the -gpl host's x265 is allowed with its licence and source, and the same"
-            echo "archive under the default name fails:"; echo '```'; grep 'has GPL code' gpl-control.log; echo '```'
+            echo "archive under the default name fails:"; echo '```'
+            grep 'has GPL code' gpl-control.log | sed 's/^::[a-z]*:://'; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
