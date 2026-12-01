@@ -310,7 +310,10 @@ quic_compare() {
     check "quic: one server offers TCP 3390 and RDP over QUIC on UDP 3387" \
         'grep -q "listening for RDP over QUIC on UDP 127.0.0.1:3387" "$OUT/quic-server.log"' \
         "$(grep -m1 -o 'listening for RDP over QUIC.*' "$OUT/quic-server.log" 2> /dev/null)"
-    for loss in 0 1 3; do
+    # QUIC_FAIR=full: only the worst-case fairness cell below (the loss rows are table v4's)
+    local losses="0 1 3"
+    [ "${QUIC_FAIR:-}" != full ] || losses=""
+    for loss in $losses; do
         for way in tcp quic; do
             name=q$loss-$way
             tc qdisc del dev lo root 2> /dev/null
@@ -379,12 +382,29 @@ quic_compare() {
             kill $CPID 2> /dev/null; sleep 2
         done
     done
-    # fairness: 1 % loss behind a shared 20 Mbit/s, our session beside a CUBIC bulk download (port 3395)
+    if [ "${QUIC_FAIR:-}" != full ]; then
+        quic_fair 1 20 qf1
+    fi
+    # the worst case for a neighbour (QUIC_FAIR=full): no loss, a full 8 Mbit/s bottleneck
+    if [ "${QUIC_FAIR:-}" = full ] || [ "${QUIC_FAIR:-}" = both ]; then
+        quic_fair 0 8 qff0
+    fi
+    tc qdisc del dev lo root 2> /dev/null
+    check "quic: the server still runs" '[ -n "$qpid" ] && kill -0 $qpid'
+    kill $qx 2> /dev/null
+}
+# quic_fair <loss %> <rate Mbit/s> <name prefix>: our session (TCP and QUIC, on QUIC_CC) beside a
+# competing CUBIC bulk download (bulk.py, port 3395) through one netem with that loss, 20 ms each way
+# and that rate shared: the session's frames/s, worst ack and rate (lo's bytes less the download's),
+# the download's received rate and its share of the link. At 0 % loss and a full link this is the
+# worst case for the neighbour: what a BBR session leaves a CUBIC flow (BBR as a default or not).
+quic_fair() {
+    local loss=$1 rate=$2 prefix=$3 way name before f0 f1 fps ack bulk bpid ok kb0 kb1 bmbit smbit share
     for way in tcp quic; do
-        name=qf1-$way
+        name=$prefix-$way
         tc qdisc del dev lo root 2> /dev/null
         if ! { tc qdisc add dev lo root handle 1: prio &&
-            tc qdisc add dev lo parent 1:3 handle 30: netem loss 1% delay 20ms rate 20mbit &&
+            tc qdisc add dev lo parent 1:3 handle 30: netem loss "$loss%" delay 20ms rate "${rate}mbit" &&
             tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip dport 3390 0xffff flowid 1:3 &&
             tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip sport 3390 0xffff flowid 1:3 &&
             tc filter add dev lo parent 1: protocol ip prio 3 u32 match ip dport 3387 0xffff flowid 1:3 &&
@@ -392,7 +412,7 @@ quic_compare() {
             tc filter add dev lo parent 1: protocol ip prio 5 u32 match ip dport 3395 0xffff flowid 1:3 &&
             tc filter add dev lo parent 1: protocol ip prio 6 u32 match ip sport 3395 0xffff flowid 1:3; } \
             2> "$OUT/tc-$name.log"; then
-            check "$name: 1 % loss, 20 ms and 20 Mbit/s shared (tc netem on lo)" false "$(tr '\n' ' ' < "$OUT/tc-$name.log")"
+            check "$name: $loss % loss, 20 ms and $rate Mbit/s shared (tc netem on lo)" false "$(tr '\n' ' ' < "$OUT/tc-$name.log")"
             continue
         fi
         before=$(wc -l < "$OUT/quic-server.log")
@@ -410,7 +430,9 @@ quic_compare() {
         sleep 0.5
         t0=$(wc -l < "$OUT/quic-server.log")
         f0=$(frames "$name" AV1)
+        kb0=$(cat /sys/class/net/lo/statistics/tx_bytes)
         python3 /t/bulk.py send 3395 20 cubic 2>> "$OUT/$name-bulk.txt"
+        kb1=$(cat /sys/class/net/lo/statistics/tx_bytes)
         f1=$(frames "$name" AV1)
         wait $bpid 2> /dev/null
         ack=$(tail -n +$((t0 + 1)) "$OUT/quic-server.log" | grep -o 'ack delay avg [0-9]* ms max [0-9]* ms' |
@@ -418,15 +440,16 @@ quic_compare() {
         as "pkill -f 'fullscreen-anim[.]py 1280 800'" 2> /dev/null
         fps=$(awk -v a="$f0" -v b="$f1" 'BEGIN { printf "%.1f", (b - a) / 20 }')
         bulk=$(grep -o "bulk received: [0-9.]* Mbit/s over [0-9.]* s ([a-z]*)" "$OUT/$name-bulk.txt")
+        bmbit=$(sed -n 's/bulk received: \([0-9.]*\) Mbit.*/\1/p' <<< "$bulk")
+        # the session's rate: the loopback's bytes over the 20 s less the download's (both ways: ACKs too)
+        smbit=$(awk -v a="$kb0" -v b="$kb1" -v d="${bmbit:-0}" 'BEGIN { s = (b - a) * 8 / 20 / 1e6 - d; if (s < 0) s = 0; printf "%.1f", s }')
+        share=$(awk -v d="${bmbit:-0}" -v r="$rate" 'BEGIN { printf "%.0f", 100 * d / r }')
         kill -0 $CPID 2> /dev/null && ok=held || ok=ENDED
-        record "quic-fair loss 1% rate 20mbit $way cc $cc: session $fps frames/s, worst frame ack ${ack:-none}; competing ${bulk:-bulk: none}; session $ok; logs $name.wlog $name-bulk.txt" |
+        record "quic-fair loss $loss% rate ${rate}mbit $way cc ${QUIC_CC:-cubic}: session $fps frames/s, worst frame ack ${ack:-none}, session ~$smbit Mbit/s; competing ${bulk:-bulk: none}, download share $share % of $rate Mbit/s; session $ok; logs $name.wlog $name-bulk.txt" |
             tee -a "$OUT/quic-compare.txt"
         check "$name: the session holds beside a bulk download" '[ $ok = held ] && [ "$f1" -gt "$f0" ]' "$f0 then $f1 frames"
         kill $CPID 2> /dev/null; sleep 2
     done
-    tc qdisc del dev lo root 2> /dev/null
-    check "quic: the server still runs" '[ -n "$qpid" ] && kill -0 $qpid'
-    kill $qx 2> /dev/null
 }
 # udp_ended_by <server log command> <client log>: who noticed the dead UDP path and ended the
 # connection, and what the client did on its reconnect (a record): the server when its
