@@ -335,11 +335,15 @@ i420() {
         "$($log | grep -ohE 'AV1 [0-9]+x[0-9]+ I420: [0-9]+ frames in [^,]*' | tail -1)"
 }
 # hevc_screen <display> <size>: an Xvfb of that size with text scrolling over the whole screen
-# (a busy terminal: what a bit rate is quoted for), for the HEVC sessions' own servers
+# (a busy terminal: what a bit rate is quoted for), for the HEVC sessions' own servers. The text
+# comes at a set pace, 4 lines every 1/30 s (test/linux-host/scroll.py), so every frame sent
+# differs over the whole screen as before, while the terminal no longer draws as fast as it can:
+# that took a CPU of the runner's four from the server it measures (run 46741626525: the encode
+# waited 15-36 ms a frame for a CPU)
 # hevc_screen <display> <size> flash: instead, the whole screen flashes between two colours about 30
 # times a second (xterm's reverse video, the screen cleared): a known change rate, cheap to encode,
 # so a session's frame rate there measures the capture, conversion and pacing, not the content
-declare -A HEVC_SIZE HEVC_CONTENT
+declare -A HEVC_SIZE HEVC_CONTENT HEVC_TERM
 hevc_screen() {
     HEVC_SIZE[$1]=$2
     Xvfb "$1" -noreset -screen 0 "${2}x24" > "$OUT/xvfb-hevc-${1#:}.log" 2>&1 &
@@ -349,10 +353,24 @@ hevc_screen() {
         printf '%s\n' 'clear; while :; do printf "\033[?5h"; sleep 0.033; printf "\033[?5l"; sleep 0.033; done' \
             > "$OUT/hevc-flash.sh"
         as "DISPLAY=$1 nohup xterm -geometry 400x120+0+0 -e sh $OUT/hevc-flash.sh > /dev/null 2>&1 &"
+        sleep 1
+        HEVC_TERM[$1]=$(pgrep -n -x xterm)
         return 0
     fi
-    HEVC_CONTENT[$1]="scrolling text"
-    as "DISPLAY=$1 nohup xterm -geometry 400x120+0+0 -e sh -c 'while :; do ls -lR /usr/share; done' > /dev/null 2>&1 &"
+    HEVC_CONTENT[$1]="scrolling text, 4 lines every 1/30 s"
+    as "DISPLAY=$1 nohup xterm -geometry 400x120+0+0 -e python3 /t/scroll.py 4 30 > /dev/null 2>&1 &"
+    sleep 1
+    HEVC_TERM[$1]=$(pgrep -n -x xterm)
+}
+# content_cpu <display> <seconds>: the CPU the screen's content takes over that time, in % of one
+# CPU: its terminal, what runs in it (with the children it has waited for), and its Xvfb
+content_cpu() {
+    local disp=$1 term=${HEVC_TERM[$1]:-} pids p t0=0 t1=0
+    pids="$term $(pgrep -P "${term:-0}" | tr '\n' ' ') $(pgrep -f "^Xvfb $disp " | tr '\n' ' ')"
+    for p in $pids; do t0=$((t0 + $(awk '{ print $14 + $15 + $16 + $17 }' "/proc/$p/stat" 2> /dev/null || echo 0))); done
+    sleep "$2"
+    for p in $pids; do t1=$((t1 + $(awk '{ print $14 + $15 + $16 + $17 }' "/proc/$p/stat" 2> /dev/null || echo 0))); done
+    echo $(((t1 - t0) * 100 / $2 / $(getconf CLK_TCK)))
 }
 # hevc_sent: the bytes the server on 3390 has sent on its client's connection (TCP, the RDP
 # overhead included: a little above the HEVC stream)
@@ -859,7 +877,7 @@ gfx_window() {
 # the client's frames, the server's gfx stats, its CPU and busiest threads; one INFO line (the speed
 # plan's S1: where a session's time goes, next87)
 perf() {
-    local name=$1 pid=$2 disp=$3 re=$4 label=$5 b0 b1 t0 t1 fps c thr gfx
+    local name=$1 pid=$2 disp=$3 re=$4 label=$5 b0 b1 t0 t1 fps c thr gfx cc
     b0=$(hevc_sent)
     t0=$(date +%H:%M:%S)
     sleep 20
@@ -875,12 +893,13 @@ perf() {
         END { printf "%.1f", n / 20 }' "$OUT/$name.wlog")
     c=$(cpu "$pid" 5)
     thr=$(thread_cpu "$pid" 5)
+    cc=$(content_cpu "$disp" 5)
     gfx=$(gfx_window "$OUT/$name-server.log" "$t0" "$t1")
     echo "INFO  $name: $(( (b1 - b0) * 8 / 20000 )) kbit/s at $fps frames/s over 20 s (${HEVC_SIZE[$disp]:-?}, $label, ${HEVC_CONTENT[$disp]:-scrolling text}), server CPU $c %; $gfx; busiest threads: ${thr:-?}" | tee -a "$OUT/hevc-bitrate.txt"
     # where each frame's time went in the same 20 s: the server's capture and encode timing lines
     # (shadow.frames at DEBUG, FreeRDP feature-shadow-capture-overlap), median/P90 ms; a separate
     # line, so the one above keeps its words
-    echo "INFO  $name timing${PIN_CLIENT:+ (client on CPU $PIN_CLIENT, server on $PIN_SERVER)}: $(python3 /t/timing.py "$OUT/$name-server.log" "$t0" "$t1" 2>&1)" |
+    echo "INFO  $name timing${PIN_CLIENT:+ (client on CPU $PIN_CLIENT, server on $PIN_SERVER)}: $(python3 /t/timing.py "$OUT/$name-server.log" "$t0" "$t1" 2>&1); the content's CPU ${cc:-?} %" |
         tee -a "$OUT/hevc-timing.txt"
 }
 # a window whose content changes 20 times a second: Mutter sends a full frame only
