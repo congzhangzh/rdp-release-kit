@@ -147,7 +147,7 @@ freerdp     20261130.12-n87 git+https://github.com/congzhangzh/FreeRDP.git      
 # 20261031.8: the keys a client leaves held are let go when it leaves or sends a
 # Synchronize (#13958; before, a client dropped mid-shortcut left Win/Alt down)
 # 20261031.11: integration-all, the one FreeRDP the clients and the Mac host build too
-freerdp_host 20261130.12-n87 git+https://github.com/congzhangzh/FreeRDP.git                                 7100af5e29eee115015f06f23399d18bd815b91f
+freerdp_host 20261130.12-n87 git+https://github.com/congzhangzh/FreeRDP.git                                 5339eaf9a90071a9a8571b2d6c23b4bc0553a5b1
 # FreeRDP for the macOS host (FreeRDP-Shadow.app, build-macos-client.sh HOST=1):
 # freerdp-d0's release-20261031.4, picked from the fork's integration-shadow-mac,
 # FreeRDP master dae0390a4 plus the AV2 extension (#13925), the shadow server's
@@ -166,7 +166,7 @@ freerdp_mac_host 20261130.12-n87 git+https://github.com/congzhangzh/FreeRDP.git 
 # subsystem (GNOME, X11 or Wayland: Mutter's ScreenCast and RemoteDesktop APIs,
 # freerdp-ce's FreeRDP#14006 with its no-spin and end-on-Stop fixes) and the X11
 # one together and takes the first that finds a monitor (c6d03209e)
-freerdp_linux_host 20261130.12-n87 git+https://github.com/congzhangzh/FreeRDP.git                          7100af5e29eee115015f06f23399d18bd815b91f
+freerdp_linux_host 20261130.12-n87 git+https://github.com/congzhangzh/FreeRDP.git                          5339eaf9a90071a9a8571b2d6c23b4bc0553a5b1
 sdl3        3.4.18   https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz        9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3
 sdl3_ttf    3.2.2    https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2/SDL3_ttf-3.2.2.tar.gz   63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d
 freetype    2.15.0   https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz                   93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5

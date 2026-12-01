@@ -65,8 +65,7 @@ install_host() {
 # close: GNOME's own screenshot, the server's surface, the client's picture, and the timeline.
 # Recorded only: the verdict is read from the files.
 trace459() {
-    local n before wid tclose dbc dbs dbd nbuf npic nround nsend
-    local T=/tmp/trace459 TO="$OUT/trace459"
+    local n before wid tclose kicks first T=/tmp/trace459 TO="$OUT/trace459" shots i p
     mkdir -p "$TO" /etc/systemd/journald.conf.d /etc/systemd/system/freerdp-shadow-sesman.service.d
     install -d -o other -m 0777 "$T"
     printf '[Journal]\nRateLimitIntervalSec=0\nRateLimitBurst=0\n' > /etc/systemd/journald.conf.d/trace459.conf
@@ -81,6 +80,12 @@ trace459() {
     Xvfb :98 -noreset -screen 0 2560x1440x24 > "$OUT/xvfb-client-1440.log" 2>&1 &
     local xpid=$!
     sleep 2
+    # what a picture shows: the desktop (mean about 0.29), the animation's stripes (about 0.49) or black
+    kind() {
+        [ -e "$1" ] || { echo none; return; }
+        convert "$1" -colorspace gray -format '%[fx:mean]' info: 2> /dev/null |
+            awk '{ print ($1 < 0.05) ? "BLACK" : ($1 < 0.38) ? "desktop" : "STRIPES" }'
+    }
     for n in $(seq 10); do
         before=$(other_shadow | wc -l)
         DISPLAY_=:98 SIZE_=2560x1440 USER_=other PASS_=other-pw connect "t459-$n" /gfx:AV2:off
@@ -90,31 +95,49 @@ trace459() {
         DISPLAY=:98 import -window "${wid:-root}" "$TO/$n-client-before.png" 2> /dev/null
         as_other "systemd-run --user --unit=fs-anim --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 2560 1440" >> "$OUT/units.log" 2>&1
         sleep 15
+        rm -f "$T"/surface-*.ppm
         tclose=$(date +%s.%N)
         echo "$n close $tclose" >> "$TO/marks.txt"
         as_other "systemctl --user stop fs-anim" >> "$OUT/units.log" 2>&1
-        sleep 12
-        rm -f "$T/server-$n.png"
-        as_other "gdbus call --session --dest org.gnome.Shell.Screenshot --object-path /org/gnome/Shell/Screenshot --method org.gnome.Shell.Screenshot.Screenshot false false $T/server-$n.png" > "$TO/$n-screenshot.out" 2>&1
-        cp "$T/server-$n.png" "$TO/$n-server-gnome.png" 2> /dev/null
-        rm -f "$T"/surface-*.ppm
+        # the client right after the close: a black or empty picture around the kick would show here
+        shots=""
+        for i in $(seq 10); do
+            DISPLAY=:98 import -window "${wid:-root}" "$TO/$n-client-shot-$i.png" 2> /dev/null
+            shots="$shots$(kind "$TO/$n-client-shot-$i.png" | cut -c1),"
+            sleep 0.3
+        done
+        sleep 9
+        i=0
+        for p in "$T"/surface-*.ppm; do [ -e "$p" ] && i=$((i + 1)) && convert "$p" "$TO/$n-kick-surface-$i.png" && rm -f "$p"; done
         touch "$T/dump"
         sleep 4
         for p in "$T"/surface-*.ppm; do [ -e "$p" ] && convert "$p" "$TO/$n-server-surface.png" && rm -f "$p"; done
         DISPLAY=:98 import -window "${wid:-root}" "$TO/$n-client-after.png" 2> /dev/null
-        psnr() { compare -metric PSNR "$1" "$2" null: 2>&1 | grep -oE '^[0-9.]+|^inf' | head -1; }
-        dbc=$(psnr "$TO/$n-client-before.png" "$TO/$n-client-after.png")
-        dbs=$(psnr "$TO/$n-client-before.png" "$TO/$n-server-gnome.png")
-        dbd=$(psnr "$TO/$n-client-before.png" "$TO/$n-server-surface.png")
         journalctl _UID="$(id -u other)" _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service --since "@$tclose" -o short-precise --no-pager > "$TO/$n-after-close.log" 2> /dev/null
-        nbuf=$(grep -c " buf " "$TO/$n-after-close.log")
-        npic=$(grep " buf " "$TO/$n-after-close.log" | grep -vc "chunk=0 ")
-        nround=$(grep -c " round " "$TO/$n-after-close.log")
-        nsend=$(grep -c " send " "$TO/$n-after-close.log")
-        record "#459 trace close $n: client after/before ${dbc:-?} dB, GNOME's screenshot/before ${dbs:-none} dB, server surface/before ${dbd:-none} dB; after the close: $nbuf buffers ($npic with a picture), $nround rounds, $nsend sends"
+        kicks=$(grep -c "asking Mutter for a whole frame" "$TO/$n-after-close.log")
+        # from the resume to the first buffer with a picture
+        first=$(grep -E "whole frame: resumed| buf .*chunk=[1-9]" "$TO/$n-after-close.log" | sed -E 's/.*t=([0-9.]+) (.*)/\1 \2/' |
+            awk '/whole frame: resumed/ { r = $1; next } r && /chunk=[1-9]/ { printf "%.0f ms", $1 - r; exit }')
+        record "#459 try2 close $n: client after: $(kind "$TO/$n-client-after.png"), server: $(kind "$TO/$n-server-surface.png"); kicks $kicks, resume to the first picture ${first:-none}, the server right after the kick: $(kind "$TO/$n-kick-surface-1.png"); the client's first 3 s (d desktop, S stripes, B black): $shots"
         kill $CPID 2> /dev/null
         sleep 2
     done
+    # a normal session, 180 s: a window that plays (as a video does), a terminal that scrolls, keys
+    # typed: how often the whole frame is asked for when nothing closed
+    before=$(other_shadow | wc -l)
+    DISPLAY_=:98 SIZE_=2560x1440 USER_=other PASS_=other-pw connect "t459-normal" /gfx:AV2:off
+    for _ in $(seq 60); do other_shadow | tail -n +"$((before + 1))" | grep -q "is activated" && break; sleep 1; done
+    as_other "nohup foot sh -c '$CLOCK' > /tmp/foot-clock-other.log 2>&1 &"
+    as_other "systemd-run --user --unit=fs-video --setenv=GSK_RENDERER=cairo python3 /t/fullscreen-anim.py 1280 720 window" >> "$OUT/units.log" 2>&1
+    for i in $(seq 36); do
+        DISPLAY=:98 xdotool type --delay 60 "typing $i " 2> /dev/null
+        sleep 4
+    done
+    other_shadow | tail -n +"$((before + 1))" > "$TO/normal.log"
+    record "#459 try2 normal session 180 s (a playing window, a scrolling terminal, typing): $(grep -c "asking Mutter for a whole frame" "$TO/normal.log") whole frames asked for, $(grep -oE 'seq=[0-9]+' "$TO/normal.log" | cut -d= -f2 | awk 'NR > 1 && $1 > p + 1 { g++ } { p = $1 } END { print g + 0 }') gaps, $(grep -c " buf " "$TO/normal.log") buffers"
+    as_other "systemctl --user stop fs-video" >> "$OUT/units.log" 2>&1
+    pkill -u other -x foot
+    kill $CPID 2> /dev/null
     journalctl _UID="$(id -u other)" _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service -o short-precise --no-pager > "$TO/shadow-all.log" 2> /dev/null
     cp "$OUT"/t459-*.wlog "$TO/" 2> /dev/null
     rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/trace459.conf
