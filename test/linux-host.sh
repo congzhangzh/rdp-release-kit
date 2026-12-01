@@ -69,8 +69,15 @@ if [ "$MODE" = gnome ]; then
     status=$?
     $PODMAN rm -f "$NAME" > /dev/null 2>&1
 else
+    # quic: QUIC_CC (cubic, the kernel's default, or bbr) is the congestion control of both
+    # transports: TCP's through this container's own network namespace (a namespaced sysctl, never
+    # the runner's), QUIC's through FreeRDP's FREERDP_QUIC_CC
+    CC_OPTS=()
+    if [ "$MODE" = quic ]; then
+        CC_OPTS=(--sysctl "net.ipv4.tcp_congestion_control=${QUIC_CC:-cubic}" -e "QUIC_CC=${QUIC_CC:-cubic}")
+    fi
     $PODMAN run --rm --name "$NAME" --hostname linux-host-test "${RUN_OPTS[@]}" "${FUSE[@]}" "${MOUNTS[@]}" \
-        "$IMAGE" bash /t/inside.sh "$MODE"
+        "${CC_OPTS[@]}" "$IMAGE" bash /t/inside.sh "$MODE"
     status=$?
 fi
 echo "(logs and screenshots in $OUT)"
