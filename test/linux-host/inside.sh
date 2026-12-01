@@ -348,6 +348,15 @@ hevc_screen() {
     HEVC_SIZE[$1]=$2
     Xvfb "$1" -noreset -screen 0 "${2}x24" > "$OUT/xvfb-hevc-${1#:}.log" 2>&1 &
     sleep 2
+    if [ "${3:-}" = anim ]; then
+        # a video's worth of motion: a 1280x720 GTK window of colour bands that move on every
+        # frame-clock tick (fullscreen-anim.py, drawn in software), the rest of the screen still
+        HEVC_CONTENT[$1]="a 1280x720 animation (moving colour bands), the rest still"
+        as "DISPLAY=$1 GDK_BACKEND=x11 GSK_RENDERER=cairo nohup python3 /t/fullscreen-anim.py 1280 720 window > $OUT/anim-${1#:}.log 2>&1 &"
+        sleep 3
+        HEVC_TERM[$1]=$(pgrep -n -f "fullscreen-anim.py 1280 720")
+        return 0
+    fi
     if [ "${3:-}" = flash ]; then
         HEVC_CONTENT[$1]="full-screen flash ~30/s"
         printf '%s\n' 'clear; while :; do printf "\033[?5h"; sleep 0.033; printf "\033[?5l"; sleep 0.033; done' \
@@ -524,7 +533,22 @@ hevc_modes() {
     hevc hevc-420-8-flash :4 i420 8
     gfx_control av1-text :2 "/gfx-av1 /gfx-av2:off" "/gfx:AV2:off,AV1"
     gfx_control av1-flash :4 "/gfx-av1 /gfx-av2:off" "/gfx:AV2:off,AV1"
+    anim_cells
     hevc_pinned
+}
+# anim_cells: a real animation on X11 (the PO's gate for the X11 capture pacing, 2026-12-01: the
+# two-picture flash lost 0.7-1.2 fps with it, an alias of its 30 Hz flips; a picture that moves on
+# every frame has none). HEVC 4:2:0 8-bit, 4:4:4 10-bit and AV1 at 1080p, records only; none when
+# the animation's window did not come up (the frame rate of a still screen says nothing)
+anim_cells() {
+    hevc_screen :5 1920x1080 anim
+    if ! DISPLAY=:5 xdotool search --name "fullscreen anim" > /dev/null 2>&1; then
+        record "anim cells: the animation's window did not come up: $(tail -3 "$OUT/anim-5.log" 2> /dev/null | tr '\n' '|')"
+        return 0
+    fi
+    hevc hevc-420-8-anim :5 i420 8
+    hevc hevc-444-10-anim :5 i444 10
+    gfx_control av1-anim :5 "/gfx-av1 /gfx-av2:off" "/gfx:AV2:off,AV1"
 }
 # hevc_pinned: the 1080p text sessions again with the client and its X server on a CPU of their
 # own and the server side (the shadow server, its Xvfb, the scrolling terminal) on the others: the
