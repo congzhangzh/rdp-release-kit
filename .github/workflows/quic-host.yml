@@ -22,7 +22,7 @@ permissions:
 env:
   # feature-quic-3387 on the fork (12 commits on integration-all-next89 25b9e6756: + each frame's
   # acknowledgement delay at DEBUG, + FREERDP_QUIC_CC for QUIC on CUBIC)
-  FREERDP_DEFAULT: 68341f5420bdf3c1ae666fa433713b3203fac716
+  FREERDP_DEFAULT: cc9b405a526d09f7ed1e7cf7597e42102d02a1db
 
 jobs:
   client:
@@ -128,14 +128,17 @@ jobs:
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-          # shallow: the worst case for a neighbour with a shallow buffer (no loss, a full 8 Mbit/s
+          # transfer: does a 200 MB drive copy stall the picture? TCP, RDP's UDP, QUIC on CUBIC
+          # (the PO's Q2 question). shallow: the worst case for a neighbour with a shallow buffer (no loss, a full 8 Mbit/s
           # link, a 30-packet queue, a CUBIC download beside each session; the PO's criterion: it keeps
           # at least a third). full: the same with netem's deep default queue (run 46750901339: met,
           # 62-69 %). Empty: the loss rows (table v4) and the 1 % fairness cell
-          QUIC_FAIR: shallow
+          QUIC_FAIR: transfer
         run: |
           status=0
-          for cc in cubic bbr; do
+          ccs="cubic bbr"
+          [ "$QUIC_FAIR" != transfer ] || ccs=cubic
+          for cc in $ccs; do
             QUIC_CC=$cc test/linux-host.sh quic "$(ls dl/host/freerdp-host-*-linux-*.tar.xz)" \
               "$(ls dl/client/sdl3-freerdp-*-linux-*.tar.xz)" "out/$cc" || status=1
           done
