@@ -11,6 +11,65 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-01
+
+- **FreeRDP 20261130.12** (release manager; freerdp-comp-shadow-g9, freerdp-comp-hevc-g2; kit round 46584384186):
+- **The Plasma or sway you're logged in to is shared as it is** (mirrored: no resize, no extra outputs), also by the
+  user unit. This fixes a hazard of 20261201.1: on KDE Plasma the user unit could change the real monitor's mode when
+  a client connected (rdp-kit-server 20261130.11 refused it meanwhile). Checked: KWin bed 40/40, sway bed 37/37.
+- **Native Wayland desktops beside GNOME: KDE Plasma and sway** (release manager; freerdp-comp-shadow-g9).
+  - The session manager starts the desktop a user names in `~/.config/freerdp/sesman/desktop` (`gnome`, `plasma`,
+    `sway`; GNOME by default, `--headless-desktop` for the admin's default). An unknown word or a non-file falls
+    back to the default without hanging.
+  - KDE Plasma needs KWin 6.8 or newer: the picture, input, size and several monitors (the main monitor's width is
+    rounded down to a multiple of 8), clipboard text both ways and files in, sound, drives, reconnecting.
+  - sway needs 1.12 or newer (ext-image-copy-capture): the same list. Sizes are exact (even), and the pointer is painted
+    into the picture.
+  - Checked: KWin bed 37/37; sway S1 8/8, S2 14/14, S3 26/26, S4 35/35 (Arch).
+- **The server's own speaker:** a session with no sound output gets "FreeRDP speaker" from the server, so a headless
+  session (or a computer without a sound card) has sound. A session that has a sink gets none. Checked on Plasma and
+  sway.
+- **SDL client: input and screen changes no longer wait behind redraws.** One update event is pending at a time. This
+  was the cause of the missed or late monitor unplugs after the 3.34.0 base.
+- **Colours: 8-bit H.264 is exact again** (average error 1.94 → 0.38). FreeRDP's 8-bit RGB↔YUV conversions rounded
+  down both ways, and their brightness weights summed to 255, not 256, so every colour came out 1-4 levels too dark.
+  At an odd right or bottom edge, 4:2:0 colour was also averaged with black.
+- **HEVC from every host, in four modes** (freerdp-comp-hevc-g2): when a client asks for HEVC first (`/gfx-hevc` on
+  the server), the Linux, Windows and macOS hosts send 4:2:0 or 4:4:4, in 8 or 10 bits.
+  - 10-bit goes only to a client that says it can decode it (FreeRDP's new FRDP_3 set); others get 8-bit HEVC. Once
+    HEVC is agreed, the server never falls back to another codec.
+  - Encoders: Kvazaar (BSD-3, master 9657b0ba4) in software. On the Mac, VideoToolbox in hardware for 4:2:0 8-bit. No
+    GPU encoder on Linux or Windows yet.
+  - Defaults: constant quality at QP 22 and 10-bit (`/codec:hevc:qp:<0-51>`, `hevc:bit-depth:8|10`,
+    `hevc:rate-control:q|vbr`).
+  - Fixed: Media Foundation made H.264 when asked for HEVC.
+  - Checked: kit round 46584384186 (Windows, Linux, Mac hosts; 4:2:0/4:4:4 × 8/10-bit sessions; Chrome and Safari on the Mac host). The Mac 4:4:4 is checked on the encoder side only, since the Mac client can't
+    decode 4:4:4.
+- **A GPL host for Linux x86_64:** `freerdp-host-<version>-linux-x86_64-gpl.tar.xz` adds x265 4.2 (all four modes,
+  preferred over Kvazaar). That archive is GPL-3.0 as a whole (LICENSE.GPL-3.0, NOTICE.x265 inside). Its source is in
+  the same release: `gpl-source-x265-4.2.tar.gz`, `gpl-source-host-gpl-<version>.<sha8>.tar.xz`,
+  `gpl-source-kit-build-<commit12>.tar.xz`, `gpl-source-libavm-<commit>.tar.xz`. The normal host stays GPL-free.
+
+## rdp-kit-server notes (EN)
+
+- "Linux: choose your desktop for new sessions: GNOME (default), KDE Plasma (KWin 6.8+) or sway (1.12+). Write the
+  word in `~/.config/freerdp/sesman/desktop`."
+- "Sound in every session: a session without a sound output gets the server's own speaker."
+- "HEVC: the server sends HEVC 4:2:0 or 4:4:4, in 10-bit to clients that can decode it, when a client asks for it
+  first. It's encoded in software (Kvazaar); a GPU encoder comes later."
+
+## RDP Kit Client notes (EN)
+
+- "Under the hood: the bundled client no longer misses or delays a monitor you unplug, and 8-bit H.264 colours are
+  exact again (FreeRDP <ver>)."
+
+## README ×4: HEVC on the servers (kit README, server section, after the AV2 paragraph)
+
+- en: **HEVC from the server:** start the server with `/gfx-hevc:i444` (or `i420`), and a client that asks for HEVC first gets it, in 4:4:4 or 4:2:0. It's 10-bit for clients that can decode it (ours, from this release on) and 8-bit for the others. It's encoded in software (Kvazaar), so it costs more CPU than AV1; on a Mac, 4:2:0 8-bit uses the Mac's own hardware. `FREERDP_SHADOW_CODEC=hevc:bit-depth:8` in the server's `~/.config/freerdp/shadow/shadow.conf` sends 8-bit to everyone.
+- zh: **服务器发送 HEVC：**用 `/gfx-hevc:i444`（或 `i420`）启动服务器，把 HEVC 放在第一位的客户端就会收到 4:4:4 或 4:2:0 的 HEVC。能解码 10 位的客户端（从这个版本起我们自己的客户端都可以）收到 10 位，其他客户端收到 8 位。它用软件（Kvazaar）编码，所以比 AV1 更费 CPU；在 Mac 上，4:2:0 8 位使用 Mac 自己的硬件。在服务器的 `~/.config/freerdp/shadow/shadow.conf` 里写 `FREERDP_SHADOW_CODEC=hevc:bit-depth:8`，就对所有客户端都发 8 位。
+- ja: **サーバーからのHEVC：**サーバーを `/gfx-hevc:i444`(または `i420`)で起動すると、HEVCを最初に求めるクライアントは4:4:4または4:2:0のHEVCを受け取ります。10ビットをデコードできるクライアント(このリリース以降の私たちのクライアント)には10ビット、それ以外には8ビットです。ソフトウェア(Kvazaar)でエンコードするので、AV1よりCPUを多く使います。Macでは、4:2:0の8ビットはMac自身のハードウェアを使います。サーバーの `~/.config/freerdp/shadow/shadow.conf` に `FREERDP_SHADOW_CODEC=hevc:bit-depth:8` と書くと、すべてのクライアントに8ビットで送ります。
+- fr (NBSP before ":" ";"): **Le HEVC depuis le serveur :** lancez le serveur avec `/gfx-hevc:i444` (ou `i420`), et un client qui demande le HEVC en premier le reçoit, en 4:4:4 ou 4:2:0. C'est du 10 bits pour les clients qui savent le décoder (les nôtres à partir de cette version) et du 8 bits pour les autres. L'encodage est logiciel (Kvazaar), donc plus gourmand en CPU que l'AV1 ; sur un Mac, le 4:2:0 8 bits utilise le matériel du Mac. `FREERDP_SHADOW_CODEC=hevc:bit-depth:8` dans le fichier `~/.config/freerdp/shadow/shadow.conf` du serveur envoie du 8 bits à tous.
+
 ## 2026-11-30
 
 - **FreeRDP 20261130.11: KDE Plasma on the Linux host, UDP that keeps pace, HEVC encoding in FreeRDP** (release manager;

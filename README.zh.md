@@ -148,6 +148,8 @@ sdl-freerdp /v:127.0.0.1:13388 /u:user
 
 **AV2 的画面：**只有客户端把 AV2 放在第一位时才会用 AV2。这时服务器用 Q 模式、qp 120 编码（从这个版本起；以前是 qp 100 的 CQ 模式，看起来比较模糊）。每种帧有各自的画质：在适中的码率下画面保持清晰，但刚变化的区域可能会模糊几秒，直到下一个更清晰的帧。如果想让每一帧画质相同（不会过一会儿才变清楚；画面切换时稍微软一点），请在服务器的 `~/.config/freerdp/shadow/shadow.conf` 里写 `FREERDP_SHADOW_CODEC=av2:fixed-qp:on`，或者用 `/codec:av2:fixed-qp:on` 启动它。
 
+**服务器发送 HEVC：**用 `/gfx-hevc:i444`（或 `i420`）启动服务器。把 HEVC 放在第一位的客户端就会收到它：在 RDP Kit Client 里把“图形编解码器”设为 HEVC:i444,AV1（或 HEVC:i420,AV1）；在 SDL 客户端里用 `/gfx:HEVC:i444`。能解码 10 位的客户端（从这个版本起我们自己的客户端都可以）收到 10 位，其他客户端收到 8 位，用软件（Kvazaar）编码；在 Mac 上，4:2:0 8 位使用 Mac 自己的硬件。在服务器的 `~/.config/freerdp/shadow/shadow.conf` 里写 `FREERDP_SHADOW_CODEC=hevc:bit-depth:8`，就对所有客户端都发 8 位。
+
 ### 它不做什么
 
 - **保持屏幕自身的大小。** 显示器、它们的分辨率和缩放比例都保持电脑原样，
@@ -229,3 +231,5 @@ jansson（MIT 风格）。它们的许可证文本在每个压缩包的
 `licenses/` 目录下。
 
 HEVC 受专利保护。Linux 和 Windows 客户端用 FFmpeg（LGPL）以软件方式解码 HEVC；其他情况下，HEVC 使用你的显卡或操作系统自带的编解码器。商业用户请自行确认 HEVC 的授权。
+
+**GPL 版服务器（Linux x86_64）：**`freerdp-host-<version>-linux-x86_64-gpl.tar.xz` 是同一个服务器，多了 x265，这是第二个 HEVC 编码器，有它时优先使用。因为 x265 是 GPL，这个压缩包整体使用 GPL-3.0（里面有 LICENSE.GPL-3.0），它的源码在同一个版本里（`gpl-source-*` 文件）。普通的服务器不含 GPL 代码；只有想用 x265 时才选这个。

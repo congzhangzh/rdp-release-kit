@@ -156,6 +156,8 @@ utilisé, par exemple : `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT
 
 **L'image AV2 :** un client n'obtient l'AV2 que s'il le demande en premier. Le serveur l'encode alors en mode Q à qp 120 (depuis cette version ; avant : CQ à qp 100, qui paraissait flou). Chaque type d'image a sa propre qualité : l'image reste nette à un débit modéré, mais une zone qui vient de changer peut paraître floue quelques secondes, jusqu'à l'image plus nette suivante. Pour donner la même qualité à toutes les images (plus de netteté tardive ; un changement de plan un peu plus doux), mettez `FREERDP_SHADOW_CODEC=av2:fixed-qp:on` dans le fichier `~/.config/freerdp/shadow/shadow.conf` du serveur, ou lancez-le avec `/codec:av2:fixed-qp:on`.
 
+**Le HEVC depuis le serveur :** lancez le serveur avec `/gfx-hevc:i444` (ou `i420`). Un client qui demande le HEVC en premier le reçoit alors : dans RDP Kit Client, réglez « Codec graphique » sur HEVC:i444,AV1 (ou HEVC:i420,AV1) ; dans le client SDL, `/gfx:HEVC:i444`. C'est du 10 bits pour les clients qui savent le décoder (les nôtres à partir de cette version) et du 8 bits pour les autres, encodé en logiciel (Kvazaar) ; sur un Mac, le 4:2:0 8 bits utilise le matériel du Mac. `FREERDP_SHADOW_CODEC=hevc:bit-depth:8` dans le fichier `~/.config/freerdp/shadow/shadow.conf` du serveur envoie du 8 bits à tous.
+
 ### Ce qu'il ne fait pas
 
 - **Il conserve la taille propre de l'écran.** Les moniteurs, leur résolution et leur échelle restent
@@ -239,3 +241,5 @@ jansson (style MIT). Le texte de leurs licences se trouve dans chaque archive so
 `licenses/`.
 
 HEVC est couvert par des brevets. Les clients Linux et Windows décodent HEVC en logiciel avec FFmpeg (LGPL) ; ailleurs, HEVC passe par le codec de votre carte graphique ou de votre système. Les utilisateurs commerciaux doivent vérifier leur propre licence HEVC.
+
+**L'hôte GPL (Linux x86_64) :** `freerdp-host-<version>-linux-x86_64-gpl.tar.xz` est le même serveur avec x265 en plus, un second encodeur HEVC utilisé en priorité s'il est présent. Comme x265 est sous GPL, cette archive est dans son ensemble sous GPL-3.0 (LICENSE.GPL-3.0 à l'intérieur), et ses sources sont dans la même version (les fichiers `gpl-source-*`). L'hôte normal ne contient aucun code GPL ; ne prenez celui-ci que si vous voulez x265.
