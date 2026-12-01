@@ -126,7 +126,10 @@ case $TARGET in
             stamp llvm_mingw
         fi
         ln -sfn "$WORK/src/llvm_mingw" /llvm-mingw
-        CROSSARGS=(-DCMAKE_TOOLCHAIN_FILE="$KIT/build/windows/llvm-mingw-$ARCH.cmake")
+        # the cross toolchain finds no pkg-config of its own (build-windows-client.sh says so too):
+        # name the image's, which sees the Windows libraries only (PKG_CONFIG_LIBDIR below)
+        CROSSARGS=(-DCMAKE_TOOLCHAIN_FILE="$KIT/build/windows/llvm-mingw-$ARCH.cmake"
+                   -DPKG_CONFIG_EXECUTABLE="$(command -v pkg-config)")
         export PKG_CONFIG_LIBDIR=$DEPS/lib/pkgconfig
         unset PKG_CONFIG_PATH
         LDF=(-DCMAKE_EXE_LINKER_FLAGS="-static -lws2_32 -lgdi32 -lcrypt32 -lbcrypt"
