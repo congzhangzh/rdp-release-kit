@@ -312,6 +312,11 @@ if [ -n "${HOST:-}" ]; then
     # what a desktop has: PAM, libsystemd (sd-bus, the journal), PipeWire, X11
     # and its extensions
     HOST_LIBS='libpam\.so\.0|libsystemd\.so\.0|libpipewire-0\.3\.so\.0|libwayland-client\.so\.0|libxkbcommon\.so\.0|libX11\.so\.6|libXext\.so\.6|libXdamage\.so\.1|libXfixes\.so\.3|libXinerama\.so\.1|libXtst\.so\.6'
+    # the -gpl host: x265 is built with -ffast-math (its CMakeLists.txt:591), so GCC vectorises its
+    # libm calls into libmvec, glibc's own vector maths on x86_64 since 2.22, in the same package as
+    # libm on every distribution (next87 round 46554075064: the default hosts, Kvazaar included,
+    # need no libmvec). Its symbols are still held to glibc 2.34 below
+    [ -z "${GPL_HOST:-}" ] || HOST_LIBS+='|libmvec\.so\.1'
     # freerdp-shadow-sesman: its own README section and unit; the unit names the
     # shadow server's path (/opt/freerdp-host/bin), so its built-in default
     # (the install prefix) does not count
