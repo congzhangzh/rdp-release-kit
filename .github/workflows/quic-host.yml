@@ -128,10 +128,11 @@ jobs:
         env:
           PODMAN: /usr/local/bin/podman-root
           RUN_OPTS: --security-opt apparmor=unconfined
-          # full: only the worst case for a neighbour (no loss, a full 8 Mbit/s link, a CUBIC download
-          # beside each session; the PO's criterion: it keeps at least a third); the loss rows are
-          # table v4's (run 46743355371). Empty: the loss rows and the 1 % fairness cell
-          QUIC_FAIR: full
+          # shallow: the worst case for a neighbour with a shallow buffer (no loss, a full 8 Mbit/s
+          # link, a 30-packet queue, a CUBIC download beside each session; the PO's criterion: it keeps
+          # at least a third). full: the same with netem's deep default queue (run 46750901339: met,
+          # 62-69 %). Empty: the loss rows (table v4) and the 1 % fairness cell
+          QUIC_FAIR: shallow
         run: |
           status=0
           for cc in cubic bbr; do
