@@ -592,6 +592,60 @@ unlock_login() {
     sleep 2
 }
 
+# monitors_outlive <command printing the server's log> <client's WAYLAND_DISPLAY> <its runtime dir>:
+# the windows stay on their monitors when a client comes back (FreeRDP fix-shadow-mutter-last-layout,
+# before it every new server began on one 1920x1080 monitor, ~5 s before the client's
+# layout, and GNOME moved every window onto it and back). The same multi-screen client as
+# monitors_sway (its sway still running):
+# - reconnects 5 times to the same server: no virtual monitor goes and none is made;
+# - then the user's server is stopped (as an update makes the session manager do) and the client
+#   connects again: the new server begins with the last client's layout, and once the client is
+#   in, no virtual monitor goes and none is made (they were all there before it).
+# Then the remembered layout is removed, so the checks after this one begin as before.
+monitors_outlive() {
+    local log=$1 wl=$2 rt=$3 before i since gone made kept init
+    # from the client's activation on (a new server makes its remembered monitors before that)
+    after_client() { $log | tail -n +"$((before + 1))" | awk '/is activated/ { f = 1 } f'; }
+    again() {
+        export SDL_VIDEO_DRIVER=wayland WAYLAND_DISPLAY=$wl XDG_RUNTIME_DIR=$rt
+        USER_=other PASS_=other-pw connect "$1" /gfx:AV2:off /multimon /dynamic-resolution
+        unset SDL_VIDEO_DRIVER WAYLAND_DISPLAY XDG_RUNTIME_DIR
+        for _ in $(seq 40); do grep -q 'Reset Graphics [0-9]*x[0-9]*, [0-9]* monitor' "$OUT/$1.wlog" 2> /dev/null && break; sleep 1; done
+        sleep 5
+    }
+    # not counted: the server takes the client's screens as they are now (on aarch64 the hotplug
+    # above may have left it another layout)
+    again monitors-again-0
+    kill $CPID 2> /dev/null; wait $CPID 2> /dev/null; sleep 2
+    before=$($log | wc -l)
+    for i in 1 2 3 4 5; do
+        again "monitors-again-$i"
+        kill $CPID 2> /dev/null; wait $CPID 2> /dev/null; sleep 2
+    done
+    since=$($log | tail -n +"$((before + 1))")
+    gone=$(grep -c "its virtual monitor is gone" <<< "$since")
+    made=$(grep -c "output [0-9]*: a virtual monitor of" <<< "$since")
+    kept=$(grep -c "kept for the client's monitor" <<< "$since")
+    check "monitors: 5 reconnects of the same client to the same server: no virtual monitor goes, none is made" \
+        '[ "$gone" = 0 ] && [ "$made" = 0 ] && [ "$kept" -ge 5 ]' \
+        "$gone gone, $made made, $kept kept; $(grep -oE 'Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor' "$OUT/monitors-again-5.wlog" 2> /dev/null | tail -1)"
+    # a new server, as after an update (sesman stops a replaced one and starts it again)
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    sleep 2
+    before=$($log | wc -l)
+    again monitors-restart
+    init=$($log | tail -n +"$((before + 1))" | grep -m1 "virtual monitor of its own")
+    since=$(after_client)
+    gone=$(grep -c "its virtual monitor is gone" <<< "$since")
+    made=$(grep -c "output [0-9]*: a virtual monitor of" <<< "$since")
+    check "monitors: a server started again begins with the last client's layout; the client finds every monitor there (none goes, none is made)" \
+        'grep -q "the last client.s layout" <<< "$init" && [ -n "$since" ] && [ "$gone" = 0 ] && [ "$made" = 0 ] && kill -0 $CPID' \
+        "${init##*: }; after the client: $gone gone, $made made; $($log | tail -n +"$((before + 1))" | grep -m1 -oE "the last client's layout: [0-9]+ monitor\(s\)")"
+    record "monitors: GNOME's scale lines after the restart: $($log | tail -n +"$((before + 1))" | grep -oE "the client asks for scale [^\"]*" | head -2 | tr '\n' ';')"
+    kill $CPID 2> /dev/null; wait $CPID 2> /dev/null; sleep 2
+    rm -f "/run/user/$OTHER_UID/freerdp-shadow-mutter-layout"
+}
+
 # monitors_sway <command printing the server's log>: a client with several screens against a
 # headless GNOME's virtual monitors (FreeRDP release-20261130.5). The client runs on a headless
 # sway, whose outputs are its screens (swaymsg makes and removes them; sway lays them out left to
@@ -669,7 +723,8 @@ monitors_sway() {
     record "monitors: the client's largest backlog of update events: $(awk '
         /SDL EVENT: SDL_EVENT_USER\+1 / { q++ } /got event SDL_EVENT_USER_UPDATE/ { q-- }
         { if (q > max) max = q } END { print max + 0 }' "$OUT/monitors.wlog" 2> /dev/null)"
-    kill $CPID 2> /dev/null; sleep 3
+    kill $CPID 2> /dev/null; wait $CPID 2> /dev/null; sleep 3
+    monitors_outlive "$log" "$wl" "$rt"
     pkill -x sway 2> /dev/null
     # recorded only: a client's scale, GNOME's monitor at 2 (2560x1600: 2 is among GNOME's scales;
     # at 1280x800 its nearest was 1.67, run 46390047381)
