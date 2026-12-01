@@ -74,7 +74,8 @@ else
     # the runner's), QUIC's through FreeRDP's FREERDP_QUIC_CC
     CC_OPTS=()
     if [ "$MODE" = quic ]; then
-        CC_OPTS=(--sysctl "net.ipv4.tcp_congestion_control=${QUIC_CC:-cubic}" -e "QUIC_CC=${QUIC_CC:-cubic}")
+        CC_OPTS=(--sysctl "net.ipv4.tcp_congestion_control=${QUIC_CC:-cubic}" -e "QUIC_CC=${QUIC_CC:-cubic}"
+            -e "QUIC_FAIR=${QUIC_FAIR:-}")
     fi
     $PODMAN run --rm --name "$NAME" --hostname linux-host-test "${RUN_OPTS[@]}" "${FUSE[@]}" "${MOUNTS[@]}" \
         "${CC_OPTS[@]}" "$IMAGE" bash /t/inside.sh "$MODE"
