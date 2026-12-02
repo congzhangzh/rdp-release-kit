@@ -13,6 +13,17 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **FreeRDP 20261202.15: the session manager listens on several addresses** (freerdp-comp-shadow-g10; Boss Cong: "yes,
+  and retrying, and provide a switch error or retry"): `--bind 127.0.0.1,[::1],192.0.2.2` (at most 5, IPv6 in
+  brackets) opens a TCP socket on each and, with `--udp`, RDP's UDP on each, on the one `--port`; a malformed entry
+  stops the start (exit 2, naming it). `--missing-address=retry` (the default) starts on the addresses there and tries
+  a missing one every 5 s ("<address>:3388: waiting for the address to appear", then "listening on <address>:3388 now
+  (TCP and UDP)"), for an interface that comes up after the session manager at boot; `--missing-address=error`
+  refuses to start instead (exit 1). One address: every start line as before. Proof: TestSesmanBind (+ the other
+  TestSesman*), a network-namespace run (3 addresses, 2 added late, error mode, a bad entry), and the gnome job's new
+  check (`--bind 127.0.0.1,127.0.0.2`: both start lines, UDP on both, a real client over RDP-UDP on 127.0.0.2, then
+  back to one address). FreeRDP release-20261202.15 = integration-all-next99 = release-20261202.13 + cb7535ce9 +
+  c1cd5cca4 (release-20261202.14 was withdrawn unpinned); pins.notes +368.
 - **FreeRDP 20261202.13: a bind address it cannot read stops the shadow server** (freerdp-comp-sdl-g3; found by the
   product owner): `/bind-address:127.0.0.1,[::1` (a missing `]`, or anything after it) was logged and then taken as
   success, so the server ran without that address; now it refuses to start and names the address, and the TCP
