@@ -303,7 +303,7 @@ quic_compare() {
     qargs=${ARGS/\/port:3388/\/port:3390}
     # QUIC_FAIR=transfer: the server also offers RDP's UDP (MS-RDPEMT), for the transfer cells
     local mt=""
-    [ "${QUIC_FAIR:-}" != transfer ] || mt=/multitransport
+    case ${QUIC_FAIR:-} in transfer | transfer-loss) mt=/multitransport ;; esac
     as "WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
         WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=quic-server.log \
         WLOG_FILTER=com.freerdp.server.shadow.input:DEBUG,com.freerdp.server.shadow.frames:DEBUG \
@@ -315,7 +315,7 @@ quic_compare() {
         "$(grep -m1 -o 'listening for RDP over QUIC.*' "$OUT/quic-server.log" 2> /dev/null)"
     # QUIC_FAIR=full or shallow: only a worst-case fairness cell below (the loss rows are table v4's)
     local losses="0 1 3"
-    case ${QUIC_FAIR:-} in full | shallow | transfer) losses="" ;; esac
+    case ${QUIC_FAIR:-} in full | shallow | transfer | transfer-loss) losses="" ;; esac
     for loss in $losses; do
         for way in tcp quic; do
             name=q$loss-$way
@@ -385,7 +385,8 @@ quic_compare() {
             kill $CPID 2> /dev/null; sleep 2
         done
     done
-    case ${QUIC_FAIR:-} in full | shallow) ;; transfer) quic_transfer 20 qx ;; *) quic_fair 1 20 qf1 ;; esac
+    case ${QUIC_FAIR:-} in full | shallow) ;; transfer) quic_transfer 20 qx ;;
+        transfer-loss) quic_transfer 20 qxl1 1 && quic_transfer 20 qxl3 3 ;; *) quic_fair 1 20 qf1 ;; esac
     # the worst case for a neighbour (QUIC_FAIR=full): no loss, a full 8 Mbit/s bottleneck, netem's
     # deep default queue (1000 packets, ~1.5 s); QUIC_FAIR=shallow: the same with a queue of 30
     # packets (~1 bandwidth-delay product at 8 Mbit/s and 40 ms), where BBR v1 is known to crowd
@@ -467,8 +468,9 @@ quic_fair() {
         kill $CPID 2> /dev/null; sleep 2
     done
 }
-# quic_transfer <rate Mbit/s> <name prefix>: does a big file transfer stall the picture? Our
-# session (the animation) behind <rate> Mbit/s, 20 ms each way, no loss, netem's default queue,
+# quic_transfer <rate Mbit/s> <name prefix> [<loss %>]: does a big file transfer stall the picture?
+# Our session (the animation) behind <rate> Mbit/s, 20 ms each way, <loss> (default none: under
+# loss TCP's head-of-line blocking holds the picture behind a lost drive packet), netem's default queue,
 # with the client sharing a folder (/drive:share): on TCP, on RDP's UDP (/multitransport:udp: the
 # dynamic channels, the picture among them, move to the UDP tunnel; the drive, a static channel,
 # stays on TCP) and on QUIC (Q1: everything on stream 0). Three windows each: idle (20 s); push,
@@ -477,7 +479,7 @@ quic_fair() {
 # the worst and average frame ack, and the MB the copy moved. ⚠ one netem on lo carries both
 # directions (a pull shares the rate with the picture, unlike most real links)
 quic_transfer() {
-    local rate=$1 prefix=$2 way name before dir=/tmp/xfer-share mnt=$T_HOME/RemoteDrives/share f0 t0 ok udp cpy
+    local rate=$1 prefix=$2 loss=${3:-0} way name before dir=/tmp/xfer-share mnt=$T_HOME/RemoteDrives/share f0 t0 ok udp cpy
     local -a flags
     rm -rf "$dir"
     mkdir -p "$dir"
@@ -498,20 +500,20 @@ quic_transfer() {
         fps=$(awk -v a="$f0" -v b="$f1" -v t="$3" 'BEGIN { printf "%.1f", (b - a) / t }')
         mb=$(awk -v a="$s0" -v b="$s1" -v t="$3" 'BEGIN { printf "%.1f MB in %d s (%.1f Mbit/s)", (b - a) / 1e6, t, (b - a) * 8 / t / 1e6 }')
         kill -0 $CPID 2> /dev/null && ok=held || ok=ENDED
-        record "quic-xfer rate ${rate}mbit $way $2: session $fps frames/s, worst frame ack ${ack:-none}; copy ${mb}; picture on UDP: $udp; session $ok; logs $1.wlog" |
+        record "quic-xfer loss ${loss}% rate ${rate}mbit $way $2: session $fps frames/s, worst frame ack ${ack:-none}; copy ${mb}; picture on UDP: $udp; session $ok; logs $1.wlog" |
             tee -a "$OUT/quic-compare.txt"
     }
     for way in tcp udp quic; do
         name=$prefix-$way
         tc qdisc del dev lo root 2> /dev/null
         if ! { tc qdisc add dev lo root handle 1: prio &&
-            tc qdisc add dev lo parent 1:3 handle 30: netem delay 20ms rate "${rate}mbit" &&
+            tc qdisc add dev lo parent 1:3 handle 30: netem loss "$loss%" delay 20ms rate "${rate}mbit" &&
             tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip dport 3390 0xffff flowid 1:3 &&
             tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip sport 3390 0xffff flowid 1:3 &&
             tc filter add dev lo parent 1: protocol ip prio 3 u32 match ip dport 3387 0xffff flowid 1:3 &&
             tc filter add dev lo parent 1: protocol ip prio 4 u32 match ip sport 3387 0xffff flowid 1:3; } \
             2> "$OUT/tc-$name.log"; then
-            check "$name: 20 ms and $rate Mbit/s on TCP/UDP 3390 and UDP 3387 (tc netem on lo)" false "$(tr '\n' ' ' < "$OUT/tc-$name.log")"
+            check "$name: $loss % loss, 20 ms and $rate Mbit/s on TCP/UDP 3390 and UDP 3387 (tc netem on lo)" false "$(tr '\n' ' ' < "$OUT/tc-$name.log")"
             continue
         fi
         case $way in
