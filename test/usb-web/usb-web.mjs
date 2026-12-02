@@ -84,6 +84,13 @@ async function saveLogs() {
 async function fail(why) { console.log(why); await saveLogs(); done(1); await new Promise(() => {}); }
 
 await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
+// the stall try (usb-g3, browser-usb-stall-analysis.v1.md): a main-thread heartbeat in every document
+// this tab loads. A timer due every 10 ms that fires late means the main thread did not return to its
+// event loop for that long: libusb's WebUSB calls (proxied to the main thread) wait for exactly that.
+await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { let t = performance.now();
+  setInterval(() => { const n = performance.now();
+    if (n - t > 100) console.log("[hb] main thread gap " + Math.round(n - t) + " ms ending " + new Date().toISOString().slice(11, 23));
+    t = n; }, 10); })();` });
 await send("Page.navigate", { url });
 let isolated = false;
 for (let i = 0; i < 100 && !isolated; i++) {
@@ -132,8 +139,20 @@ for (let i = 1; i <= 5 && !filled; i++) {
   console.log(`form filled (attempt ${i}): ${filled}`);
 }
 if (!filled) await fail("the form did not hold its fields");
+// the main thread's CPU profile from Connect on (1 ms samples): what it ran during a heartbeat gap
+await send("Profiler.enable");
+await send("Profiler.setSamplingInterval", { interval: 1000 });
+await send("Profiler.start");
+let profiling = true;
+const stopProfile = async () => {
+  if (!profiling) return;
+  profiling = false;
+  const p = await send("Profiler.stop");
+  if (p?.profile) writeFileSync(join(out, "main.cpuprofile"), JSON.stringify(p.profile));
+  console.log(`main thread profile: ${p?.profile ? p.profile.samples.length + " samples" : "none (" + JSON.stringify(p) + ")"}`);
+};
 await ev("document.getElementById('go').click(); true");
-console.log("connect clicked");
+console.log(`connect clicked at ${new Date().toISOString().slice(11, 23)}`);
 
 // until usb-web-e2e.sh says it has seen enough, or the time is up
 const cue = join(out, "close");
@@ -141,12 +160,14 @@ let cued = false, last = "";
 for (let s = 0; s < timeout && !cued; s++) {
   await sleep(1000);
   cued = existsSync(cue);
+  if (s === 60) await stopProfile();
   if (s % 10 === 0) {
     const st = await ev("document.getElementById('status')?.textContent ?? ''");
     if (st !== last) { console.log(`page status after ${s} s: ${st}`); last = st; }
   }
 }
 console.log(cued ? "close cue found" : `no close cue after ${timeout} s`);
+await stopProfile();
 const shot = await send("Page.captureScreenshot", { format: "png" });
 if (shot?.data) writeFileSync(join(out, "usb-web.png"), Buffer.from(shot.data, "base64"));
 await saveLogs();

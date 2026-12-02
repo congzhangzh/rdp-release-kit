@@ -9,9 +9,14 @@ name: probe-web-usb
 # A push to this branch starts it (the RM's push): GitHub registers a workflow for dispatch only
 # when its file is on the default branch, so a branch-only probe runs on its own push, as
 # probe-usb-host did. Nothing else starts it; kit.yml is unchanged.
+# probe-web-usb-stall (usb-g3, 2026-12-02, Boss Cong's "3 yes": ONE try): the same run plus the
+# evidence for the 5.35 s SELECT_CONFIGURATION stall of run 46350940352: a main-thread heartbeat
+# and CPU profile (usb-web.mjs), wasm function names (USB_PROFILE), and FreeRDP 20261129.5 + one
+# probe-only commit that times each libusb call of a select configuration
+# (browser-usb-stall-analysis.v1.md).
 on:
   push:
-    branches: [probe-web-usb]
+    branches: [probe-web-usb-stall]
   workflow_dispatch:
     inputs:
       page_ref:
@@ -41,6 +46,16 @@ jobs:
           path: ~/.cache/rdp-release-kit/sources
           key: sources-${{ hashFiles('sources.lock') }}
 
+      - name: FreeRDP, the probed commit (20261129.5 + the timed select configuration)
+        env:
+          FREERDP_SHA: c6b8680efeb72ce1a87fe5990772fefb37eda60f
+          FREERDP_VERSION: 20261129.5-stall1
+        run: |
+          pin=freerdp
+          sed -E -i "s/^($pin +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}\$/\1$FREERDP_VERSION\2$FREERDP_SHA/" sources.lock
+          grep -E "^$pin " sources.lock
+          grep -q "^$pin .* $FREERDP_SHA\$" sources.lock
+
       - name: Cache compiled objects
         uses: actions/cache@v6
         with:
@@ -53,6 +68,7 @@ jobs:
       - name: Build the web client with USB (JSPI) and the probe page
         env:
           USB_PROBE: "1"
+          USB_PROFILE: "1"
           CCACHE_MAXSIZE: 1G
         run: |
           PAGE_SRC="$PWD/page" PAGE_REV="probe-usb-web $(git -C page rev-parse --short HEAD)" ./build-wasm.sh
@@ -109,7 +125,11 @@ jobs:
             # the one open question of run 46331581427: urbdrc's "USB request failed with 0000054f"
             grep -a -m5 "USB request failed\|CANCEL_REQUEST" out/console.txt 2> /dev/null || echo "no failed USB request"
             grep -a -i -m20 "usb\|vhci" out/dmesg.txt 2> /dev/null | tail -20
-            echo "usbmon lines: $(wc -l < out/usbmon.txt 2> /dev/null || echo none)"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "usbmon lines: $(wc -l < out/usbmon.txt 2> /dev/null || echo none)"
+            # the stall try: main-thread gaps over 100 ms (heartbeat), the timed select-configuration
+            # steps (FreeRDP probe commit), the profile's size
+            grep -a -m40 "\[hb\] main thread gap\|connect clicked at\|select_configuration\|main thread profile" out/console.txt 2> /dev/null || echo "no heartbeat lines"
+            ls -l out/main.cpuprofile 2> /dev/null || echo "no main.cpuprofile"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         if: always()

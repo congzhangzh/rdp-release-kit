@@ -132,6 +132,9 @@ DEV=()
 # The Release flags come after the others, and emcc keeps the last -sEXPORTED_FUNCTIONS: the whole list
 REL_LDFLAGS=
 [ -z "${USB_PROBE:-}" ] || REL_LDFLAGS="-sEXPORTED_FUNCTIONS=_main,_malloc,_free,_libusb_get_version"
+# USB_PROFILE=1 (the stall probe only): wasm function names kept, so a CPU profile of the page names
+# FreeRDP's and libusb's functions (bigger file, same speed)
+[ -z "${USB_PROFILE:-}" ] || REL_LDFLAGS="$REL_LDFLAGS --profiling-funcs"
 if overridden freerdp; then
     REL_LDFLAGS="-Wl,--thinlto-cache-dir=$WORK/thinlto${REL_LDFLAGS:+ $REL_LDFLAGS}"
 fi
