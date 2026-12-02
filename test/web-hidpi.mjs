@@ -105,7 +105,7 @@ try {
   await send("Runtime.enable"); await send("Page.enable");
   await size(SIZES[0]);
   const offset = logSize();
-  await send("Page.navigate", { url: `${PAGE}?v=${GATEWAY}&u=${encodeURIComponent(USER)}&fs=0` });
+  await send("Page.navigate", { url: `${PAGE}${PAGE.includes("?") ? "&" : "?"}v=${GATEWAY}&u=${encodeURIComponent(USER)}&fs=0` });
   let ready = false;
   for (let i = 0; i < 300 && !ready; i++) { await sleep(300); ready = await ev("document.getElementById('status')?.textContent === 'ready' && !document.getElementById('go')?.disabled"); }
   check(`the page is ready at devicePixelRatio ${DPR}`, ready && (await ev("devicePixelRatio")) === DPR, `devicePixelRatio ${await ev("devicePixelRatio")}`);
