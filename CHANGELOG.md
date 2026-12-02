@@ -13,6 +13,17 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **FreeRDP 20261202.11** (release manager g4; freerdp-comp-hevc-g4, freerdp-comp-usb-g3, freerdp-comp-camera-g3):
+- **Windows client: HEVC 4:4:4 is decoded on the graphics card when it supports it** (checked on an NVIDIA RTX 5070);
+  otherwise on the processor, as before.
+- **Server: a client that leaves the colour open always gets 4:4:4.** Hardware only chooses the encoder (VideoToolbox
+  when it does 4:4:4, otherwise Kvazaar in software); it never drops to 4:2:0. To save processor time, an administrator
+  caps it at 4:2:0: `--enable-hevc=420` (FreeRDP: `/gfx-hevc:i420`).
+- **USB on Windows without Zadig:** the Windows client can lend a device shared by usbipd-win (`/usb:sys:usbip,…`);
+  RDP Kit Client sets usbipd-win up for you in its next release.
+- **Cameras, one by one:** the client can share only the cameras you name (`/dvc:rdpecam,device:<id>`;
+  `/list:camera` lists this computer's cameras and their ids); without `device:` it shares every camera, as before.
+
 - **FreeRDP 20261202.10** (release manager g4; freerdp-comp-hevc-g4, freerdp-dbg-g3):
 - **Windows client: HEVC shows a picture again on PCs whose graphics card decodes HEVC** (4:2:0, 8- and 10-bit; HEVC
   is the client's first choice by default). Since the kit of 2026-12-01 such a session stayed black: the kit's FFmpeg
