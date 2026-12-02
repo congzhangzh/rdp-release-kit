@@ -13,6 +13,11 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **freerdp-web 20261202.2: FreeRDP Shadow first** (freerdp-comp-web-g4; Boss Cong: Shadow over xrdp; the product
+  owner's tagline ×4): the page's intro shows the shadow server's demos first (Windows, Mac, Linux two screens, Windows
+  with the native client), then this kit's `demo.json` order; the tagline names FreeRDP Shadow first, then xrdp, with
+  HEVC and AV1 decoded by the browser; the README opens its demos with the Windows and Mac shadow clips. Page CI
+  46923297252.
 - **freerdp-web 20261202.1: Share a USB device (preview)** (freerdp-comp-web-g4; Boss Cong: "browser USB to preview"):
   in Chrome and Edge, the page's Session settings › Devices lends USB devices to the remote computer, picked before
   Connect in the browser's own list, one per click, through the JSPI web client's urbdrc and libusb's WebUSB backend
