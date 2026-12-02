@@ -279,7 +279,7 @@ connect() {
     shift
     WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
         WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$name.wlog" DISPLAY="${DISPLAY_:-:99}" \
-        ${PIN_CLIENT:+taskset -c "$PIN_CLIENT"} "$CLIENT" /v:127.0.0.1:"${PORT_:-3388}" /u:"${USER_:-tester}" /p:"${PASS_:-$PW}" /cert:ignore /sec:tls \
+        ${PIN_CLIENT:+taskset -c "$PIN_CLIENT"} "$CLIENT" /v:"${HOST_:-127.0.0.1}":"${PORT_:-3388}" /u:"${USER_:-tester}" /p:"${PASS_:-$PW}" /cert:ignore /sec:tls \
         /size:"${SIZE_:-1280x800}" "$@" > "$OUT/$name.out" 2>&1 &
     CPID=$!
 }
@@ -1431,6 +1431,33 @@ if [ "$MODE" = gnome ]; then
         'kill -0 $CPID && [ "$(frames sesman-headless-udp AV1)" -ge 20 ]' "$(codecs sesman-headless-udp)"
     kill $CPID 2> /dev/null; sleep 2
     pkill -u other -x foot
+    # two addresses (FreeRDP release-20261202.15: --bind takes a list): the session manager listens
+    # on 127.0.0.1 and 127.0.0.2, TCP and RDP's UDP on each; a client over the second gets its UDP
+    # tunnel relayed as over the first. Then back to the one address for what follows.
+    if /opt/freerdp-host/bin/freerdp-shadow-sesman --help 2>&1 | grep -q -- "--missing-address"; then
+        sed -i "s|--bind 127.0.0.1 |--bind 127.0.0.1,127.0.0.2 |" /etc/systemd/system/freerdp-shadow-sesman.service
+        mbefore=$(sesman | wc -l)
+        { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
+        for _ in $(seq 30); do sesman | tail -n +$((mbefore + 1)) | grep -q "relayed to each user's shadow server" && break; sleep 1; done
+        SESMAN_PID=$(systemctl show freerdp-shadow-sesman -p MainPID --value)
+        check "sesman two addresses: listening on 127.0.0.1:3388 and 127.0.0.2:3388, TCP and UDP (as root)" \
+            'sesman | tail -n +$((mbefore + 1)) | grep -q "listening on 127.0.0.1:3388 and 127.0.0.2:3388" && sesman | tail -n +$((mbefore + 1)) | grep -q "UDP on 127.0.0.1:3388 and 127.0.0.2:3388, relayed" && udp_sockets "$SESMAN_PID" | grep -q -x "0100007F:0D3C" && udp_sockets "$SESMAN_PID" | grep -q -x "0200007F:0D3C"' \
+            "$(sesman | tail -n +$((mbefore + 1)) | grep -E "listening on|UDP on" | tr '\n' ' ') sockets $(udp_sockets "$SESMAN_PID" | tr '\n' ' ')"
+        as_other "nohup foot sh -c '$CLOCK' > /tmp/foot-clock-other.log 2>&1 &"
+        hbefore=$(other_shadow | wc -l)
+        HOST_=127.0.0.2 USER_=other PASS_=other-pw connect sesman-bind2-udp /gfx:AV2:off /multitransport:udp
+        sleep 25
+        check "sesman two addresses: a client over 127.0.0.2 gets its UDP relayed, the tunnel is accepted, at least 20 AV1 frames" \
+            'hsince | grep -q "UDP relayed by the session manager" && hsince | grep -q "client accepted the reliable UDP tunnel" && kill -0 $CPID && [ "$(frames sesman-bind2-udp AV1)" -ge 20 ]' \
+            "$(codecs sesman-bind2-udp)"
+        kill $CPID 2> /dev/null; sleep 2
+        pkill -u other -x foot
+        sed -i "s|--bind 127.0.0.1,127.0.0.2 |--bind 127.0.0.1 |" /etc/systemd/system/freerdp-shadow-sesman.service
+        { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
+        for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
+    else
+        record "sesman two addresses: this session manager takes one --bind address (before release-20261202.15)"
+    fi
     # #459: a full-screen window that closes while a client is connected; the client must end on
     # the desktop, not the window's last frame. Where it was found: the session manager's headless
     # GNOME (RecordVirtual) at 2560x1440. Mutter sends one picture of the desktop, then pointer
