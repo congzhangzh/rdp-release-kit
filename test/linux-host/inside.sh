@@ -952,7 +952,7 @@ hevc_wayland() {
         PORT_=3390 connect wl-hevc444-$depth /gfx:HEVC:i444:$depth
         sleep 20
         check "wl-hevc444-$depth: HEVC 4:4:4 $depth-bit asked, the session holds" 'kill -0 $CPID'
-        check "wl-hevc444-$depth: at least 30 frames in HEVC" '[ "$(frames wl-hevc444-$depth HEVC)" -ge 30 ]' \
+        check "wl-hevc444-$depth: at least 30 frames in HEVC 4:4:4 (HEVC444)" '[ "$(frames wl-hevc444-$depth HEVC444)" -ge 30 ]' \
             "$(codecs wl-hevc444-$depth)"
         check "wl-hevc444-$depth: the server encodes HEVC 4:4:4 $depth-bit" \
             'grep -q -F "HEVC 4:4:4 $depth-bit encoder:" "$OUT/wl-hevc444-$depth-server.log"' \
