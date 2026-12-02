@@ -1,0 +1,265 @@
+Subject: [PATCH] avcodec/dxva2_hevc: HEVC RExt 4:4:4 (8 and 10 bit) through D3D11VA
+
+Kit note: a patch of ours, for FFmpeg 8.1.3 (sources.lock), carried so the
+Windows client decodes HEVC 4:4:4 on the GPU through D3D11VA (Boss Cong's
+D3D11VA choice; NVDEC stays out). FFmpeg 8.1.3, release/9.1 and master
+(2026-12-01) route HEVC 4:4:4 only to VAAPI, VDPAU, NVDEC, VideoToolbox and
+Vulkan. Proof on an RTX 5070 Laptop GPU: 60-picture Kvazaar and x265
+streams, 4:4:4 8 and 10 bit, bit-exact against the software decoder.
+Upstream only by Boss Cong's own hand (the upstream ledger has it). Drop it
+when FFmpeg has its own.
+
+Windows defines DXVA decoder profiles for HEVC Main 4:4:4 and Main 10 4:4:4
+(DXVA_ModeHEVC_VLD_Main444, DXVA_ModeHEVC_VLD_Main10_444), and the picture
+parameters for range extension streams (DXVA_PicParams_HEVC_RangeExt). FFmpeg
+knew only Main and Main 10, and its HEVC decoder never offered a D3D11
+format for a 4:4:4 stream, so on Windows 4:4:4 decoded in software.
+
+- configure: HAVE_DXVA_PICPARAMS_HEVC_RANGEEXT (Windows SDK, mingw-w64).
+- dxva2.c: the two GUIDs, chosen by the stream's pixel format (both are
+  AV_PROFILE_HEVC_REXT). Surfaces are AYUV (VUYX) for 8 bit and Y410 (XV30)
+  for 10 bit; hwcontext_d3d11va already maps both.
+- dxva2_hevc.c: a 4:4:4 stream sends DXVA_PicParams_HEVC_RangeExt (the
+  Main parameters, then the SPS/PPS range extension fields, as vaapi_hevc.c
+  fills them). Streams outside the Main 4:4:4 profiles (extended
+  precision, CABAC bypass alignment) are refused.
+- hevcdec.c get_format: YUV444P and YUV444P10 offer D3D11VA.
+
+Tested on an NVIDIA GeForce RTX 5070 Laptop GPU (driver 32.0.15.9613),
+D3D11VA, against the software decoder of the same build. The test streams
+are 60 pictures each from Kvazaar (preset ultrafast, gop 0) and x265
+(keyint 30, bframes 3, ref 3), 4:4:4 8 and 10 bit: every picture is
+bit-exact. Without this change the same streams are not offered to D3D11.
+
+---
+ configure                 |  2 ++
+ libavcodec/dxva2.c        | 34 ++++++++++++++++++++++--
+ libavcodec/dxva2_hevc.c   | 67 +++++++++++++++++++++++++++++++++++++++++++++++
+ libavcodec/hevc/hevcdec.c |  8 ++++++
+ 4 files changed, 109 insertions(+), 2 deletions(-)
+
+diff --git a/configure b/configure
+index 86a2437..8d1db4c 100755
+--- a/configure
++++ b/configure
+@@ -2606,6 +2606,7 @@ TOOLCHAIN_FEATURES="
+ 
+ TYPES_LIST="
+     DPI_AWARENESS_CONTEXT
++    DXVA_PicParams_HEVC_RangeExt
+     IDXGIOutput5
+     __x_ABI_CWindows_CGraphics_CCapture_CIGraphicsCaptureSession5
+     IDirect3DDxgiInterfaceAccess
+@@ -7080,6 +7081,7 @@ check_struct "sys/time.h sys/resource.h" "struct rusage" ru_maxrss
+ 
+ check_type "windows.h dxva.h" "DXVA_PicParams_AV1" -DWINAPI_FAMILY=WINAPI_FAMILY_DESKTOP_APP -D_CRT_BUILD_DESKTOP_APP=0
+ check_type "windows.h dxva.h" "DXVA_PicParams_HEVC" -DWINAPI_FAMILY=WINAPI_FAMILY_DESKTOP_APP -D_CRT_BUILD_DESKTOP_APP=0
++check_type "windows.h dxva.h" "DXVA_PicParams_HEVC_RangeExt" -DWINAPI_FAMILY=WINAPI_FAMILY_DESKTOP_APP -D_CRT_BUILD_DESKTOP_APP=0
+ check_type "windows.h dxva.h" "DXVA_PicParams_VP9" -DWINAPI_FAMILY=WINAPI_FAMILY_DESKTOP_APP -D_CRT_BUILD_DESKTOP_APP=0
+ check_type "windows.h dxgi1_2.h" "DXGI_OUTDUPL_FRAME_INFO"
+ check_type "windows.h dxgi1_2.h" "IDXGIOutput1"
+diff --git a/libavcodec/dxva2.c b/libavcodec/dxva2.c
+index a282e6c..322da89 100644
+--- a/libavcodec/dxva2.c
++++ b/libavcodec/dxva2.c
+@@ -44,6 +44,8 @@ DEFINE_GUID(ff_DXVA2_ModeVC1_D,          0x1b81beA3, 0xa0c7,0x11d3,0xb9,0x84,0x0
+ DEFINE_GUID(ff_DXVA2_ModeVC1_D2010,      0x1b81beA4, 0xa0c7,0x11d3,0xb9,0x84,0x00,0xc0,0x4f,0x2e,0x73,0xc5);
+ DEFINE_GUID(ff_DXVA2_ModeHEVC_VLD_Main,  0x5b11d51b, 0x2f4c,0x4452,0xbc,0xc3,0x09,0xf2,0xa1,0x16,0x0c,0xc0);
+ DEFINE_GUID(ff_DXVA2_ModeHEVC_VLD_Main10,0x107af0e0, 0xef1a,0x4d19,0xab,0xa8,0x67,0xa1,0x63,0x07,0x3d,0x13);
++DEFINE_GUID(ff_DXVA2_ModeHEVC_VLD_Main444,   0x4008018f,0xf537,0x4b36,0x98,0xcf,0x61,0xaf,0x8a,0x2c,0x1a,0x33);
++DEFINE_GUID(ff_DXVA2_ModeHEVC_VLD_Main10_444,0x0dabeffa,0x4458,0x4602,0xbc,0x03,0x07,0x95,0x65,0x9d,0x61,0x7c);
+ DEFINE_GUID(ff_DXVA2_ModeVP9_VLD_Profile0,0x463707f8,0xa1d0,0x4585,0x87,0x6d,0x83,0xaa,0x6d,0x60,0xb8,0x9e);
+ DEFINE_GUID(ff_DXVA2_ModeVP9_VLD_10bit_Profile2,0xa4c749ef,0x6ecf,0x48aa,0x84,0x48,0x50,0xa7,0xa1,0x16,0x5f,0xf7);
+ DEFINE_GUID(ff_DXVA2_ModeAV1_VLD_Profile0,0xb8be4ccb,0xcf53,0x46ba,0x8d,0x59,0xd6,0xb8,0xa6,0xda,0x5d,0x2a);
+@@ -70,6 +72,8 @@ static const int prof_hevc_main[]    = {AV_PROFILE_HEVC_MAIN,
+                                         AV_PROFILE_UNKNOWN};
+ static const int prof_hevc_main10[]  = {AV_PROFILE_HEVC_MAIN_10,
+                                         AV_PROFILE_UNKNOWN};
++static const int prof_hevc_rext[]    = {AV_PROFILE_HEVC_REXT,
++                                        AV_PROFILE_UNKNOWN};
+ static const int prof_vp9_profile0[] = {AV_PROFILE_VP9_0,
+                                         AV_PROFILE_UNKNOWN};
+ static const int prof_vp9_profile2[] = {AV_PROFILE_VP9_2,
+@@ -97,6 +101,11 @@ static const dxva_mode dxva_modes[] = {
+     /* HEVC/H.265 */
+     { &ff_DXVA2_ModeHEVC_VLD_Main10, AV_CODEC_ID_HEVC, prof_hevc_main10 },
+     { &ff_DXVA2_ModeHEVC_VLD_Main,   AV_CODEC_ID_HEVC, prof_hevc_main },
++#if HAVE_DXVA_PICPARAMS_HEVC_RANGEEXT
++    /* RExt 4:4:4: the stream's pixel format picks one (dxva_check_codec_compatibility) */
++    { &ff_DXVA2_ModeHEVC_VLD_Main10_444, AV_CODEC_ID_HEVC, prof_hevc_rext },
++    { &ff_DXVA2_ModeHEVC_VLD_Main444,    AV_CODEC_ID_HEVC, prof_hevc_rext },
++#endif
+ 
+     /* VP8/9 */
+     { &ff_DXVA2_ModeVP9_VLD_Profile0,       AV_CODEC_ID_VP9, prof_vp9_profile0 },
+@@ -210,6 +219,12 @@ static int dxva_check_codec_compatibility(AVCodecContext *avctx, const dxva_mode
+             return 0;
+     }
+ 
++    /* the HEVC 4:4:4 profiles share AV_PROFILE_HEVC_REXT: 8 or 10 bits decides */
++    if (IsEqualGUID(mode->guid, &ff_DXVA2_ModeHEVC_VLD_Main444))
++        return avctx->sw_pix_fmt == AV_PIX_FMT_YUV444P;
++    if (IsEqualGUID(mode->guid, &ff_DXVA2_ModeHEVC_VLD_Main10_444))
++        return avctx->sw_pix_fmt == AV_PIX_FMT_YUV444P10;
++
+     return 1;
+ }
+ 
+@@ -458,6 +473,8 @@ static DXGI_FORMAT d3d11va_map_sw_to_hw_format(enum AVPixelFormat pix_fmt)
+     switch (pix_fmt) {
+     case AV_PIX_FMT_NV12:       return DXGI_FORMAT_NV12;
+     case AV_PIX_FMT_P010:       return DXGI_FORMAT_P010;
++    case AV_PIX_FMT_VUYX:       return DXGI_FORMAT_AYUV;
++    case AV_PIX_FMT_XV30:       return DXGI_FORMAT_Y410;
+     case AV_PIX_FMT_YUV420P:    return DXGI_FORMAT_420_OPAQUE;
+     default:                    return DXGI_FORMAT_UNKNOWN;
+     }
+@@ -627,8 +644,21 @@ int ff_dxva2_common_frame_params(AVCodecContext *avctx,
+     else
+         num_surfaces += 2;
+ 
+-    frames_ctx->sw_format = avctx->sw_pix_fmt == AV_PIX_FMT_YUV420P10 ?
+-                            AV_PIX_FMT_P010 : AV_PIX_FMT_NV12;
++    switch (avctx->sw_pix_fmt) {
++    case AV_PIX_FMT_YUV420P10:
++        frames_ctx->sw_format = AV_PIX_FMT_P010;
++        break;
++    /* HEVC RExt 4:4:4: packed surfaces (DXGI AYUV / Y410, D3D9 'AYUV' / 'Y410') */
++    case AV_PIX_FMT_YUV444P:
++        frames_ctx->sw_format = AV_PIX_FMT_VUYX;
++        break;
++    case AV_PIX_FMT_YUV444P10:
++        frames_ctx->sw_format = AV_PIX_FMT_XV30;
++        break;
++    default:
++        frames_ctx->sw_format = AV_PIX_FMT_NV12;
++        break;
++    }
+     frames_ctx->width = FFALIGN(avctx->coded_width, surface_alignment);
+     frames_ctx->height = FFALIGN(avctx->coded_height, surface_alignment);
+     frames_ctx->initial_pool_size = num_surfaces;
+diff --git a/libavcodec/dxva2_hevc.c b/libavcodec/dxva2_hevc.c
+index 85698df..32c2504 100644
+--- a/libavcodec/dxva2_hevc.c
++++ b/libavcodec/dxva2_hevc.c
+@@ -33,6 +33,10 @@
+ 
+ struct hevc_dxva2_picture_context {
+     DXVA_PicParams_HEVC   pp;
++#if HAVE_DXVA_PICPARAMS_HEVC_RANGEEXT
++    /* RExt 4:4:4: pp, then the range extension fields (sent instead of pp) */
++    DXVA_PicParams_HEVC_RangeExt pp_rext;
++#endif
+     DXVA_Qmatrix_HEVC     qm;
+     unsigned              slice_count;
+     DXVA_Slice_HEVC_Short slice_short[MAX_SLICES];
+@@ -202,6 +206,48 @@ void ff_dxva2_hevc_fill_picture_parameters(const AVCodecContext *avctx, AVDXVACo
+     pp->StatusReportFeedbackNumber = 1 + DXVA_CONTEXT_REPORT_ID(avctx, ctx)++;
+ }
+ 
++#if HAVE_DXVA_PICPARAMS_HEVC_RANGEEXT
++/* the stream takes a Main 4:4:4 or Main 10 4:4:4 decoder (dxva2.c dxva_modes) */
++static int hevc_dxva2_is_rext(const AVCodecContext *avctx)
++{
++    return avctx->sw_pix_fmt == AV_PIX_FMT_YUV444P ||
++           avctx->sw_pix_fmt == AV_PIX_FMT_YUV444P10;
++}
++
++static void fill_picture_parameters_rext(const AVCodecContext *avctx,
++                                         const DXVA_PicParams_HEVC *pp,
++                                         DXVA_PicParams_HEVC_RangeExt *rext)
++{
++    const HEVCContext *h = avctx->priv_data;
++    const HEVCPPS *pps = h->pps;
++    const HEVCSPS *sps = pps->sps;
++    int i;
++
++    memset(rext, 0, sizeof(*rext));
++    rext->params = *pp;
++    rext->dwRangeExtensionFlags = (sps->transform_skip_rotation_enabled         <<  0) |
++                                  (sps->transform_skip_context_enabled          <<  1) |
++                                  (sps->implicit_rdpcm_enabled                  <<  2) |
++                                  (sps->explicit_rdpcm_enabled                  <<  3) |
++                                  (sps->extended_precision_processing           <<  4) |
++                                  (sps->intra_smoothing_disabled                <<  5) |
++                                  (sps->persistent_rice_adaptation_enabled      <<  6) |
++                                  (sps->high_precision_offsets_enabled          <<  7) |
++                                  (sps->cabac_bypass_alignment_enabled          <<  8) |
++                                  (pps->cross_component_prediction_enabled_flag <<  9) |
++                                  (pps->chroma_qp_offset_list_enabled_flag      << 10);
++    rext->diff_cu_chroma_qp_offset_depth            = pps->diff_cu_chroma_qp_offset_depth;
++    rext->log2_sao_offset_scale_luma                = pps->log2_sao_offset_scale_luma;
++    rext->log2_sao_offset_scale_chroma              = pps->log2_sao_offset_scale_chroma;
++    rext->log2_max_transform_skip_block_size_minus2 = pps->log2_max_transform_skip_block_size - 2;
++    rext->chroma_qp_offset_list_len_minus1          = pps->chroma_qp_offset_list_len_minus1;
++    for (i = 0; i < 6; i++) {
++        rext->cb_qp_offset_list[i] = pps->cb_qp_offset_list[i];
++        rext->cr_qp_offset_list[i] = pps->cr_qp_offset_list[i];
++    }
++}
++#endif
++
+ void ff_dxva2_hevc_fill_scaling_lists(const AVCodecContext *avctx, AVDXVAContext *ctx, DXVA_Qmatrix_HEVC *qm)
+ {
+     const HEVCContext *h = avctx->priv_data;
+@@ -375,6 +421,16 @@ static int dxva2_hevc_start_frame(AVCodecContext *avctx,
+         return -1;
+     av_assert0(ctx_pic);
+ 
++#if HAVE_DXVA_PICPARAMS_HEVC_RANGEEXT
++    /* the Main 4:4:4 profiles forbid both (H.265 A.3.5); a decoder of them can't decode it */
++    if (hevc_dxva2_is_rext(avctx) &&
++        (h->pps->sps->extended_precision_processing || h->pps->sps->cabac_bypass_alignment_enabled)) {
++        av_log(avctx, AV_LOG_ERROR, "HEVC RExt stream outside the Main 4:4:4 profiles "
++               "(extended precision or CABAC bypass alignment)\n");
++        return AVERROR_PATCHWELCOME;
++    }
++#endif
++
+     /* Fill up DXVA_PicParams_HEVC */
+     ff_dxva2_hevc_fill_picture_parameters(avctx, ctx, &ctx_pic->pp);
+ 
+@@ -420,6 +476,17 @@ static int dxva2_hevc_end_frame(AVCodecContext *avctx)
+     if (ctx_pic->slice_count <= 0 || ctx_pic->bitstream_size <= 0)
+         return -1;
+ 
++#if HAVE_DXVA_PICPARAMS_HEVC_RANGEEXT
++    /* a RExt decoder takes DXVA_PicParams_HEVC_RangeExt as its picture parameters */
++    if (hevc_dxva2_is_rext(avctx)) {
++        fill_picture_parameters_rext(avctx, &ctx_pic->pp, &ctx_pic->pp_rext);
++        return ff_dxva2_common_end_frame(avctx, h->cur_frame->f,
++                                         &ctx_pic->pp_rext, sizeof(ctx_pic->pp_rext),
++                                         scale ? &ctx_pic->qm : NULL, scale ? sizeof(ctx_pic->qm) : 0,
++                                         commit_bitstream_and_slice_buffer);
++    }
++#endif
++
+     ret = ff_dxva2_common_end_frame(avctx, h->cur_frame->f,
+                                     &ctx_pic->pp, sizeof(ctx_pic->pp),
+                                     scale ? &ctx_pic->qm : NULL, scale ? sizeof(ctx_pic->qm) : 0,
+diff --git a/libavcodec/hevc/hevcdec.c b/libavcodec/hevc/hevcdec.c
+index cbb9075..a85c12e 100644
+--- a/libavcodec/hevc/hevcdec.c
++++ b/libavcodec/hevc/hevcdec.c
+@@ -648,6 +648,10 @@ static enum AVPixelFormat get_format(HEVCContext *s, const HEVCSPS *sps)
+ #endif
+         break;
+     case AV_PIX_FMT_YUV444P:
++#if CONFIG_HEVC_D3D11VA_HWACCEL && HAVE_DXVA_PICPARAMS_HEVC_RANGEEXT
++        *fmt++ = AV_PIX_FMT_D3D11VA_VLD;
++        *fmt++ = AV_PIX_FMT_D3D11;
++#endif
+ #if CONFIG_HEVC_VAAPI_HWACCEL
+         *fmt++ = AV_PIX_FMT_VAAPI;
+ #endif
+@@ -680,6 +684,10 @@ static enum AVPixelFormat get_format(HEVCContext *s, const HEVCSPS *sps)
+ #endif
+         break;
+     case AV_PIX_FMT_YUV444P10:
++#if CONFIG_HEVC_D3D11VA_HWACCEL && HAVE_DXVA_PICPARAMS_HEVC_RANGEEXT
++        *fmt++ = AV_PIX_FMT_D3D11VA_VLD;
++        *fmt++ = AV_PIX_FMT_D3D11;
++#endif
+ #if CONFIG_HEVC_VIDEOTOOLBOX_HWACCEL
+         *fmt++ = AV_PIX_FMT_VIDEOTOOLBOX;
+ #endif

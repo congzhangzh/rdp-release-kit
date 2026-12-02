@@ -11,13 +11,17 @@
 #    Media Foundation decoded it ("HEVC decoder: MediaFoundation"), or FFmpeg did
 #    ("HEVC decoder: libavcodec (software)") after Media Foundation said why not ("no
 #    MediaFoundation HEVC decoder found"). Which one is printed: the record of this machine.
-#  - 4:4:4: PASS, decoded by FFmpeg ("HEVC 4:4:4 decoder: libavcodec (software)") after Media
-#    Foundation refused it at once ("MediaFoundation has no HEVC 4:4:4"; it outputs 4:2:0 only).
+#  - 4:4:4: PASS, on the GPU through D3D11VA when it has DXVA HEVC Main 4:4:4 ("HEVC 4:4:4
+#    decoder: D3D11VA (<adapter>) (hardware), level 4: the GPU has DXVA HEVC Main 4:4:4"; the
+#    kit's FFmpeg patch), else by FFmpeg in software, the decoder line naming the GPU's lack
+#    ("HEVC 4:4:4 decoder: libavcodec (software), level 4: ...") after Media Foundation refused
+#    it at once ("MediaFoundation has no HEVC 4:4:4"; it outputs 4:2:0 only). Never a "level 3"
+#    decline: this build has D3D11VA HEVC 4:4:4.
 #  - 4:2:0 10-bit (Main 10), the exe opening the decoder for 10 bits: PASS, decoded by FFmpeg
 #    ("HEVC 10-bit decoder: libavcodec (software)") after Media Foundation declined it at once
 #    ("MediaFoundation is not used for 10-bit HEVC"; it outputs 8 bits only), on every machine.
-#  - 4:4:4 10-bit (Main 4:4:4 10): PASS, decoded by FFmpeg ("HEVC 4:4:4 10-bit decoder:
-#    libavcodec (software)").
+#  - 4:4:4 10-bit (Main 4:4:4 10): PASS, the same way through DXVA HEVC Main 10 4:4:4, else by
+#    FFmpeg ("HEVC 4:4:4 10-bit decoder: libavcodec (software), level 4: ...").
 #  - 4:2:0 once more, the exe copied beside a planted "mfplat.dll" (not a DLL at all): the same
 #    Media Foundation evidence as the run above. FreeRDP must load Windows' own (System32); with
 #    the DLL search order (LoadLibraryA) the planted file comes first, its load fails, and Media
@@ -80,10 +84,26 @@ if ($viaGPU) {
     Check "420: $mfDeclined" $text.Contains($mfDeclined)
 }
 
-# 4:4:4: always FFmpeg, Media Foundation refuses it
-$text = Decode '444' '444' $Exe
-Check "444: HEVC 4:4:4 decoder: libavcodec (software)" $text.Contains('HEVC 4:4:4 decoder: libavcodec (software)')
-Check "444: MediaFoundation has no HEVC 4:4:4" $text.Contains('MediaFoundation has no HEVC 4:4:4')
+# 4:4:4: the GPU through D3D11VA when it has DXVA HEVC Main 4:4:4 (the kit's FFmpeg patch, FreeRDP's
+# WITH_FFMPEG_D3D11VA_HEVC444); else FFmpeg in software, Media Foundation refusing it. The build has
+# it (level 3), so a decline is the GPU's (level 4), and the decoder line says so. Runners have no
+# GPU: their record is the software line; a PC's is the D3D11VA one
+function Decode444([string] $name, [string] $codec, [string] $dxva) {
+    $text = Decode $name $name $Exe
+    $no444Build = "this build's FFmpeg has no D3D11VA HEVC 4:4:4"
+    Check "${name}: the build has D3D11VA HEVC 4:4:4 (no '$no444Build')" (-not $text.Contains($no444Build))
+    if ($text -match "$codec decoder: D3D11VA( \(.*\))? \(hardware\), level 4: the GPU has DXVA HEVC $dxva") {
+        Write-Host "${name}: decoded on the GPU through D3D11VA: $($Matches[0])"
+    } else {
+        Check "${name}: $codec decoder: libavcodec (software)" $text.Contains("$codec decoder: libavcodec (software)")
+        Check "${name}: the decoder line names why, the GPU's (level 4)" $text.Contains("$codec decoder: libavcodec (software), level 4: ")
+    }
+    return $text
+}
+$text = Decode444 '444' 'HEVC 4:4:4' 'Main 4:4:4'
+if (-not ($text -match 'HEVC 4:4:4 decoder: D3D11VA')) {
+    Check "444: MediaFoundation has no HEVC 4:4:4" $text.Contains('MediaFoundation has no HEVC 4:4:4')
+}
 
 # 10 bits: always FFmpeg, Media Foundation declines them
 $text = Decode '420-10' '420-10' $Exe
@@ -94,8 +114,7 @@ if ($text -match 'HEVC 10-bit decoder: D3D11VA( \(.*\))? \(hardware\)') {
     Check "420-10: HEVC 10-bit decoder: libavcodec (software)" $text.Contains('HEVC 10-bit decoder: libavcodec (software)')
     Check "420-10: MediaFoundation is not used for 10-bit HEVC" $text.Contains('MediaFoundation is not used for 10-bit HEVC')
 }
-$text = Decode '444-10' '444-10' $Exe
-Check "444-10: HEVC 4:4:4 10-bit decoder: libavcodec (software)" $text.Contains('HEVC 4:4:4 10-bit decoder: libavcodec (software)')
+$text = Decode444 '444-10' 'HEVC 4:4:4 10-bit' 'Main 10 4:4:4'
 
 # a planted mfplat.dll beside the program is not loaded: the same Media Foundation evidence
 $known = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\KnownDLLs').PSObject.Properties |

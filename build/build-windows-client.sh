@@ -186,6 +186,12 @@ if [ -z "${HOST:-}" ]; then
         grep -q "^#define CONFIG_${hw}_HWACCEL 1" "$WORK/build/ffmpeg/config_components.h" ||
             { echo "ffmpeg: built without the ${hw,,} hwaccel (remove $WORK/stamp/ffmpeg)" >&2; exit 1; }
     done
+    # HEVC 4:4:4 on the GPU (build/patches/ffmpeg/0001-*: D3D11VA HEVC RExt, which FFmpeg 8.1
+    # lacks): its configure check finds DXVA_PicParams_HEVC_RangeExt in llvm-mingw's dxva.h, or
+    # the patch's code is compiled out and FreeRDP, told it is there
+    # (-DWITH_FFMPEG_D3D11VA_HEVC444=ON below), would decode every 4:4:4 picture in software
+    grep -q "^#define HAVE_DXVA_PICPARAMS_HEVC_RANGEEXT 1" "$WORK/build/ffmpeg/config.h" ||
+        { echo "ffmpeg: no D3D11VA HEVC 4:4:4 (patch not applied, or dxva.h lacks DXVA_PicParams_HEVC_RangeExt; remove $WORK/stamp/ffmpeg)" >&2; exit 1; }
     # FreeRDP's FindFFmpeg skips pkg-config on Windows: the Windows libraries FFmpeg's own
     # need (bcrypt for libavutil's random seed, ...) come from its pkg-config files
     FFMPEG_SYSLIBS=$(pkg-config --static --libs-only-l libavcodec libswscale | tr ' ' '\n' |
@@ -288,10 +294,13 @@ CODECS=(-DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF)
 USB=(-DCHANNEL_URBDRC=OFF)
 if [ -z "${HOST:-}" ]; then
     EXE_LDFLAGS="-static${FFMPEG_SYSLIBS:+ ${FFMPEG_SYSLIBS% }}"
-    # HEVC 4:2:0 decoded on the GPU through D3D11VA (FFmpeg's hevc_d3d11va2 hwaccel; Boss: D3D11VA
-    # only, NVDEC parked): FreeRDP's hardware path, and swscale for its NV12 -> planar copy
+    # HEVC decoded on the GPU through D3D11VA (FFmpeg's hevc_d3d11va2 hwaccel; Boss: D3D11VA
+    # only, NVDEC parked): FreeRDP's hardware path, and swscale for its NV12/P010 -> planar copy;
+    # 4:4:4 too (VUYX/XV30), with the kit's FFmpeg patch, checked above: the build has it (level
+    # 3), the GPU's DXVA profiles decide at run time (level 4)
     CODECS=(-DWITH_GFX_AZURE=ON -DWITH_MEDIA_FOUNDATION=ON -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON
             -DWITH_DSP_FFMPEG=OFF -DWITH_SWSCALE=ON -DWITH_FFMPEG_HWACCEL=ON
+            -DWITH_FFMPEG_D3D11VA_HEVC444=ON
             -DWITH_GFX_H264_DEFAULT=OFF
             -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON -DWITH_RDPECAM_MOVIE=OFF
             -DWITH_RDPECAM_GSTREAMER=OFF
