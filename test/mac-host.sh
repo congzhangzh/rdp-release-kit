@@ -250,10 +250,10 @@ if [ $hevc_ok = 1 ]; then
     check "hevc10: no failed HEVC decode" $ok "${n:-0} failed"
     kill $HSRV 2> /dev/null; sleep 2
 
-    # Plain /gfx-hevc (no chroma named on the server): an open chroma is the start's choice,
-    # hardware first (FreeRDP dbg-hevc-open-hw-first): 4:4:4 where VideoToolbox makes it in
-    # hardware, else 4:2:0 where it does, else 4:4:4 where Kvazaar can. The server says the choice
-    # once at its start. The Mac client decodes HEVC 4:4:4 with VideoToolbox (FreeRDP 20261202.1 on)
+    # Plain /gfx-hevc (no chroma named on the server): an open chroma is 4:4:4 whenever an encoder
+    # makes it (Boss Cong 2026-12-02; FreeRDP acb3cad69), hardware first choosing only its encoder:
+    # VideoToolbox where it makes 4:4:4 in hardware, else Kvazaar; 4:2:0 only without any 4:4:4
+    # encoder. The server says the choice and its encoder once at its start. The Mac client decodes HEVC 4:4:4 with VideoToolbox (FreeRDP 20261202.1 on)
     # and /gfx:HEVC leaves the chroma open, so the session gets the server's choice: its frames and
     # its per-client line follow the start line. 8-bit, VideoToolbox's depth.
     WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server-hevc-open.wlog "$SERVER" /bind-address:127.0.0.1 /port:4498 \
@@ -268,8 +268,8 @@ if [ $hevc_ok = 1 ]; then
     PORT=4498 session hevc-open $want /gfx:HEVC
     case "$open" in *", runtime choice, "*) ok=1 ;; *) ok=0 ;; esac
     check "hevc-open: the server's start line says its runtime choice" $ok "${open:-no start line}"
-    # hardware first: when VideoToolbox encodes this session's 4:2:0 in hardware, the open choice
-    # is VideoToolbox's too (4:4:4 if its probe passed, else 4:2:0), never Kvazaar's 4:4:4
+    # hardware first picks the encoder: when VideoToolbox encodes this session in hardware, the
+    # start line names it too (its 4:4:4 probe passed), never Kvazaar
     enc=$(grep -m1 -oE "HEVC[^:]* encoder: [^ ]+ \([a-z]+\)" "$OUT/server-hevc-open.wlog" 2> /dev/null)
     case "$enc" in
         *"VideoToolbox (hardware)") case "$open" in *"VideoToolbox hardware"*) ok=1 ;; *) ok=0 ;; esac ;;

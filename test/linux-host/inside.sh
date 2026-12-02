@@ -507,8 +507,9 @@ gfx_control() {
     kill "$hspid" 2> /dev/null; sleep 2
 }
 # hevc_open_chroma: plain /gfx-hevc (no chroma named on the server) decides by Boss's levels (FreeRDP
-# dbg-hevc-open-hw-first): the client's named form > the server's switches > the build > the
-# start's probe, hardware first, only for an open chroma. This host has no HEVC encoder in hardware
+# dbg-hevc-open-hw-first, acb3cad69): the client's named form > the server's switches > the build >
+# for an open chroma, 4:4:4 whenever an encoder makes it, hardware first choosing only that
+# encoder. This host has no HEVC encoder in hardware
 # (Kvazaar does both chromas), so the open choice is 4:4:4 from Kvazaar; the server says it once at
 # its start, and for each client which level decided ("(FRDP_3)": the client said it in its
 # FRDP_3 set, with the naming marker)
