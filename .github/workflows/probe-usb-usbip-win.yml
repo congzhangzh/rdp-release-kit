@@ -1,0 +1,58 @@
+# Probe (branch probe-usb-usbip-win only; publishes nothing): a test build of the Windows client
+# with urbdrc's usbip backend (/usb:sys:usbip, a device usbipd-win shares from the same computer,
+# its own driver kept), for the owner's A6 test on his Windows PC. FreeRDP usb-usbip-20261202.9 =
+# release-20261202.9 + the USB/IP wire format + the usbip client backend (feature-usb-usbip,
+# replayed). x86_64 only; the zip is kept 14 days. No test runs here: usbipd-win and a real
+# device are his A6.
+name: probe-usb-usbip-win
+
+on:
+  push:
+    branches: [probe-usb-usbip-win]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FREERDP_SHA: e9110f8f28480f42e185c2186e4762bf580fb26a
+  FREERDP_VERSION: 20261202.9-usbip1
+
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+
+      - name: FreeRDP, the probed commit
+        run: |
+          pin=freerdp
+          sed -E -i "s/^($pin +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}\$/\1$FREERDP_VERSION\2$FREERDP_SHA/" sources.lock
+          grep -E "^$pin " sources.lock
+          grep -q "^$pin .* $FREERDP_SHA\$" sources.lock
+
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-windows-x86_64-${{ github.sha }}
+          restore-keys: ccache-windows-x86_64-
+
+      - name: Build
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: ./build-windows.sh x86_64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdl3-freerdp-windows-x86_64-usbip
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
