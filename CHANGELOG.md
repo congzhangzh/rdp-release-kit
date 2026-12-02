@@ -13,6 +13,14 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **Browser USB end to end, a job on demand (`web-usb-e2e`)** (freerdp-comp-web-g4, from the probe
+  `probe-web-usb` and freerdp-comp-usb-g3's 146c4a0): the kit's normal web build (the JSPI client with USB, the
+  Asyncify one without: the job checks both) with freerdp-web's page at `page_ref`, in headed Chrome on one
+  runner, lends a virtual vendor-class device (`usbip-device.py`, `KIT_USB_VENDOR=1`) to the Latest Linux host:
+  device, seen, used (a GET_DESCRIPTOR through the whole chain and back), unplugged; and the page's own
+  `test-usb.mjs`. On one runner the host's copy can't be configured (both copies on one vhci_hcd share its
+  bandwidth_mutex; run 46904227928): a KNOWN line, never a FAIL. For the release manager before a site release
+  with the page's USB button; not on every push (a web build, a host, Chrome). Not yet run.
 - **USB devices from the browser, the build (preview, the web client's JSPI build only)** (freerdp-comp-web-g4,
   from freerdp-comp-usb-g2's probe `probe-web-usb`, CI run 46331581427): the JSPI web client (`jspi/`, the one
   Chrome and Edge run) is built with FreeRDP's urbdrc and a static libusb 1.0.30 with its Emscripten backend

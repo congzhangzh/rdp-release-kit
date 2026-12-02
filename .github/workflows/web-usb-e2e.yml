@@ -1,0 +1,130 @@
+# Browser USB end to end (B4), on demand: the release manager runs it before a site release that
+# carries the page's "Share a USB device (preview)" (Boss Cong 2026-12-02: "browser USB to preview").
+# Heavy (a web build, a host, Chrome), so not on every push. It publishes nothing and uploads logs.
+#
+# The kit's normal web build (build-wasm.sh: the JSPI client has FreeRDP's urbdrc and libusb's
+# Emscripten WebUSB backend, the Asyncify client has neither) with freerdp-web's page at page_ref,
+# in headed Chrome on this runner, lends a virtual USB device to the kit's Latest Linux host on the
+# same runner (test/usb-web/usb-web-e2e.sh): device, seen, used, unplugged.
+#
+# One runner, one vhci_hcd: the browser's device and the host's copy share its bandwidth_mutex, so
+# the host's copy can't be configured here (run 46904227928, freerdp-comp-usb-g3). The test names
+# that as a KNOWN line, never a FAIL; no check asserts a configured copy on this rig.
+name: web-usb-e2e
+
+# workflow_dispatch: once this file is on the default branch. Until then, a push to the
+# branch web-usb-e2e (the release manager's) starts it, the way the probes ran, with the page's
+# branch usb-feature (main has no USB button before the page's release 20261202.1).
+on:
+  push:
+    branches: [web-usb-e2e]
+  workflow_dispatch:
+    inputs:
+      page_ref:
+        description: freerdp-web's page (a tag, branch or commit) with the USB button
+        default: main
+
+permissions:
+  contents: read
+
+env:
+  # an input reaches the shell through the environment only, never pasted into a script
+  PAGE_REF: ${{ github.event_name == 'push' && 'usb-feature' || inputs.page_ref || 'main' }}
+
+jobs:
+  web-usb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The page
+        uses: actions/checkout@v7
+        with:
+          repository: congzhangzh/freerdp-web
+          ref: ${{ env.PAGE_REF }}
+          path: page
+
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-wasm-usb-${{ github.sha }}
+          restore-keys: |
+            ccache-wasm-usb-
+            ccache-wasm-
+
+      - name: Build the web clients and the page (the kit's normal web build)
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: |
+          PAGE_SRC="$PWD/page" PAGE_REV="$PAGE_REF $(git -C page rev-parse --short HEAD)" ./build-wasm.sh
+          D=dist/wasm/web
+          jspi=$(grep -a -c -F "com.freerdp.channels.urbdrc.client" "$D/jspi/sdl-freerdp.wasm" || true)
+          export=$(grep -c "_libusb_get_version" "$D/jspi/sdl-freerdp.js" || true)
+          asyncify=$(grep -a -c -F "com.freerdp.channels.urbdrc.client" "$D/sdl-freerdp.wasm" || true)
+          { echo '```'
+            echo "JSPI client: urbdrc tags ${jspi:-0}, _libusb_get_version ${export:-0}"
+            echo "Asyncify client: urbdrc tags ${asyncify:-0} (none expected)"
+            grep -m3 -E "^(page|kit):|libusb" "$D/MANIFEST"
+            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "${jspi:-0}" -gt 0 ] && [ "${export:-0}" -gt 0 ] && [ "${asyncify:-0}" -eq 0 ]
+
+      - name: The host (the kit's Latest Linux host, with the USB bridge)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'freerdp-host-*-linux-x86_64.tar.xz' --dir dl
+          mkdir -p host
+          tar -C host --strip-components=1 -xJf dl/freerdp-host-*-linux-x86_64.tar.xz
+          ls dl | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -a -c -F "com.freerdp.server.shadow.usb" host/bin/freerdp-shadow-cli | sed 's/^/USB bridge log tags: /'
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          # the host takes PAM, libsystemd, PipeWire and the X11 libraries from the system (pins.notes)
+          sudo apt-get install -y -qq --no-install-recommends xvfb websockify usbutils libx11-6 libxext6 \
+              libxfixes3 libxinerama1 libxtst6 libpulse0 libxcursor1 libxi6 libxrandr2 libxss1 \
+              libxkbcommon0 libpam0g libsystemd0 libpipewire-0.3-0t64 libxdamage1
+          if ldd host/bin/freerdp-shadow-cli | grep "not found"; then
+            echo "the host still misses a library (above)" >&2; exit 1
+          fi
+          google-chrome --version
+          node --version
+          python3 -I test/usb-host/usbip-device.py selftest
+          KIT_USB_VENDOR=1 python3 -I test/usb-host/usbip-device.py selftest
+
+      - name: The page alone, a fake USB device (no client)
+        # bash: -eo pipefail, so the step takes the test's exit code, not tee's
+        shell: bash
+        run: node page/test-usb.mjs out-test-usb 2>&1 | tee test-usb.log
+
+      - name: The browser lends a device to our host
+        run: test/usb-web/usb-web-e2e.sh host dist/wasm/web test/usb-web/usb-web.mjs out
+
+      - name: Summary
+        if: always()
+        run: |
+          { echo '```'; cat out/checks.txt 2> /dev/null || echo "no checks.txt"; echo
+            cat out/host.txt 2> /dev/null; echo
+            grep -a -m5 "USB request failed\|CANCEL_REQUEST" out/console.txt 2> /dev/null || echo "no failed USB request"
+            grep -a -i -m20 "usb\|vhci" out/dmesg.txt 2> /dev/null | tail -20
+            grep -a -m10 "\[hb\] main thread gap\|connect clicked at" out/console.txt 2> /dev/null || true
+            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-usb-e2e-logs
+          path: |
+            out/
+            out-test-usb/
+            test-usb.log
+          retention-days: 30
