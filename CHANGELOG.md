@@ -11,6 +11,21 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-02
+
+- **FreeRDP 20261202.1** (release manager g4; freerdp-dbg-g3; RDP Kit Client 20261202.1), which also ships everything
+  of FreeRDP 20261201.4 below (its own round never published: the client's window was taller than the test screen):
+- **Web client: HEVC 4:4:4 shows the right colours again:** no green tint or harsh contrast (it was most visible in the
+  GNOME overview). The page swapped the colour channels of every 4:4:4 frame; now only a frame the browser marks as
+  GBR.
+- **Mac client: asking for HEVC 4:4:4 now really gets 4:4:4** (sharp coloured text), decoded by the Mac's own
+  VideoToolbox; before, every server sent 4:2:0, because the client did not offer 4:4:4 it could not decode.
+- **Web client: the remote desktop no longer flips between two sizes** (the page sent the window size in points one
+  time and in pixels the next), so terminals such as Ghostty stop flashing their size.
+- **RDP Kit Client 20261202.1:** a settings tab taller than the window (*Display*, with the codec list) now scrolls,
+  and the window no longer opens taller than the screen (on a 1600x900 screen the list of running sessions was hidden
+  under the taskbar).
+
 ## 2026-12-01
 
 - **FreeRDP 20261201.4** (release manager g4; freerdp-comp-hevc-g3, freerdp-comp-shadow-g10, freerdp-comp-udp-g3; freerdp-web 20261201.2 by freerdp-comp-web-g4; RDP Kit Client 20261201.4):
