@@ -323,9 +323,20 @@ $m2win = ColourWindow "second" $second.X $second.Y $second.W $second.H "Magenta"
 # the primary's at its left edge, in the middle: where its pointer check is aimed (see 4)
 $pwin = ColourWindow "primary" $prim.X ($prim.Y + [int]($prim.H / 2) - 100) 200 200 "Cyan" 240
 Start-Sleep -Seconds 6
-# a point of the desktop in the client's window (the box scaled into the client area: 1:1 here)
+# the client's own fit of the desktop (the box) into its client area (FreeRDP .12+, /sdl-view:fit, the
+# default; sdl::hidpi::fit): one scale, the smaller, the picture centred on whole pixels, bars beside it.
+# (Before .12 a window of a fixed size stretched the desktop on both axes: pointer A of run 46933903108
+# got y 235 for 300, the fit's place of a stretched point.)
+function FitOf {
+    $s = [math]::Min($cr.Right / $box.W, $cr.Bottom / $box.H)
+    $w = [math]::Min($cr.Right, [int][math]::Round($box.W * $s, [MidpointRounding]::AwayFromZero))
+    $h = [math]::Min($cr.Bottom, [int][math]::Round($box.H * $s, [MidpointRounding]::AwayFromZero))
+    [pscustomobject]@{ S = $s; X = [int][math]::Floor(($cr.Right - $w) / 2); Y = [int][math]::Floor(($cr.Bottom - $h) / 2) }
+}
+# a point of the desktop in the client's window (the box fitted into the client area)
 function InClient($vx, $vy) {
-    [pscustomobject]@{ X = [int][math]::Floor(($vx - $box.X) * $cr.Right / $box.W); Y = [int][math]::Floor(($vy - $box.Y) * $cr.Bottom / $box.H) }
+    $f = FitOf
+    [pscustomobject]@{ X = [int][math]::Floor($f.X + ($vx - $box.X) * $f.S); Y = [int][math]::Floor($f.Y + ($vy - $box.Y) * $f.S) }
 }
 function Colour($bmp, $p) {
     $sum = @(0, 0, 0); $n = 0
@@ -363,9 +374,10 @@ function PostMouse([int]$msg, [int]$wparam, $p) {
     [long]$l = ([long]$p.Y -shl 16) -bor ([long]$p.X -band 0xFFFF)
     [void][Kit.Win]::PostMessage($hwnd, [uint32]$msg, [IntPtr]$wparam, [IntPtr]$l)
 }
-# the desktop point a client point stands for: the box scaled back (the client's own mapping)
+# the desktop point a client point stands for: back through the fit (the client's own mapping)
 function OnDesktop($p) {
-    [pscustomobject]@{ X = $box.X + [int][math]::Floor($p.X * $box.W / $cr.Right); Y = $box.Y + [int][math]::Floor($p.Y * $box.H / $cr.Bottom) }
+    $f = FitOf
+    [pscustomobject]@{ X = $box.X + [int][math]::Floor(($p.X - $f.X) / $f.S); Y = $box.Y + [int][math]::Floor(($p.Y - $f.Y) / $f.S) }
 }
 # the server's mouse events, in order: flags and the point in the shared surface (the box)
 function MouseEvents {
