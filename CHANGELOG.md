@@ -13,6 +13,19 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **FreeRDP 20261202.10** (release manager g4; freerdp-comp-hevc-g4, freerdp-dbg-g3):
+- **Windows client: HEVC shows a picture again on PCs whose graphics card decodes HEVC** (4:2:0, 8- and 10-bit; HEVC
+  is the client's first choice by default). Since the kit of 2026-12-01 such a session stayed black: the kit's FFmpeg
+  had the older Direct3D 11 decoder hook (`hevc_d3d11va`) built in, not the one FreeRDP uses (`hevc_d3d11va2`), so
+  every frame failed (`get_buffer() failed`, status -12). Found on an RTX 5070 laptop, where 4:2:0 now decodes on the
+  GPU; the build now stops if that hook is missing. HEVC 4:4:4 was not affected (it is decoded in software).
+- **Web client:** a server that keeps its own screen size (such as the Mac host) is now shown whole at any window size,
+  scaled to fit with bars and drawn at your screen's own resolution, instead of a stretched, blurred picture; the
+  pointer and clicks follow the same fit.
+- **Tests:** the Mac host's open-chroma HEVC check follows the server's start line (the CI Mac's VideoToolbox encodes
+  HEVC 4:4:4 in hardware, and the Mac client decodes it); the Windows HEVC test fails if FFmpeg lacks the D3D11VA hook;
+  the web check at devicePixelRatio 2 takes a page URL with its own options.
+
 - **FreeRDP 20261202.9** (release manager g4; freerdp-dbg-g3):
 - **HEVC colour, decided in order:** a client that names HEVC 4:4:4 gets 4:4:4 (in software when the video hardware
   can't); a server started with `/gfx-hevc:i420` caps it at 4:2:0; when the client leaves the colour open and the
