@@ -1,0 +1,66 @@
+# The SDL3 client with RDP over QUIC for Windows x86_64 and macOS arm64 (QUIC=1, build/quic.sh: a
+# probe switch, never a product), to reach a QUIC test host over a real network. Build only, no
+# test here (the QUIC tests are quic-probe.yml and quic-host.yml); on a push to quic-mesh or on demand.
+name: quic-clients
+on:
+  push:
+    branches: [quic-mesh]
+  workflow_dispatch:
+    inputs:
+      freerdp:
+        description: "The FreeRDP commit (40 hex, on sources.lock's freerdp repository) with WITH_QUIC; empty: FREERDP_DEFAULT"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  # FreeRDP integration-quic-15: release-20261202.15 + feature-quic-3387 + the /bind-address fix
+  FREERDP_DEFAULT: 545ecd4efe7a485160275cd1c4f69352a64fc4b9
+
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-windows-quic-x86_64-${{ github.sha }}
+          restore-keys: |
+            ccache-windows-quic-x86_64-
+            ccache-windows-x86_64-
+      - name: Build the client with QUIC
+        env:
+          CCACHE_MAXSIZE: 1G
+          QUIC: "1"
+          QUIC_FREERDP: ${{ inputs.freerdp || env.FREERDP_DEFAULT }}
+        run: ./build-windows.sh x86_64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdl3-freerdp-quic-windows-x86_64
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tools
+        run: brew install bash meson nasm ccache
+      - name: Build the client with QUIC
+        env:
+          QUIC: "1"
+          QUIC_FREERDP: ${{ inputs.freerdp || env.FREERDP_DEFAULT }}
+        run: ./build-macos.sh arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdl3-freerdp-quic-macos-arm64
+          path: dist/*.tar.xz
+          if-no-files-found: error
+          retention-days: 14
