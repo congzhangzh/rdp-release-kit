@@ -13,6 +13,20 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **FreeRDP 20261202.13: a bind address it cannot read stops the shadow server** (freerdp-comp-sdl-g3; found by the
+  product owner): `/bind-address:127.0.0.1,[::1` (a missing `]`, or anything after it) was logged and then taken as
+  success, so the server ran without that address; now it refuses to start and names the address, and the TCP
+  listener's error names the address and port. TestShadowBindAddress; ctest 235/235. Upstream has the same bug (in
+  the ledger). FreeRDP release-20261202.13 = integration-all-next98 = release-20261202.12 + d18a6795c; pins.notes +366.
+- **FreeRDP 20261202.12: the SDL client fits the server's screen** (freerdp-comp-sdl-g3; Boss Cong's screens plan, step 1:
+  fit first, 1:1 as a choice): a server screen of another size than the window (a Windows or Mac shadow server, its
+  two screens side by side as one desktop) is drawn whole, scaled with its aspect kept, centred, with black bars, the
+  pointer following the fit; a fixed-size window fits too (it was stretched before). `/sdl-view:actual`, or
+  `<modifier>+V` (default right Shift + V) in the session, shows it 1:1, panning with the pointer. A server that
+  rounds the size asked for down by up to 16 px stays 1:1. Unchanged: `/smart-sizing`, `/multimon`, RemoteApp, the
+  browser. Proof: ctest 234/234 (TestSDLLocalFit); a two-screen 5120x1440 shadow into a 1470x956 window, 15/15 checks
+  (picture, bars, pointer, the hotkey). Not yet run against a real Windows or Mac server. FreeRDP release-20261202.12
+  = integration-all-next97 = release-20261202.11 + 09ace2979 (pinned as part of 20261202.13).
 - **freerdp-web 20261202.2: FreeRDP Shadow first** (freerdp-comp-web-g4; Boss Cong: Shadow over xrdp; the product
   owner's tagline ×4): the page's intro shows the shadow server's demos first (Windows, Mac, Linux two screens, Windows
   with the native client), then this kit's `demo.json` order; the tagline names FreeRDP Shadow first, then xrdp, with
