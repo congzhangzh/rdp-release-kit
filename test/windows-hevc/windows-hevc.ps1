@@ -63,6 +63,11 @@ $d3dDeclined = 'HEVC decoder: D3D11VA not used: '
 $text = Decode '420' '420' $Exe
 $viaGPU = $text -match $d3dDecoded
 Check "420: D3D11VA tried first (used, or '$d3dDeclined...')" ($viaGPU -or $text.Contains($d3dDeclined))
+# FFmpeg must set D3D11 frames up (hevc_d3d11va2), or a GPU gets frames nobody allocates and every
+# picture fails; FreeRDP declines then, naming it ("FFmpeg has no d3d11va hwaccel for hevc d3d11 frames").
+# Runners have no GPU: this line is the only place CI sees it
+$noHwaccel = 'FFmpeg has no d3d11va hwaccel'
+Check "420: FFmpeg has the D3D11VA hwaccel (no '$noHwaccel...')" (-not $text.Contains($noHwaccel))
 $viaMF = $text.Contains($mfDecoded)
 if ($viaGPU) {
     Write-Host "420: decoded on the GPU through D3D11VA: $($Matches[0])"
