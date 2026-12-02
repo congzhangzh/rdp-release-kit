@@ -1485,9 +1485,16 @@ if [ "$MODE" = gnome ]; then
     typinside=$(echo "$typing" | sed -nE 's/.*; inside ([0-9]+) of [0-9]+ \([0-9]+ encodes, duty [0-9]+ %\).*/\1/p')
     check "sesman headless: typing beside a playing video, the keys reach the server (at least 18 of 20)" \
         '[ "${typkeys:-0}" -ge 18 ]' "$typing"
+    # The hold is a yes or no: without the input thread the thread that encodes is the one that
+    # reads keys, so no key can be logged between "encode begins" and "encode ends"; one inside
+    # shows it. How many more depends on when the client sends its keys, and the SDL client sends
+    # a waiting key when a frame arrives, so with fewer frames more keys fall between encodes:
+    # next92's round 46839151397 had 2 of 29 inside (Mutter 481 captures, 270 encodes, duty 57 %)
+    # against next91's 20 of 26 (855, 462, 71 %) on the same server code, a busier runner. The
+    # count, the encodes and the duty are recorded for the trend; the bar of 5 is gone.
     if [ "$(uname -m)" = x86_64 ]; then
-        check "sesman headless: typing beside a playing video, the server reads keys while it encodes (at least 5 inside an encode)" \
-            '[ "${typinside:-0}" -ge 5 ]' "$(echo "$typing" | grep -oE 'inside .*')"
+        check "sesman headless: typing beside a playing video, the server reads keys while it encodes (at least 1 inside an encode)" \
+            '[ "${typinside:-0}" -ge 1 ]' "$(echo "$typing" | grep -oE 'inside .*')"
     else
         record "typing beside a playing video, keys inside an encode (aarch64: recorded only, the client's keys come with its frame acknowledgements): $(echo "$typing" | grep -oE 'inside .*')"
     fi
