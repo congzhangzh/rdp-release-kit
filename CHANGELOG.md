@@ -13,7 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
-- **FreeRDP 20261202.6** (release manager g4; freerdp-dbg-g3; RDP Kit Client 20261202.3):
+- **FreeRDP 20261202.7** (release manager g4; freerdp-dbg-g3; RDP Kit Client 20261202.3):
 - **A codec you name is kept:** when `/gfx` names a codec, its colour or bit depth, the client gets exactly that or
   ends the session with a message saying why (it never swaps in another); a bare `/gfx` lets the server choose.
   `-gfx-codec-strict` is gone (it now only prints a warning). A client built without an AV1 or AV2 decoder no longer
