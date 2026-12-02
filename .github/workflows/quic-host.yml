@@ -22,7 +22,7 @@ permissions:
 env:
   # feature-quic-3387 on the fork (12 commits on integration-all-next89 25b9e6756: + each frame's
   # acknowledgement delay at DEBUG, + FREERDP_QUIC_CC for QUIC on CUBIC)
-  FREERDP_DEFAULT: cc9b405a526d09f7ed1e7cf7597e42102d02a1db
+  FREERDP_DEFAULT: 8fb76edea262eb635c146a6bdd7dc2e47500150a
 
 jobs:
   client:
