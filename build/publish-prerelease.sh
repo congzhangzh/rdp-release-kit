@@ -61,11 +61,14 @@ KIND=(--prerelease) latest=false
 [ "${LATEST:-}" = 1 ] && KIND=() latest=true
 gh release create "$TAG" --repo "$REPO" --draft "${KIND[@]}" --target "$SHA" \
     --title "$TITLE" --notes "$NOTES" "$@" > /dev/null
-# a list read right after a write can lag behind it: a few tries
-for try in 1 2 3 4 5; do
+# a list read right after a write can lag behind it. 15 s was not enough on
+# 2026-12-02 (runs 46921907903 and 46935583562: the drafts were made at once
+# but listed only after more than 70 s): up to 12 tries over about 6.5 min
+for try in 1 2 3 4 5 6 7 8 9 10 11 12; do
     id=$(drafts)
     [ -z "$id" ] || break
-    sleep "$try"
+    echo "$TAG: the new draft is not listed yet (try $try of 12)" >&2
+    sleep $((try * 5))
 done
 [ "$(wc -w <<< "$id")" = 1 ] || { echo "$TAG: expected one draft, found: ${id:-none}" >&2; exit 1; }
 gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false -f make_latest=$latest --silent
