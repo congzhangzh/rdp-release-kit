@@ -927,6 +927,61 @@ play_tone() { pw-cat --playback --raw --rate 48000 --channels 2 --format s16 "$T
 # bytes, of the tone a few hundred (one wave every 50 ms)
 tone_waves() { grep -oE ' Wave: .*size: [0-9]+' "$OUT/$1.wlog" 2> /dev/null | awk '$NF >= 100' | wc -l; }
 
+# hevc_wayland: Boss's rule, Wayland first (2026-11-30), for the codec named with /gfx
+# (2026-12-02, "once specified, no fallback"): codec_strict's cases on GNOME's own Wayland
+# session (Mutter), not only on Xvfb. The unit as shipped has no HEVC (it is opt-in): it
+# stops for these, a server of the test's own with /gfx-hevc runs on 3390 in the session,
+# and the unit starts again after
+wl_server() {  # wl_server <name> <server options...>: WL_PID is its pid
+    local name=$1
+    shift
+    as "WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=$name-server.log nohup $SERVER /bind-address:127.0.0.1 \
+        /port:3390 /sec:tls $* > $OUT/$name-server.out 2>&1 &"
+    for _ in $(seq 30); do grep -q "Listening on" "$OUT/$name-server.log" 2> /dev/null && break; sleep 1; done
+    WL_PID=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
+}
+hevc_wayland() {
+    as "systemctl --user stop freerdp-shadow.service" >> "$OUT/units.log" 2>&1
+    as "nohup foot sh -c '$CLOCK' > /tmp/foot-clock.log 2>&1 &"
+    local depth
+    for depth in 10 8; do
+        wl_server wl-hevc444-$depth /gfx-hevc:i444
+        check "wl-hevc444-$depth: the server is GNOME's (subsystem Mutter)" \
+            'grep -q "subsystem: Mutter" "$OUT/wl-hevc444-$depth-server.log"'
+        PORT_=3390 connect wl-hevc444-$depth /gfx:HEVC:i444:$depth
+        sleep 20
+        check "wl-hevc444-$depth: HEVC 4:4:4 $depth-bit asked, the session holds" 'kill -0 $CPID'
+        check "wl-hevc444-$depth: at least 30 frames in HEVC" '[ "$(frames wl-hevc444-$depth HEVC)" -ge 30 ]' \
+            "$(codecs wl-hevc444-$depth)"
+        check "wl-hevc444-$depth: the server encodes HEVC 4:4:4 $depth-bit" \
+            'grep -q -F "HEVC 4:4:4 $depth-bit encoder:" "$OUT/wl-hevc444-$depth-server.log"' \
+            "$(grep -ohE 'HEVC[^:]* encoder: [^)]*\)' "$OUT/wl-hevc444-$depth-server.log" | head -1)"
+        kill $CPID 2> /dev/null; sleep 2
+        kill "$WL_PID" 2> /dev/null; sleep 2
+    done
+    # what the server can't send: the client ends with the reason, never another codec
+    wl_server wl-strict-trip /gfx-hevc:i420
+    PORT_=3390 connect wl-strict-trip /gfx:HEVC:i444
+    ends 30
+    check "wl-strict-trip: 4:4:4 asked of a 4:2:0 server, the client ends with exit code 162" '[ "$RC_" = 162 ]' "exit $RC_"
+    check "wl-strict-trip: it says the server can't send HEVC 4:4:4" \
+        'grep -q "This server can.t send HEVC 4:4:4 (it offers .*HEVC 4:2:0" "$OUT/wl-strict-trip.wlog"'
+    kill "$WL_PID" 2> /dev/null; sleep 2
+    wl_server wl-depth-trip /gfx-hevc:i444 /codec:hevc:bit-depth:8
+    PORT_=3390 connect wl-depth-trip /gfx:HEVC:i444:10
+    ends 30
+    check "wl-depth-trip: 10-bit asked of an 8-bit server, the client ends with exit code 162" '[ "$RC_" = 162 ]' "exit $RC_"
+    check "wl-depth-trip: it says the server allows at most 8-bit HEVC" \
+        'grep -q "The server allows at most 8-bit HEVC, but you asked for 10-bit (HEVC:i444:10)" "$OUT/wl-depth-trip.wlog"'
+    kill "$WL_PID" 2> /dev/null; sleep 2
+    as "pkill -x foot"
+    as "systemctl --user start freerdp-shadow.service" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 30); do [ "$(unit ActiveState)" = active ] && break; sleep 1; done
+    SPID=$(unit MainPID)
+    check "the unit runs again after the HEVC sessions" '[ "$(unit ActiveState)" = active ]'
+}
+
 if [ "$MODE" = gnome ]; then
     for _ in $(seq 60); do
         systemctl is-system-running 2> /dev/null | grep -q -E 'running|degraded' && break
@@ -1027,6 +1082,9 @@ if [ "$MODE" = gnome ]; then
     check "av2: at least 10 frames in AV2" '[ "${n:-0}" -ge 10 ]' "$(codecs av2)"
     kill $CPID 2> /dev/null; sleep 2
     as "pkill -x foot"
+
+    # HEVC as /gfx names it, on Wayland (hevc_wayland)
+    hevc_wayland
 
     # AV1 4:2:0, the clock changing
     as "nohup foot sh -c '$CLOCK' > /tmp/foot-clock.log 2>&1 &"
