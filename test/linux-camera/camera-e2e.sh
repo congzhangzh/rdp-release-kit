@@ -23,6 +23,11 @@
 #             the host picks H264 and decodes it with its LGPL FFmpeg (h264); >= 60 frames
 #   owncamera the CI-only client offers a camera named "FreeRDP Camera": the host refuses it in
 #             exactly one line ("it is a FreeRDP server's own camera") and it never streams
+#   picked    the camera list (FreeRDP 20261202.11): the client's /list:camera names the Test
+#             Source by its V4L2 bus info and leaves the FreeRDP Camera out; a client given
+#             device:<that id> announces it and it owns the host's camera; one given an id no
+#             camera has announces nothing (and says so); a malformed device: is refused
+#             before any connection
 # The client's camera device (/dev/video40) is written by v4l2-writer.c, built here (CI only).
 #
 # <client>: the kit's sdl-freerdp (V4L2 backend, /dev/video40 as its camera), or for h264 the
@@ -342,6 +347,60 @@ case $CASE in
             "[ \"\$(grep -c -F 'camera: \"FreeRDP Camera\" of client 127.0.0.1 refused: it is a FreeRDP server'\"'\"'s own camera' '$OUT/host.log')\" = 1 ]"
         check "it never owns the camera, no Start Streams" \
             "! grep -q -E 'owns the virtual camera|Start Streams' '$OUT/host.log'"
+        ;;
+    picked)
+        labels
+        xserver 91
+        xserver 92
+        # the Test Source offers capture only once its writer wrote (exclusive_caps=1): before
+        # that the client would not list it
+        source_camera yuyv
+        # the host first: it writes its still to the FreeRDP Camera, which then offers capture
+        # too, so leaving it out of the list is the client's own choice (rdpecam_is_freerdp_camera)
+        host
+        sleep 2
+        check "the FreeRDP Camera offers capture (the host wrote it)" \
+            "v4l2-ctl -d $CAM_DEV --info 2> /dev/null | sed -n '/Device Caps/,\$p' | grep -q 'Video Capture'"
+        "${SAFE[@]}" DISPLAY=:92 HOME="$OUT/client-home" "$CLIENT" /list:camera > "$OUT/list.txt" 2>&1
+        rc=$?
+        check "/list:camera exits 0" "[ $rc = 0 ]" "rc $rc"
+        check "/list:camera prints its header" \
+            "grep -q -F 'Cameras for /dvc:rdpecam,device:<id> (subsystem v4l):' '$OUT/list.txt'"
+        # the channel's id of a V4L2 camera is its bus info (VIDIOC_QUERYCAP), as v4l2-ctl says it
+        bus=$(v4l2-ctl -d $SRC_DEV --info 2> /dev/null | sed -n 's/^[[:space:]]*Bus info[[:space:]]*: //p' | head -1)
+        id=$(awk -F'\t' '$2 == "Test Source" { sub(/^  /, "", $1); print $1 }' "$OUT/list.txt" | head -1)
+        check "the Test Source is listed by its bus info" "[ -n '$id' ] && [ '$id' = '$bus' ]" "id [$id], bus info [$bus]"
+        check "the FreeRDP Camera (the host's own) is not listed" \
+            "! grep -q -P '\tFreeRDP Camera\$' '$OUT/list.txt'"
+        sed 's/^/INFO  list: /' "$OUT/list.txt" | grep -F -v '[INFO]' | tee -a "$OUT/result.txt"
+        "${SAFE[@]}" DISPLAY=:92 HOME="$OUT/client-home" timeout 20 "$CLIENT" /v:127.0.0.1:$PORT \
+            /cert:ignore /u:camera /p:camera "/dvc:rdpecam,device:" > "$OUT/client-malformed.log" 2>&1
+        rc=$?
+        check "a malformed device: is refused before connecting" \
+            "[ $rc != 0 ] && [ $rc != 124 ] && grep -q -F 'is not valid: give device:<id>' '$OUT/client-malformed.log'" "rc $rc"
+        client "device:$id"
+        if wait_for 30 "grep -q 'camera: \"Test Source\" of client .* owns the virtual camera' '$OUT/host.log'"; then
+            echo "PASS  device:$id: the Test Source owns the host's camera" | tee -a "$OUT/result.txt"
+        else
+            echo "FAIL  device:$id: the Test Source never owned the host's camera" | tee -a "$OUT/result.txt"
+            status=1
+        fi
+        check "the client says why it announced it" \
+            "grep -q -F 'camera $id \"Test Source\": announced, listed by device:<id>' '$OUT/client.log'"
+        kill -TERM "$CLIENT_PID" 2> /dev/null
+        wait_for 15 "! kill -0 $CLIENT_PID 2> /dev/null"
+        cp "$OUT/client.log" "$OUT/client-picked.log"
+        owned=$(count_host 'owns the virtual camera')
+        client "device:usb-none"
+        wait_for 30 "grep -q -F 'device:usb-none names no camera of this computer' '$OUT/client.log'"
+        check "device:usb-none: the client warns that no camera has that id" \
+            "grep -q -F 'device:usb-none names no camera of this computer' '$OUT/client.log'"
+        check "device:usb-none: the Test Source is not announced" \
+            "grep -q -F 'camera $id \"Test Source\": not announced, not in the device:<id> list' '$OUT/client.log'"
+        sleep 3
+        now=$(count_host 'owns the virtual camera')
+        check "device:usb-none: no camera owns the host's camera" "[ '$now' = '$owned' ]" \
+            "owner lines: $owned after the first client, $now now"
         ;;
     *) echo "unknown case $CASE" >&2; exit 2 ;;
 esac

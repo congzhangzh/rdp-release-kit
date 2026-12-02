@@ -1387,7 +1387,8 @@ jobs:
   # (0.15.3 in Ubuntu's 7.0 kernels): on demand for 0.13 or newer (no Start Streams before an app
   # reads, Start when it opens the camera, Stop ~500 ms after it closes it, twice), mjpg (the
   # host decodes the client's MJPG), h264 (the CI-only client above), owncamera (a client camera
-  # named "FreeRDP Camera" is refused: no loop). The client's camera is /dev/video40, written by
+  # named "FreeRDP Camera" is refused: no loop), picked (the camera list: /list:camera's ids, and
+# only the camera device:<id> names is announced). The client's camera is /dev/video40, written by
   # v4l2-writer.c; the host writes /dev/video41, read as an app would
   linux-camera:
     needs: [build, linux-host, linux-camera-gst-client]
@@ -1442,6 +1443,11 @@ jobs:
         run: |
           test/linux-camera/module.sh kernel out/module-owncamera
           test/linux-camera/camera-e2e.sh owncamera dl/host/pkg dl/gst-client/xfreerdp out/owncamera
+      - name: "picked: /list:camera, then only the camera device:<id> names"
+        if: ${{ !cancelled() }}
+        run: |
+          test/linux-camera/module.sh kernel out/module-picked
+          test/linux-camera/camera-e2e.sh picked dl/host/pkg dl/client/pkg/bin/sdl-freerdp out/picked
       - name: Results
         if: always()
         run: cat out/*/result.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
