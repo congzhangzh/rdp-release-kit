@@ -14,6 +14,7 @@
 // Env: CHROME (its binary, default google-chrome), OUT (a directory for screenshots and the page's
 // log), USER_NAME / PASSWORD (default probe), PORT (CDP, default 9333), SIZES (the window, CSS
 // pixels: three WxH, default 1200x760,1000x640,1280x800).
+import { verdict } from "./web-hidpi-verdict.mjs";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, openSync, readSync, fstatSync, closeSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -141,16 +142,16 @@ try {
     const want = [Math.round(css.w * DPR), Math.round(css.h * DPR)];
     const near = ([w, h]) => Math.abs(w - want[0]) <= 2 && Math.abs(h - want[1]) <= 2;  // even sizes
     // the client: its last layout line since this step began (the first step: since the start)
-    const lines = logs.slice(step ? from : 0).map((l) => l.match(/HiDPI: \d+ (\S+) \(display ([\d.]+)x, (\d+)x(\d+) -> desktop (\d+)\/(\d+)\)/)).filter(Boolean);
-    const l = lines.at(-1);
-    check(`${label}: the client asks for every pixel at 200 %, twice the canvas's CSS size`,
-      !!l && l[1] === "pixels" && l[2] === "2" && l[5] === "200" && near([+l[3], +l[4]]),
-      l ? `"${l[0]}", canvas ${css.w}x${css.h} CSS, want ${want.join("x")}` : `no HiDPI line; canvas ${css.w}x${css.h} CSS`);
-    if (SERVER_LOG) {
-      const got = [...logFrom(offset).matchAll(/\b0 : Flags: 0x[0-9A-Fa-f]+ Left\/Top: \(-?\d+,-?\d+\) W\/H=(\d+)x(\d+)\)/g)].at(-1);
-      check(`${label}: the server's monitor 0 is that size`, !!got && near([+got[1], +got[2]]),
-        got ? `server ${got[1]}x${got[2]}, want ${want.join("x")}` : "no monitor layout in its log (WLOG_LEVEL=DEBUG?)");
-    } else if (step === 0) info("no SERVER_LOG: the server's side is not checked");
+    // the canvas's pixels: its backing store is the CSS size times devicePixelRatio (FreeRDP
+    // 8c48528da: the session's size over the density; kept "in points" it was twice that)
+    const backing = JSON.parse(await ev(`(() => { const c = document.getElementById('canvas');
+      return JSON.stringify([c.width, c.height]); })()`));
+    check(`${label}: the canvas has every pixel, twice its CSS size`, near(backing),
+      `canvas ${backing.join("x")} for ${css.w}x${css.h} CSS, want ${want.join("x")}`);
+    // the client's ask and the server's monitor 0 (test/web-hidpi-verdict.mjs)
+    for (const v of verdict({ page: logs.slice(step ? from : 0), server: SERVER_LOG ? logFrom(offset) : null, step, want })) {
+      if (v.info) info(`${label}: ${v.info}`); else check(`${label}: ${v.name}`, v.ok, `${v.detail}; canvas ${css.w}x${css.h} CSS`);
+    }
     const shot = await send("Page.captureScreenshot", { format: "png", clip: { x: css.x, y: css.y, width: css.w, height: css.h, scale: 1 } });
     if (!shot?.data) { check(`${label}: a screenshot of the canvas`, false); continue; }
     const png = Buffer.from(shot.data, "base64");

@@ -41,6 +41,7 @@ jobs:
       - run: test/publish.sh
       - run: test/changes.sh
       - run: test/site-go.sh
+      - run: test/web-hidpi-verdict.sh
       - name: freerdp-web is pinned by a release (vX.Y.Z)
         run: build/check-release-pins.sh
       - name: The README's pins tables are current
