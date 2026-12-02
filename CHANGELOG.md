@@ -13,6 +13,18 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **FreeRDP 20261202.3** (release manager g4; freerdp-dbg-g3; RDP Kit Client 20261202.3):
+- **A codec you name is kept:** when `/gfx` names a codec, its colour or bit depth, the client gets exactly that or
+  ends the session with a message saying why (it never swaps in another); a bare `/gfx` lets the server choose.
+  `-gfx-codec-strict` is gone (it now only prints a warning). A client built without an AV1 or AV2 decoder no longer
+  offers it. A shadow server told to use HEVC 4:4:4 or 10-bit it can't encode now refuses to start, saying why;
+  a client that leaves the codec out lets the server choose.
+- **Web client:** on a Retina or 200 % screen the desktop no longer starts at half size, and the picture is drawn at
+  its real size, in full screen too (the page's canvas was backed by 4x its pixels). A new check runs the web client
+  at devicePixelRatio 2 against the Mac host.
+- **RDP Kit Client 20261202.3:** a list you changed is used exactly as it is, or the session ends with a message saying
+  why; *Default order* lets the server choose. The *If the server sends none of these* choice is gone.
+
 - **FreeRDP 20261202.1** (release manager g4; freerdp-dbg-g3; RDP Kit Client 20261202.1), which also ships everything
   of FreeRDP 20261201.4 below (its own round never published: the client's window was taller than the test screen):
 - **Web client: HEVC 4:4:4 shows the right colours again:** no green tint or harsh contrast (it was most visible in the
