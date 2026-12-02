@@ -236,8 +236,18 @@ class Driver:
             if wid:
                 return wid
             if time.monotonic() > end:
-                raise TimeoutError(f"no window {name} after {timeout} s")
+                raise TimeoutError(f"no window {name} after {timeout} s; rdp-kit-client's "
+                                   f"Log ends:\n{self.log_tail()}")
             yield 0.3
+
+    def log_tail(self, lines=12):
+        """The end of rdp-kit-client's Log pane: what it said and the client's own output
+        (the client's stdout goes there, not to a file)."""
+        try:
+            text = self.app.log.get("1.0", "end").rstrip().splitlines()
+        except Exception as e:  # noqa: BLE001 - a failure report must not fail again
+            return f"(not read: {e})"
+        return "\n".join("    " + t for t in text[-lines:]) or "    (empty)"
 
     def session(self):
         """The session's window and its middle, once it shows."""
@@ -398,8 +408,27 @@ def tk_app():
     return app
 
 
+def say_boxes():
+    """Every message box rdp-kit-client shows goes to the driver log as well, word for word: it
+    is still shown (the video has it), but a box that stops the demo is in the log too (the
+    .7 round: "too old to keep the codec list" only in the video, the log said "no window")."""
+    from tkinter import messagebox
+
+    for name in ("showerror", "showwarning", "showinfo", "askyesno", "askokcancel"):
+        shown = getattr(messagebox, name, None)
+        if shown is None:
+            continue
+
+        def box(title=None, message=None, *args, _shown=shown, _name=name, **kw):
+            say(f"{_name}: {title}: {message}")
+            return _shown(title, message, *args, **kw)
+
+        setattr(messagebox, name, box)
+
+
 def install():
     """Starts the driver once rdp-kit-client's window enters Tk's loop."""
+    say_boxes()
     plain = tk.Misc.mainloop
 
     def mainloop(self, n=0):
