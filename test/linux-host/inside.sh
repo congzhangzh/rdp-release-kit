@@ -503,6 +503,37 @@ gfx_control() {
     kill $CPID 2> /dev/null; sleep 2
     kill "$hspid" 2> /dev/null; sleep 2
 }
+# hevc_open_chroma: plain /gfx-hevc (no chroma named on the server) decides by Boss's levels (FreeRDP
+# dbg-hevc-open-hw-first): the client's named form > the server's switches > the build > the
+# start's probe, hardware first, only for an open chroma. This host has no HEVC encoder in hardware
+# (Kvazaar does both chromas), so the open choice is 4:4:4 from Kvazaar; the server says it once at
+# its start, and for each client which level decided ("(FRDP_3)": the client said it in its
+# FRDP_3 set, with the naming marker)
+hevc_open_chroma() {
+    strict_server open-chroma :2 /gfx-hevc
+    check "open-chroma: the server's start line: 4:4:4 from Kvazaar, no HEVC encoder in hardware" \
+        'grep -q -F "HEVC open chroma: 4:4:4, runtime choice, Kvazaar software (no hardware HEVC encoder)" "$OUT/open-chroma-server.log"' \
+        "$(grep -o -m1 'HEVC open chroma: .*' "$OUT/open-chroma-server.log" 2> /dev/null)"
+    local s name gfx want
+    for s in "open-chroma-open|HEVC|HEVC chroma 4:4:4, runtime choice, the client left it open (FRDP_3)" \
+        "open-chroma-i444|HEVC:i444|HEVC chroma 4:4:4, the client named it (FRDP_3)" \
+        "open-chroma-i420|HEVC:i420|HEVC chroma 4:2:0, the client offers 4:2:0 only"; do
+        name=${s%%|*}; gfx=${s#*|}; want=${gfx#*|}; gfx=${gfx%%|*}
+        local before
+        before=$(wc -l < "$OUT/open-chroma-server.log")
+        PORT_=3390 connect "$name" "/gfx:AV2:off,AV1:off,$gfx"
+        sleep 15
+        check "$name: /gfx:$gfx, the session holds" 'kill -0 $CPID'
+        check "$name: the server says \"$want\"" \
+            'tail -n +$((before + 1)) "$OUT/open-chroma-server.log" | grep -q -F "$want"' \
+            "$(tail -n +$((before + 1)) "$OUT/open-chroma-server.log" | grep -o -m1 'HEVC chroma .*')"
+        kill $CPID 2> /dev/null; sleep 2
+    done
+    check "open-chroma-open: the client sends FRDP_3 with the naming marker" \
+        'grep -q "Sending RDPGFX_CAPVERSION_FRDP_3 .*flags={HEVC_NAMING[|}]" "$OUT/open-chroma-open.wlog"' \
+        "$(grep -o -m1 'Sending RDPGFX_CAPVERSION_FRDP_3.*' "$OUT/open-chroma-open.wlog" 2> /dev/null)"
+    kill "$STRICT_PID" 2> /dev/null; sleep 2
+}
 # hevc_modes: the four modes at 1920x1080, the 8-bit fallback for a client without FRDP_3, and
 # 4:4:4 10-bit and 4:2:0 10-bit at 2560x1440 (the bit rate a QP 22 default gives there)
 hevc_modes() {
@@ -1578,6 +1609,7 @@ else
     # HEVC in its four modes from the host's software encoder (Kvazaar), on servers of their own
     hevc_modes
     codec_strict
+    hevc_open_chroma
     multimon_one "cat $OUT/server.log"
     modes_one_screen
     drive_share "cat $OUT/server.log"

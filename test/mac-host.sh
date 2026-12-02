@@ -250,6 +250,36 @@ if [ $hevc_ok = 1 ]; then
     check "hevc10: no failed HEVC decode" $ok "${n:-0} failed"
     kill $HSRV 2> /dev/null; sleep 2
 
+    # Plain /gfx-hevc (no chroma named on the server): an open chroma is the start's choice,
+    # hardware first (FreeRDP dbg-hevc-open-hw-first): 4:4:4 where VideoToolbox makes it in
+    # hardware, else 4:2:0 where it does, else 4:4:4 where Kvazaar can. The server says the choice
+    # once at its start; the Mac client offers no 4:4:4 (no decoder), so its session is 4:2:0
+    # whatever the choice, and the server says why. 8-bit, VideoToolbox's depth.
+    WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server-hevc-open.wlog "$SERVER" /bind-address:127.0.0.1 /port:4498 \
+        /sec:tls /gfx-av1 /gfx-av2:off -gfx-avc444 /gfx-hevc /codec:hevc:bit-depth:8 -auth \
+        > "$OUT/server-hevc-open.out" 2>&1 &
+    HSRV=$!
+    for i in $(seq 1 30); do listening 4498 && break; sleep 1; done
+    listening 4498 && ok=1 || ok=0
+    check "hevc-open: the server with plain /gfx-hevc listens" $ok
+    PORT=4498 session hevc-open HEVC420 /gfx:HEVC
+    open=$(grep -m1 -oE "HEVC open chroma: .*" "$OUT/server-hevc-open.wlog" 2> /dev/null)
+    case "$open" in *", runtime choice, "*) ok=1 ;; *) ok=0 ;; esac
+    check "hevc-open: the server's start line says its runtime choice" $ok "${open:-no start line}"
+    # hardware first: when VideoToolbox encodes this session's 4:2:0 in hardware, the open choice
+    # is VideoToolbox's too (4:4:4 if its probe passed, else 4:2:0), never Kvazaar's 4:4:4
+    enc=$(grep -m1 -oE "HEVC[^:]* encoder: [^ ]+ \([a-z]+\)" "$OUT/server-hevc-open.wlog" 2> /dev/null)
+    case "$enc" in
+        *"VideoToolbox (hardware)") case "$open" in *"VideoToolbox hardware"*) ok=1 ;; *) ok=0 ;; esac ;;
+        *) ok=1 ;;
+    esac
+    check "hevc-open: hardware first (VideoToolbox in hardware here, so the open choice is it)" $ok \
+        "${enc:-no encoder line}; ${open:-no start line}"
+    grep -q -F "HEVC chroma 4:2:0, the client offers 4:2:0 only" "$OUT/server-hevc-open.wlog" 2> /dev/null && ok=1 || ok=0
+    check "hevc-open: the server says the client offers 4:2:0 only" $ok \
+        "$(grep -m1 -oE 'HEVC chroma .*' "$OUT/server-hevc-open.wlog" 2> /dev/null)"
+    kill $HSRV 2> /dev/null; sleep 2
+
     # The client's order on the Mac (FreeRDP feature-shadow-gfx-client-order-v2): a client gets the
     # set it lists last of those the server serves; tk's HEVC entry gets HEVC from a server with HEVC
     # on and AV1 from one with it off (test/mac-hevc-first.sh, which the probe-mac-hevc-first
