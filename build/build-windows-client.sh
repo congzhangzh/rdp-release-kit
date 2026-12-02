@@ -36,6 +36,9 @@ WIN_TLS=openssl
 
 # shellcheck source=build/lib.sh
 . "$KIT/build/lib.sh"
+# shellcheck source=build/quic.sh
+. "$KIT/build/quic.sh"
+quic_setup
 # the compiler is behind the CMake toolchain file: name it for the stamps
 TOOLCHAIN_ID="llvm-mingw ${VERSION[llvm_mingw]}"
 mkdir -p "$OUT"
@@ -94,6 +97,14 @@ else
              make install_sw) > "$WORK/log/openssl.log" 2>&1
         stamp openssl
     fi
+fi
+# QUIC=1 (a probe switch, never a product): ngtcp2 with its OpenSSL backend, which LibreSSL has not
+if [ -n "${QUIC:-}" ]; then
+    [ "$WIN_TLS" = openssl ] || { echo "QUIC=1 needs WIN_TLS=openssl" >&2; exit 1; }
+    quic_ngtcp2 "${CROSS[@]}"
+    # FreeRDP finds ngtcp2 by pkg-config, which the cross toolchain does not find on its own:
+    # the image's, which sees the Windows libraries only (PKG_CONFIG_LIBDIR above)
+    QUIC_OPTS+=(-DPKG_CONFIG_EXECUTABLE="$(command -v pkg-config)")
 fi
 
 # Opus has no runtime NEON detection for MinGW on ARM64; AArch64 always has
@@ -345,7 +356,8 @@ configure "$WORK/build/$FREERDP" \
     -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_DAV1D=ON -DWITH_OPUS=ON -DWITH_SIMD=ON \
     -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_RC4=ON "${USB[@]}" -DUSE_UNWIND=OFF \
     -DWITHOUT_WINPR_3x_DEPRECATED=ON -DWITHOUT_FREERDP_3x_DEPRECATED=ON \
-    -DWITH_MANPAGES=OFF "${LAUNCHER[@]}" "${DEV[@]}" > "$WORK/log/freerdp.log" 2>&1
+    -DWITH_MANPAGES=OFF "${LAUNCHER[@]}" "${DEV[@]}" "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
+quic_cache_check "$WORK/build/$FREERDP"
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 [ -n "${HOST:-}" ] || grep -q -e "Found FFmpeg" -e "configuration kept" "$WORK/log/freerdp.log"
 # the TLS library chosen above, and UDP as it goes with it (CMake only warns about an option it

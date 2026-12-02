@@ -86,6 +86,9 @@ command -v nproc > /dev/null || nproc() { sysctl -n hw.logicalcpu; }
 export CC=/usr/bin/clang CXX=/usr/bin/clang++
 # shellcheck source=build/lib.sh
 . "$KIT/build/lib.sh"
+# shellcheck source=build/quic.sh
+. "$KIT/build/quic.sh"
+quic_setup
 mkdir -p "$OUT"
 
 # lib.sh's on_error finds the newest log with GNU find's -printf
@@ -134,6 +137,8 @@ if ! built openssl; then
          make install_sw) > "$WORK/log/openssl.log" 2>&1
     stamp openssl
 fi
+# QUIC=1 (a probe switch, never a product): ngtcp2 with its OpenSSL backend
+quic_ngtcp2 "${MAC[@]}"
 
 cmake_dep opus "${MAC[@]}" -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF
 cmake_dep jansson "${MAC[@]}" -DJANSSON_BUILD_DOCS=OFF -DJANSSON_WITHOUT_TESTS=ON \
@@ -253,7 +258,8 @@ configure "$WORK/build/freerdp" \
     -DWITH_JANSSON_REQUIRED=ON \
     -DWITH_SYSTEMD=OFF -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
     -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF \
-    -DWITH_MANPAGES=OFF > "$WORK/log/freerdp.log" 2>&1
+    -DWITH_MANPAGES=OFF "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
+quic_cache_check "$WORK/build/freerdp"
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 # the host's HEVC: the Azure extension, Kvazaar its encoder in software
 if [ -n "${HOST:-}" ]; then
