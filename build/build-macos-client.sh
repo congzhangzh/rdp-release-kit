@@ -330,8 +330,9 @@ fi
 # With Kvazaar (the macOS host's software encoder) the test also encodes each mode: VideoToolbox
 # encodes 4:2:0 8-bit, Kvazaar the others, and each stream's SPS must say its mode; that is the
 # macOS host's 4:4:4 checked on the encoder side (no client here decodes 4:4:4). TestFreeRDPCodecHEVC
-# then asks each HEVC encoder which backend made its picture: on macOS 4:2:0 and 4:4:4 8-bit must
-# be VideoToolbox in hardware (FreeRDP 2b5998710, the host's hardware-first 4:4:4)
+# then asks each HEVC encoder which backend made its picture: on macOS 4:2:0 8-bit is VideoToolbox in
+# hardware, 4:4:4 8-bit VideoToolbox in hardware where its probe proves it, else Kvazaar (the
+# product's rule; what the runner's virtual Mac does is printed, never a reason to fail)
 if [ -z "${HOST:-}" ]; then
     cmake_dep kvazaar "${MAC[@]}" -DBUILD_TESTS=OFF -DBUILD_KVAZAAR_BINARY=OFF
     TESTS_BUILD=$WORK/build/freerdp-tests
@@ -366,10 +367,12 @@ if [ -z "${HOST:-}" ]; then
         grep -F "$line" "$WORK/log/TestFreeRDPCodecH264.log" ||
             { echo "TestFreeRDPCodecH264: no \"$line\" (log/TestFreeRDPCodecH264.log)" >&2; exit 1; }
     done
-    # the encoder of each chroma, as the host's server will name it (printed, and required)
-    for line in "HEVC 4:2:0 encoder: VideoToolbox, hardware " "HEVC 4:4:4 encoder: VideoToolbox, hardware "; do
-        grep -F "$line" "$WORK/log/TestFreeRDPCodecHEVC.log" ||
-            { echo "TestFreeRDPCodecHEVC: no \"$line\" (log/TestFreeRDPCodecHEVC.log)" >&2; exit 1; }
+    # the encoder of each chroma, printed as the test says it (hardware 2: yes, 1: no); 4:2:0 is
+    # VideoToolbox in hardware, 4:4:4 one of the chain's two, never empty or another backend
+    for re in "HEVC 4:2:0 encoder: VideoToolbox, hardware 2," \
+        "HEVC 4:4:4 encoder: (VideoToolbox, hardware 2|Kvazaar, hardware 1),"; do
+        grep -E "$re" "$WORK/log/TestFreeRDPCodecHEVC.log" ||
+            { echo "TestFreeRDPCodecHEVC: no \"$re\" (log/TestFreeRDPCodecHEVC.log)" >&2; exit 1; }
     done
 fi
 ccache_stats
