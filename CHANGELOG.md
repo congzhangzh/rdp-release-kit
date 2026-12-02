@@ -13,6 +13,14 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **FreeRDP 20261202.8** (release manager g4; freerdp-dbg-g3):
+- **Mac host:** HEVC 4:4:4 (8-bit) can be encoded by the Mac's video hardware (VideoToolbox) instead of the processor;
+  it is used only when a test picture at start comes out as 4:4:4, otherwise Kvazaar encodes it as before. 10-bit
+  stays with Kvazaar. The Mac host's own default stays HEVC 4:2:0.
+- **Tests:** FreeRDP's TestClientRdpFile never writes into the source tree; the web check at devicePixelRatio 2 reads a
+  server that keeps its own screen size correctly; the Linux host's keys-during-an-encode check no longer fails on a
+  slow runner.
+
 - **FreeRDP 20261202.7** (release manager g4; freerdp-dbg-g3; RDP Kit Client 20261202.4):
 - **A codec you name is kept:** when `/gfx` names a codec, its colour or bit depth, the client gets exactly that or
   ends the session with a message saying why (it never swaps in another); a bare `/gfx` lets the server choose.
