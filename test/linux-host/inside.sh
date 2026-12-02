@@ -438,24 +438,32 @@ strict_server() {
     for _ in $(seq 30); do grep -q "Listening on" "$OUT/$name-server.log" 2> /dev/null && break; sleep 1; done
     STRICT_PID=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
 }
-# codec_strict: Boss's two asks (2026-12-01): the bit depth in /gfx (HEVC:i444:8, :10) and
-# /gfx-codec-strict, which ends a session whose codec, chroma or depth is not the one asked for
-# (FREERDP_ERROR_CONNECT_GFX_CODEC_STRICT, the SDL client's exit code 162; the PO's sentences)
+# codec_strict: Boss's asks (2026-12-01, 2026-12-02): the bit depth in /gfx (HEVC:i444:8, :10), and a
+# codec named with /gfx is kept or the session ends ("once specified, no fallback"; no switch for it,
+# -gfx-codec-strict is ignored with a warning): FREERDP_ERROR_CONNECT_GFX_CODEC_STRICT, the SDL
+# client's exit code 162, with the PO's sentences
 codec_strict() {
     # a server with HEVC 4:2:0 only, a client asking for 4:4:4: not started
     strict_server strict-trip :2 /gfx-hevc:i420
-    PORT_=3390 connect strict-trip /gfx:HEVC:i444 +gfx-codec-strict
+    PORT_=3390 connect strict-trip /gfx:HEVC:i444
     ends 30
     check "strict-trip: the client ends by itself with exit code 162 (strict codec)" '[ "$RC_" = 162 ]' "exit $RC_"
     check "strict-trip: it says the server can't send HEVC 4:4:4" \
         'grep -q "This server can.t send HEVC 4:4:4 (it offers .*HEVC 4:2:0" "$OUT/strict-trip.wlog"'
+    # the old off switch turns no fallback back on: the same end, and a warning
+    PORT_=3390 connect strict-off /gfx:HEVC:i444 -gfx-codec-strict
+    ends 30
+    check "strict-off: -gfx-codec-strict changes nothing, exit code 162 again" '[ "$RC_" = 162 ]' "exit $RC_"
+    check "strict-off: it says the switch is gone" \
+        'grep -q -F -- "-gfx-codec-strict is gone: leave the codec out to let the server choose" "$OUT/strict-off.wlog"'
     kill "$STRICT_PID" 2> /dev/null; sleep 2
     # the codec it can send: the session holds
     strict_server strict-hold :2 /gfx-hevc:i420
-    PORT_=3390 connect strict-hold /gfx:HEVC:i420 +gfx-codec-strict
+    PORT_=3390 connect strict-hold /gfx:HEVC:i420
     sleep 20
     check "strict-hold: HEVC 4:2:0 asked and sent, the session holds" 'kill -0 $CPID'
-    check "strict-hold: nothing tripped" '! grep -q "gfx-codec-strict is on" "$OUT/strict-hold.wlog"'
+    check "strict-hold: nothing tripped" \
+        '! grep -qE "so the (session|client) (ended|did not start)" "$OUT/strict-hold.wlog"'
     kill $CPID 2> /dev/null; sleep 2
     kill "$STRICT_PID" 2> /dev/null; sleep 2
     # HEVC:i444:8: the client offers no FRDP_3, the server (10-bit by default) sends 8-bit
@@ -469,11 +477,11 @@ codec_strict() {
     kill "$STRICT_PID" 2> /dev/null; sleep 2
     # 10-bit asked, a server set to 8-bit: the decoder tells, the session ends
     strict_server depth-trip :2 /gfx-hevc:i444 /codec:hevc:bit-depth:8
-    PORT_=3390 connect depth-trip /gfx:HEVC:i444:10 +gfx-codec-strict
+    PORT_=3390 connect depth-trip /gfx:HEVC:i444:10
     ends 30
     check "depth-trip: the client ends by itself with exit code 162 (strict codec)" '[ "$RC_" = 162 ]' "exit $RC_"
-    check "depth-trip: it says the server sent 8-bit HEVC" \
-        'grep -q "The server sent 8-bit HEVC, but you asked for 10-bit (HEVC:i444:10)" "$OUT/depth-trip.wlog"'
+    check "depth-trip: it says the server allows at most 8-bit HEVC" \
+        'grep -q "The server allows at most 8-bit HEVC, but you asked for 10-bit (HEVC:i444:10)" "$OUT/depth-trip.wlog"'
     kill "$STRICT_PID" 2> /dev/null; sleep 2
 }
 # gfx_control <name> <display> <server options> <client /gfx>: the same measure for another codec on the

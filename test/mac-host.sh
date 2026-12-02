@@ -325,6 +325,18 @@ else
         check "web AV1 4:2:0 in $b: $(grep -m1 '^RESULT ' "$OUT/web-i420-$b.log" | cut -d: -f2- | sed 's/^ //')" $ok \
             "$(grep -c '^PASS ' "$OUT/web-i420-$b.log") of $(grep -cE '^(PASS|FAIL) ' "$OUT/web-i420-$b.log") checks"
     done
+    # FreeRDP Web on a HiDPI screen (the RM, 2026-12-02: every other web test runs at device scale
+    # 1): Chrome at deviceScaleFactor 2, the window resized twice; the client asks for every pixel
+    # at 200 % (twice the canvas's CSS size), the server's monitor 0 is that size (its DEBUG log),
+    # and the canvas is no white sheet (test/web-hidpi.mjs)
+    SERVER_LOG="$OUT/server-web.wlog" OUT="$OUT/web-hidpi" CHROME="$CHROME_BIN" \
+        node "$KIT_TEST/web-hidpi.mjs" http://127.0.0.1:8082/index.html 127.0.0.1:3390 \
+        > "$OUT/web-hidpi.log" 2>&1 && ok=1 || ok=0
+    # a run that made no check proves nothing, whatever its exit code
+    grep -qE '^(PASS|FAIL) ' "$OUT/web-hidpi.log" || ok=0
+    grep -E '^(PASS|FAIL|INFO) ' "$OUT/web-hidpi.log"
+    check "web HiDPI at devicePixelRatio 2: the size in pixels at the connect and after two resizes, no white canvas" $ok \
+        "$(grep -c '^PASS ' "$OUT/web-hidpi.log") of $(grep -cE '^(PASS|FAIL) ' "$OUT/web-hidpi.log") checks"
     # HEVC 4:2:0 in FreeRDP Web: the host encodes it with VideoToolbox (WITH_GFX_AZURE), the page
     # decodes it through WebCodecs. A server of its own with /gfx-hevc:i420 (HEVC is opt-in), on the
     # same port behind the same websockify; the page asks as a user does, in Extra options
