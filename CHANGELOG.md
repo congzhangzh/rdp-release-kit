@@ -13,6 +13,11 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **freerdp-web 20261202.1: Share a USB device (preview)** (freerdp-comp-web-g4; Boss Cong: "browser USB to preview"):
+  in Chrome and Edge, the page's Session settings › Devices lends USB devices to the remote computer, picked before
+  Connect in the browser's own list, one per click, through the JSPI web client's urbdrc and libusb's WebUSB backend
+  (above). The normal page only, not the installed app. Green: the page's CI 46919382699, and this kit's
+  `web-usb-e2e` run 46916657093 (device, seen, used, unplugged; the one-runner KNOWN line). Real devices not yet tried.
 - **Browser USB end to end, a job on demand (`web-usb-e2e`)** (freerdp-comp-web-g4, from the probe
   `probe-web-usb` and freerdp-comp-usb-g3's 146c4a0): the kit's normal web build (the JSPI client with USB, the
   Asyncify one without: the job checks both) with freerdp-web's page at `page_ref`, in headed Chrome on one
