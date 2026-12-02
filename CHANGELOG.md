@@ -13,12 +13,31 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **FreeRDP 20261202.9** (release manager g4; freerdp-dbg-g3):
+- **HEVC colour, decided in order:** a client that names HEVC 4:4:4 gets 4:4:4 (in software when the video hardware
+  can't); a server started with `/gfx-hevc:i420` caps it at 4:2:0; when the client leaves the colour open and the
+  server runs plain `/gfx-hevc`, the server picks the hardware first: 4:4:4 if the video hardware encodes it, else
+  4:2:0 in hardware, else (no HEVC hardware, as on Linux and Windows today) 4:4:4 in software as before. The server
+  says its choice once at start (`HEVC open chroma: …`) and for each client, naming what decided it.
+- **The client says what you named:** our own capability set (FRDP_3) now tells the server when you named an HEVC
+  colour or bit depth, so the server doesn't guess; an older client is read from its offer as before.
+- **Known soft spot (web):** against a server that keeps its own screen size (the Mac host), after a window resize the
+  web client's picture is slightly soft (the browser rescales it); not white, not cut. A fix follows.
+- **Tests:** the host tests check the server's HEVC choice by its own lines (Linux: open, named-4:4:4 and 4:2:0-only
+  clients; Mac: the start line printed); the macOS client build runs FreeRDP's HEVC test (4:2:0 by VideoToolbox in
+  hardware; 4:4:4 by VideoToolbox or Kvazaar, printed); the web check at devicePixelRatio 2 takes its screenshots
+  where the canvas really is (they were 172 CSS pixels off after the page scrolled); TestClientCmdLine builds with
+  HEVC on and AV1/AV2 off.
+
 - **FreeRDP 20261202.8** (release manager g4; freerdp-dbg-g3):
-- **Mac host:** HEVC 4:4:4 (8-bit) can be encoded by the Mac's video hardware (VideoToolbox) instead of the processor;
-  it is used only when a test picture at start comes out as 4:4:4, otherwise Kvazaar encodes it as before. 10-bit
-  stays with Kvazaar. The Mac host's own default stays HEVC 4:2:0.
-- **Tests:** FreeRDP's TestClientRdpFile never writes into the source tree; the web check at devicePixelRatio 2 reads a
-  server that keeps its own screen size correctly; the Linux host's keys-during-an-encode check no longer fails on a
+- **Mac host:** HEVC 4:4:4 (8-bit) is encoded by the Mac's video hardware (VideoToolbox) when the Mac can do it: a
+  probe picture at start must come out as 4:4:4, otherwise Kvazaar (software, on the processor) encodes it as before.
+  Either way the client gets the 4:4:4 it asked for. 10-bit stays with Kvazaar. The Mac host's own default stays
+  HEVC 4:2:0.
+- **Tests:** FreeRDP's TestClientRdpFile never writes into the source tree; the web check at devicePixelRatio 2 now handles
+  a server that keeps its own screen size (the Mac host has no display control, so there is no resize to read): it
+  checks the size the page asked for at connect and the canvas's pixels at every step; it had failed on log lines
+  such a server never writes, not on the product; the Linux host's keys-during-an-encode check no longer fails on a
   slow runner.
 
 - **FreeRDP 20261202.7** (release manager g4; freerdp-dbg-g3; RDP Kit Client 20261202.4):
