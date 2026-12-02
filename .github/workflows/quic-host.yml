@@ -29,7 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        # x64 only for the loss cells (the PO: "x64 is enough"); both: [ubuntu-24.04, ubuntu-24.04-arm]
+        runner: [ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
@@ -59,7 +60,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        # x64 only for the loss cells (the PO: "x64 is enough"); both: [ubuntu-24.04, ubuntu-24.04-arm]
+        runner: [ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
@@ -91,7 +93,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        # x64 only for the loss cells (the PO: "x64 is enough"); both: [ubuntu-24.04, ubuntu-24.04-arm]
+        runner: [ubuntu-24.04]
         rep: [1, 2, 3]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -133,11 +136,13 @@ jobs:
           # link, a 30-packet queue, a CUBIC download beside each session; the PO's criterion: it keeps
           # at least a third). full: the same with netem's deep default queue (run 46750901339: met,
           # 62-69 %). Empty: the loss rows (table v4) and the 1 % fairness cell
-          QUIC_FAIR: transfer
+          # transfer-loss: the same at 1 % and 3 % loss (does TCP's head-of-line blocking stall the
+          # picture behind the copy where QUIC's would not? run 46932440477 had no loss: no stall)
+          QUIC_FAIR: transfer-loss
         run: |
           status=0
           ccs="cubic bbr"
-          [ "$QUIC_FAIR" != transfer ] || ccs=cubic
+          case $QUIC_FAIR in transfer*) ccs=cubic ;; esac
           for cc in $ccs; do
             QUIC_CC=$cc test/linux-host.sh quic "$(ls dl/host/freerdp-host-*-linux-*.tar.xz)" \
               "$(ls dl/client/sdl3-freerdp-*-linux-*.tar.xz)" "out/$cc" || status=1
