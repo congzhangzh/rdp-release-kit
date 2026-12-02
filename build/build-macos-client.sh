@@ -329,7 +329,9 @@ fi
 # required; the 4:4:4 modes are skipped here: VideoToolbox decodes 4:2:0 only, and no FFmpeg).
 # With Kvazaar (the macOS host's software encoder) the test also encodes each mode: VideoToolbox
 # encodes 4:2:0 8-bit, Kvazaar the others, and each stream's SPS must say its mode; that is the
-# macOS host's 4:4:4 checked on the encoder side (no client here decodes 4:4:4)
+# macOS host's 4:4:4 checked on the encoder side (no client here decodes 4:4:4). TestFreeRDPCodecHEVC
+# then asks each HEVC encoder which backend made its picture: on macOS 4:2:0 and 4:4:4 8-bit must
+# be VideoToolbox in hardware (FreeRDP 2b5998710, the host's hardware-first 4:4:4)
 if [ -z "${HOST:-}" ]; then
     cmake_dep kvazaar "${MAC[@]}" -DBUILD_TESTS=OFF -DBUILD_KVAZAAR_BINARY=OFF
     TESTS_BUILD=$WORK/build/freerdp-tests
@@ -350,7 +352,8 @@ if [ -z "${HOST:-}" ]; then
         -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF \
         -DWITH_MANPAGES=OFF > "$WORK/log/freerdp-tests.log" 2>&1
     cmake --build "$TESTS_BUILD" --target TestPrimitives TestFreeRDPCodec >> "$WORK/log/freerdp-tests.log" 2>&1
-    for t in TestPrimitives:TestPrimitivesYUV TestFreeRDPCodec:TestFreeRDPCodecH264; do
+    for t in TestPrimitives:TestPrimitivesYUV TestFreeRDPCodec:TestFreeRDPCodecH264 \
+        TestFreeRDPCodec:TestFreeRDPCodecHEVC; do
         WLOG_LEVEL=INFO WLOG_FILTER=com.freerdp.codec:DEBUG "$TESTS_BUILD/Testing/${t%%:*}" "${t#*:}" > "$WORK/log/${t#*:}.log" 2>&1 ||
             { cat "$WORK/log/${t#*:}.log" >&2; echo "${t#*:} failed" >&2; exit 1; }
         echo "${t#*:}: passed"
@@ -362,6 +365,11 @@ if [ -z "${HOST:-}" ]; then
         "testEncodeHEVCModes 4:2:0 10-bit: SUCCESS"; do
         grep -F "$line" "$WORK/log/TestFreeRDPCodecH264.log" ||
             { echo "TestFreeRDPCodecH264: no \"$line\" (log/TestFreeRDPCodecH264.log)" >&2; exit 1; }
+    done
+    # the encoder of each chroma, as the host's server will name it (printed, and required)
+    for line in "HEVC 4:2:0 encoder: VideoToolbox, hardware " "HEVC 4:4:4 encoder: VideoToolbox, hardware "; do
+        grep -F "$line" "$WORK/log/TestFreeRDPCodecHEVC.log" ||
+            { echo "TestFreeRDPCodecHEVC: no \"$line\" (log/TestFreeRDPCodecHEVC.log)" >&2; exit 1; }
     done
 fi
 ccache_stats
