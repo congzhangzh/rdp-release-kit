@@ -466,11 +466,14 @@ codec_strict() {
         '! grep -qE "so the (session|client) (ended|did not start)" "$OUT/strict-hold.wlog"'
     kill $CPID 2> /dev/null; sleep 2
     kill "$STRICT_PID" 2> /dev/null; sleep 2
-    # HEVC:i444:8: the client offers no FRDP_3, the server (10-bit by default) sends 8-bit
+    # HEVC:i444:8: the client names 8-bit in FRDP_3 (DEPTH_NAMED, no HEVC_10BIT; FreeRDP 20261202.9 sends FRDP_3
+    # whenever HEVC is on, with its naming marker), the server (10-bit by default) sends 8-bit
     strict_server depth8 :2 /gfx-hevc:i444
     PORT_=3390 connect depth8 /gfx:HEVC:i444:8
     sleep 15
-    check "depth8: the client offers no FRDP_3 (HEVC:i444:8)" '! grep -q "Sending RDPGFX_CAPVERSION_FRDP_3" "$OUT/depth8.wlog"'
+    check "depth8: the client names 8-bit in FRDP_3 (HEVC:i444:8: DEPTH_NAMED, no HEVC_10BIT)" \
+        'grep "Sending RDPGFX_CAPVERSION_FRDP_3" "$OUT/depth8.wlog" | grep -q "HEVC_DEPTH_NAMED" &&
+         ! grep "Sending RDPGFX_CAPVERSION_FRDP_3" "$OUT/depth8.wlog" | grep -q "HEVC_10BIT"'
     check "depth8: the server sends 4:4:4 8-bit" \
         'grep -q -F "HEVC 4:4:4 8-bit encoder: Kvazaar (software)" "$OUT/depth8-server.log"'
     kill $CPID 2> /dev/null; sleep 2
