@@ -158,7 +158,8 @@ if [ -z "${HOST:-}" ]; then
                 --disable-avformat --disable-avdevice --disable-avfilter --disable-swresample \
                 --enable-avcodec --enable-avutil --enable-swscale \
                 --enable-decoder=hevc,h264 --enable-parser=hevc,h264 \
-                --enable-d3d11va --enable-hwaccel=hevc_d3d11va) > "$WORK/log/ffmpeg.log" 2>&1
+                --enable-d3d11va --enable-hwaccel=hevc_d3d11va,hevc_d3d11va2) \
+                > "$WORK/log/ffmpeg.log" 2>&1
         # LGPL or nothing: configure names the licence it built for
         if ! grep -qx "License: LGPL version 2.1 or later" "$WORK/log/ffmpeg.log"; then
             echo "ffmpeg: configure did not say LGPL 2.1: $(grep '^License:' "$WORK/log/ffmpeg.log")" >&2
@@ -176,6 +177,15 @@ if [ -z "${HOST:-}" ]; then
         make -C "$WORK/build/ffmpeg" install >> "$WORK/log/ffmpeg.log" 2>&1
         stamp ffmpeg
     fi
+    # FreeRDP decodes on the GPU with a D3D11 device context: FFmpeg offers that format
+    # (AV_PIX_FMT_D3D11) under hevc_d3d11va but sets it up only with hevc_d3d11va2; with the
+    # first alone it hands back D3D11 frames it can't allocate and every HEVC picture fails on
+    # a GPU (CI runners have none, so only this check sees it). Checked on a kept build too:
+    # the build stamp doesn't follow configure's options
+    for hw in HEVC_D3D11VA HEVC_D3D11VA2; do
+        grep -q "^#define CONFIG_${hw}_HWACCEL 1" "$WORK/build/ffmpeg/config_components.h" ||
+            { echo "ffmpeg: built without the ${hw,,} hwaccel (remove $WORK/stamp/ffmpeg)" >&2; exit 1; }
+    done
     # FreeRDP's FindFFmpeg skips pkg-config on Windows: the Windows libraries FFmpeg's own
     # need (bcrypt for libavutil's random seed, ...) come from its pkg-config files
     FFMPEG_SYSLIBS=$(pkg-config --static --libs-only-l libavcodec libswscale | tr ' ' '\n' |
@@ -278,7 +288,7 @@ CODECS=(-DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF)
 USB=(-DCHANNEL_URBDRC=OFF)
 if [ -z "${HOST:-}" ]; then
     EXE_LDFLAGS="-static${FFMPEG_SYSLIBS:+ ${FFMPEG_SYSLIBS% }}"
-    # HEVC 4:2:0 decoded on the GPU through D3D11VA (FFmpeg's hevc_d3d11va hwaccel; Boss: D3D11VA
+    # HEVC 4:2:0 decoded on the GPU through D3D11VA (FFmpeg's hevc_d3d11va2 hwaccel; Boss: D3D11VA
     # only, NVDEC parked): FreeRDP's hardware path, and swscale for its NV12 -> planar copy
     CODECS=(-DWITH_GFX_AZURE=ON -DWITH_MEDIA_FOUNDATION=ON -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON
             -DWITH_DSP_FFMPEG=OFF -DWITH_SWSCALE=ON -DWITH_FFMPEG_HWACCEL=ON

@@ -54,7 +54,7 @@ $mfDecoded = 'HEVC decoder: MediaFoundation'
 $mfDeclined = 'no MediaFoundation HEVC decoder found'
 $ffDecoded = 'HEVC decoder: libavcodec (software)'
 
-# 4:2:0: the GPU through D3D11VA first (FreeRDP's D3D11VA subsystem, FFmpeg's hevc_d3d11va); where
+# 4:2:0: the GPU through D3D11VA first (FreeRDP's D3D11VA subsystem, FFmpeg's hevc_d3d11va2); where
 # it declines (no GPU HEVC Main decoder: GitHub's runners), in ONE line, Media Foundation or FFmpeg,
 # as this Windows has an HEVC decoder or not
 # the adapter's name may hold parentheses itself ("Intel(R) UHD Graphics")
