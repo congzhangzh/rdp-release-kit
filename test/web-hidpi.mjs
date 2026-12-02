@@ -137,8 +137,13 @@ try {
     const from = logs.length;
     if (step) await size(SIZES[step]);
     await sleep(step ? 9000 : 12000);  // the client waits out a resize, then the server answers
+    // the canvas's box in the document: a screenshot's clip is in document coordinates, the bounding
+    // rect in the viewport's, and the page is scrolled (the click on #go above). Without the scroll
+    // the clip was 172 CSS px too high on both rigs: the page's text above the canvas, the desktop
+    // "starting at row 344", the canvas's bottom never captured (kit mac-host-test 143459217828)
     const css = JSON.parse(await ev(`(() => { const r = document.getElementById('canvas').getBoundingClientRect();
-      return JSON.stringify({ x: r.left, y: r.top, w: r.width, h: r.height }); })()`));
+      return JSON.stringify({ x: r.left + window.scrollX, y: r.top + window.scrollY, w: r.width, h: r.height,
+        scroll: window.scrollY }); })()`));
     const want = [Math.round(css.w * DPR), Math.round(css.h * DPR)];
     const near = ([w, h]) => Math.abs(w - want[0]) <= 2 && Math.abs(h - want[1]) <= 2;  // even sizes
     // the client: its last layout line since this step began (the first step: since the start)
