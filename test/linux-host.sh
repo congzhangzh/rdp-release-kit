@@ -71,7 +71,7 @@ if [ "$MODE" = gnome ]; then
 else
     # quic: QUIC_CC (cubic, the kernel's default, or bbr) is the congestion control of both
     # transports: TCP's through this container's own network namespace (a namespaced sysctl, never
-    # the runner's), QUIC's through FreeRDP's FREERDP_QUIC_CC
+    # the runner's), QUIC's through the server's /quic-cc (FreeRDP feature-quic-cc)
     CC_OPTS=()
     if [ "$MODE" = quic ]; then
         CC_OPTS=(--sysctl "net.ipv4.tcp_congestion_control=${QUIC_CC:-cubic}" -e "QUIC_CC=${QUIC_CC:-cubic}"

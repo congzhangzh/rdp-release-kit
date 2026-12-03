@@ -20,9 +20,9 @@ permissions:
   contents: read
 
 env:
-  # feature-quic-3387 on the fork (12 commits on integration-all-next89 25b9e6756: + each frame's
-  # acknowledgement delay at DEBUG, + FREERDP_QUIC_CC for QUIC on CUBIC)
-  FREERDP_DEFAULT: 8fb76edea262eb635c146a6bdd7dc2e47500150a
+  # feature-quic-cc on the fork: feature-quic-3387 rebased on release-20261202.23 (9214fd9ac) + the
+  # congestion control by levels (/quic-cc on both ends; each end logs the algorithm and the level)
+  FREERDP_DEFAULT: 1aea3c5cd5c1f228951ec436a3450cd0e02c6433
 
 jobs:
   client:
@@ -126,7 +126,7 @@ jobs:
           echo "available: $(cat /proc/sys/net/ipv4/tcp_available_congestion_control)"
           echo "runner default after: $(cat /proc/sys/net/ipv4/tcp_congestion_control)"
       # both transports on CUBIC, then both on BBR (TCP: the container's namespaced sysctl;
-      # QUIC: FREERDP_QUIC_CC): the four rows that split "QUIC" from "BBR"
+      # QUIC: the server's /quic-cc): the four rows that split "QUIC" from "BBR"
       - name: QUIC against TCP under loss, CUBIC then BBR
         env:
           PODMAN: /usr/local/bin/podman-root

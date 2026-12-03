@@ -272,7 +272,12 @@ udp_loss() {
 # One RECORD per session, with its log names, also in out/quic-compare.txt; the QUIC sessions must
 # say "QUIC connection" (no TCP fallback).
 # QUIC_CC (linux-host.sh: cubic or bbr) is both transports' congestion control: TCP's is this
-# namespace's sysctl (checked here), QUIC's FREERDP_QUIC_CC; each RECORD names it.
+# namespace's sysctl (checked here), QUIC's the server's /quic-cc (the picture's sender; FreeRDP
+# feature-quic-cc) and the client's FREERDP_QUIC_CC (its own sending only); each RECORD names it.
+# Every QUIC session checks that both ends name it: the server "congestion control BBR (/quic-cc)",
+# the client "BBR here (FREERDP_QUIC_CC), the server sends with BBR (its choice)". One more QUIC
+# session checks the client's own level: /quic-cc:<the other one> must be what the server sends with
+# ("the client named it" / "as asked").
 # Then a fairness cell at 1 % loss behind a shared 20 Mbit/s (netem rate): each way's session with a
 # competing CUBIC bulk download (bulk.py) through the same link: the session's frames/s and worst ack,
 # the download's received rate (what a BBR session leaves a CUBIC neighbour).
@@ -281,14 +286,27 @@ udp_loss() {
 # 64 KiB GSO segments (table v2, run 46733287682: TCP 3-4x fewer, bigger packets, the same % not the
 # same loss). This is the container's own network namespace (linux-host.sh: podman gives it one),
 # never the runner's.
+# quic_cc_named <session> <server log line before it> <server's words> <client's words>: both ends
+# of a QUIC session named its congestion control (FreeRDP feature-quic-cc: "QUIC connection:
+# congestion control <server's words>" on the server, "congestion control <client's words>" on the client)
+quic_cc_named() {
+    local name=$1 before=$2 sw=$3 cw=$4
+    check "$name: the server names its congestion control: $sw" \
+        'tail -n +$((before + 1)) "$OUT/quic-server.log" | grep -qF "QUIC connection: congestion control $sw"' \
+        "$(tail -n +$((before + 1)) "$OUT/quic-server.log" | grep -o 'QUIC connection: congestion control.*' | head -1)"
+    check "$name: the client names both ends: $cw" 'grep -qF "congestion control $cw" "$OUT/$name.wlog"' \
+        "$(grep -o 'congestion control [A-Za-z]* here.*' "$OUT/$name.wlog" | head -1)"
+}
 quic_compare() {
     local loss way name qx qargs before kb0 kb1 f0 f1 kbps fps keys qpid ok ack drops t0 t1 frozen cc tcpcc bulk bpid
     cc=${QUIC_CC:-cubic}
     export FREERDP_QUIC_CC=$cc
     tcpcc=$(cat /proc/sys/net/ipv4/tcp_congestion_control)
-    check "quic: both transports on $cc (TCP: this namespace's sysctl; QUIC: FREERDP_QUIC_CC)" \
+    local ccname othercc othername
+    case $cc in bbr) ccname=BBR othercc=cubic othername=CUBIC ;; *) ccname=CUBIC othercc=bbr othername=BBR ;; esac
+    check "quic: both transports on $cc (TCP: this namespace's sysctl; QUIC: the server's /quic-cc)" \
         '[ "$tcpcc" = "$cc" ]' "net.ipv4.tcp_congestion_control = $tcpcc; available: $(cat /proc/sys/net/ipv4/tcp_available_congestion_control)"
-    echo "RECORD  quic-compare cc $cc: TCP $tcpcc (sysctl), QUIC $cc (FREERDP_QUIC_CC)" | tee -a "$OUT/quic-compare.txt"
+    echo "RECORD  quic-compare cc $cc: TCP $tcpcc (sysctl), QUIC $cc (the server's /quic-cc)" | tee -a "$OUT/quic-compare.txt"
     ip link set dev lo mtu 1500 2> "$OUT/lo-link.log"
     ip link set dev lo gso_max_size 1500 gso_max_segs 1 2>> "$OUT/lo-link.log"
     ip -d link show dev lo > "$OUT/lo-link.txt" 2>&1
@@ -307,7 +325,7 @@ quic_compare() {
     as "WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
         WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=quic-server.log \
         WLOG_FILTER=com.freerdp.server.shadow.input:DEBUG,com.freerdp.server.shadow.frames:DEBUG \
-        FREERDP_QUIC_CC=$cc DISPLAY=:96 nohup $qargs /quic:3387 $mt /gfx-stats-period:5 /subsystem:x11 > $OUT/quic-server.out 2>&1 &"
+        DISPLAY=:96 nohup $qargs /quic:3387 /quic-cc:$cc $mt /gfx-stats-period:5 /subsystem:x11 > $OUT/quic-server.out 2>&1 &"
     for _ in $(seq 30); do grep -q "listening for RDP over QUIC" "$OUT/quic-server.log" 2> /dev/null && break; sleep 1; done
     qpid=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
     check "quic: one server offers TCP 3390 and RDP over QUIC on UDP 3387" \
@@ -341,6 +359,7 @@ quic_compare() {
             if [ $way = quic ]; then
                 check "$name: the client is on QUIC (no TCP fallback)" \
                     'grep -q "QUIC connection to 127.0.0.1:3387" "$OUT/$name.wlog"'
+                quic_cc_named "$name" "$before" "$ccname (/quic-cc)" "$ccname here (FREERDP_QUIC_CC), the server sends with $ccname (its choice)"
             fi
             # 20 s of a video's load: the animation over the whole screen
             as "DISPLAY=:96 GDK_BACKEND=x11 GSK_RENDERER=cairo nohup dbus-run-session -- \
@@ -385,6 +404,15 @@ quic_compare() {
             kill $CPID 2> /dev/null; sleep 2
         done
     done
+    # the client's own level: it names the other congestion control, the server must send with it
+    if [ -z "${QUIC_FAIR:-}" ]; then
+        tc qdisc del dev lo root 2> /dev/null
+        before=$(wc -l < "$OUT/quic-server.log")
+        PORT_=3390 connect qcc-named /gfx:AV2:off /multitransport:tcp-only /quic:3387 /quic-cc:$othercc
+        for _ in $(seq 40); do tail -n +$((before + 1)) "$OUT/quic-server.log" | grep -q "is activated" && break; sleep 1; done
+        quic_cc_named qcc-named "$before" "$othername (the client named it)" "$othername here (/quic-cc), the server sends with $othername (as asked)"
+        kill $CPID 2> /dev/null; sleep 2
+    fi
     case ${QUIC_FAIR:-} in full | shallow) ;; transfer) quic_transfer 20 qx ;;
         transfer-loss) quic_transfer 20 qxl1 1 && quic_transfer 20 qxl3 3 ;; *) quic_fair 1 20 qf1 ;; esac
     # the worst case for a neighbour (QUIC_FAIR=full): no loss, a full 8 Mbit/s bottleneck, netem's
