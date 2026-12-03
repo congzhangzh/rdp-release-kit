@@ -675,6 +675,37 @@ screens_pick() {
         '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary, shared); 2: 1024x768 at 0,0" ]' "$line"
     kill $CPID 2> /dev/null; sleep 2
 }
+# Piece 3, the top bar (the SDL client's /sdl-topbar, FreeRDP 20261202.20 and newer), pinned so it is
+# open from the start (the plan's done-when: a CI screenshot of the bar). Its layout lines in the
+# client's log (DEBUG, com.freerdp.client.SDL.topbar: 'top bar item "<text>" at x,y', each item's
+# centre in the window's pixels); a screenshot of the client's own window in the artifact
+# (topbar.png); one pixel: the "Pinned" item's top edge is its blue, 0x1E5A9A at alpha 0xE0 over the
+# bar's dark at 0xE8, which leaves about 29,82,140 over any desktop (black 28,81,138, white
+# 31,84,141): not the session under it, a blue wallpaper included
+topbar_pinned() {
+    if ! "$CLIENT" /help 2>&1 | grep -q "sdl-topbar"; then
+        record "topbar: the client has no /sdl-topbar (older than FreeRDP 20261202.20), nothing to show"
+        return
+    fi
+    connect topbar /gfx:AV2:off /sdl-topbar:pin
+    sleep 15
+    local wid xy x px
+    wid=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
+    DISPLAY=:99 import -window "${wid:-root}" "$OUT/topbar.png" 2> /dev/null
+    xy=$(grep -oE 'top bar item "Pinned" at [0-9]+,[0-9]+' "$OUT/topbar.wlog" 2> /dev/null | tail -1 |
+        grep -oE '[0-9]+,[0-9]+$')
+    x=${xy%,*}
+    px=$(convert "$OUT/topbar.png" -crop "1x1+${x:-0}+2" \
+        -format "%[fx:int(255*r)] %[fx:int(255*g)] %[fx:int(255*b)]" info: 2> /dev/null)
+    check "topbar: /sdl-topbar:pin lays the bar out (its \"Pinned\" item in the client's log)" '[ -n "$xy" ]' \
+        "$(grep -c 'top bar item' "$OUT/topbar.wlog" 2> /dev/null) item lines, Pinned at ${xy:-none}"
+    check "topbar: the screenshot shows the pinned bar (topbar.png: the Pinned item's blue at its top edge)" \
+        'read -r tb_r tb_g tb_b <<< "$px" && [ -n "$tb_b" ] &&
+         [ $(( (tb_r - 29) * (tb_r - 29) + (tb_g - 82) * (tb_g - 82) + (tb_b - 140) * (tb_b - 140) )) -le 300 ]' \
+        "pixel ${x:-?},2 in the window: ${px:-none} (window ${wid:-not found, the root})"
+    kill $CPID 2> /dev/null; sleep 2
+}
+
 codec_strict() {
     # a server with HEVC 4:2:0 only, a client asking for 4:4:4: not started
     strict_server strict-trip :2 /gfx-hevc:i420
@@ -1880,6 +1911,7 @@ else
     codec_strict
     abilities_told
     screens_told
+    topbar_pinned
     hevc_open_chroma
     multimon_one "cat $OUT/server.log"
     modes_one_screen
