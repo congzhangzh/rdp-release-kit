@@ -13,6 +13,13 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-03
 
+- **RDP over QUIC, the one QUIC release** (freerdp-comp-udp-g5; Boss Cong: "merge this 3 to 1"). FreeRDP
+  release-20261203.9 (integration-all-next116 = release-20261203.8 + 1): each connection says its transport in one INFO
+  line, "connected over QUIC (UDP <host>:<port>, BBRv3)" or "over TCP: QUIC got no answer at <host>:<port> in N s (a
+  first connection starts the server's QUIC: the next one can use it)", never a silent fallback; the SDL bar's Info has a
+  Transport row, and the web page's copy of the statistics gets it too. With it: rdp-kit-server `install --enable-quic`
+  and rdp-kit-client's "Use QUIC when the server offers it" (disabled, with the reason, through SSH or a proxy).
+  pins.notes +416.
 - **RDP over QUIC in the products (opt-in)** (freerdp-comp-udp-g5; Boss Cong: "make QUIC part of the product, so the
   next client and server can enable it easily"). FreeRDP release-20261203.8 (integration-all-next115 = release-20261203.6
   + the 18 QUIC commits (release-20261203.7) + 3): the session manager takes `--quic[=port]` (UDP 3387 by default) and
