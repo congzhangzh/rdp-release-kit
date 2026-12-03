@@ -494,8 +494,94 @@ screens_told() {
         check "screens: the session holds" 'kill -0 $CPID'
     fi
     kill $CPID 2> /dev/null; sleep 2
+    # 4b: the client picks screen 2 of 2 (/server-screens:2, numbered from 1), no reconnect
+    if [ "$can" -ge 1 ] 2> /dev/null && "$CLIENT" /help 2>&1 | grep -q "server-screens"; then
+        screens_pick
+    elif [ "$can" -ge 1 ] 2> /dev/null; then
+        record "screens-pick: the client has no /server-screens (older than 4b), nothing to pick"
+    fi
     kill "$STRICT_PID" 2> /dev/null; sleep 2
     kill "$xpid" 2> /dev/null
+}
+# gnome_pick (4b, shadow-g11, 2026-12-02): GNOME's own monitors (not the virtual ones a sesman session
+# makes), two of them (headless: 1280x800, 1024x768 at 1280,0), the shadow on Mutter recording the
+# primary by its connector; the SDL client with /server-screens:2 picks the second: the server records
+# Meta-1 instead in the running session, the client gets a Reset Graphics to 1024x768, PICKED done and
+# the list with screen 2 shared. Stops tester's GNOME and the sesman shadow first (the headless part
+# that follows stops them anyway); an older server or client is recorded
+gnome_pick() {
+    if ! "$CLIENT" /help 2>&1 | grep -q "server-screens"; then
+        record "gnome-pick: the client has no /server-screens (older than 4b), nothing to pick"
+        return
+    fi
+    as "systemctl --user stop freerdp-sesman-shadow.service gnome-shell-test.service" >> "$OUT/units.log" 2>&1
+    as "systemd-run --user --unit=gnome-shell-pick --setenv=XDG_SESSION_TYPE=wayland \
+        gnome-shell --headless --unsafe-mode --virtual-monitor 1280x800 --virtual-monitor 1024x768" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 90); do has_name org.gnome.Mutter.RemoteDesktop && break; sleep 1; done
+    for _ in $(seq 60); do
+        t0=$(date +%s%N)
+        as "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
+            --method org.gnome.Mutter.DisplayConfig.GetCurrentState" > /dev/null 2>&1
+        t1=$(date +%s%N)
+        [ $(((t1 - t0) / 1000000)) -lt 1000 ] && break
+    done
+    as "systemd-run --user --unit=gnome-pick-shadow --setenv=WLOG_LEVEL=INFO --setenv=WLOG_APPENDER=FILE \
+        --setenv=WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT --setenv=WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=gnome-pick-server.log \
+        $SERVER /subsystem:Mutter /bind-address:127.0.0.1 /port:3390 /sec:tls" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 30); do grep -q "Listening on" "$OUT/gnome-pick-server.log" 2> /dev/null && break; sleep 1; done
+    PORT_=3390 connect gnome-pick /astats /server-screens:2
+    sleep 25
+    local line
+    line=$(grep -ohE "server screens: .{0,200}" "$OUT/gnome-pick.wlog" 2> /dev/null | tail -1)
+    if ! grep -q "server pick " "$OUT/gnome-pick.wlog" 2> /dev/null; then
+        record "gnome-pick: the server answers no pick (older than 4b); its list: $line"
+    else
+        check "gnome-pick: the server records the second monitor instead" \
+            'grep -q "a client picked Meta-1: recording it instead" "$OUT/gnome-pick-server.log"'
+        check "gnome-pick: the client is told done" 'grep -q "server pick 1: done" "$OUT/gnome-pick.wlog"'
+        check "gnome-pick: the picture is that monitor's size (Reset Graphics 1024x768)" \
+            'grep -q "RecvResetGraphicsPdu: width: 1024 height: 768" "$OUT/gnome-pick.wlog"'
+        check "gnome-pick: the new list flags screen 2 shared, at 1280,0" \
+            '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary); 2: 1024x768 at 1280,0 (shared)" ]' "$line"
+        check "gnome-pick: the same session holds" 'kill -0 $CPID'
+    fi
+    kill $CPID 2> /dev/null; sleep 2
+    as "systemctl --user stop gnome-pick-shadow.service gnome-shell-pick.service" >> "$OUT/units.log" 2>&1
+}
+# screens_pick (4b, shadow-g11, 2026-12-02): on screens_told's server (Xvfb :7, two screens, the first
+# shared): a pick while another client is connected is refused (the picture is the server's, every
+# client sees it), then a lone client's pick of screen 2 makes the picture that screen's size by a Reset
+# Graphics, the server answers "done" and the list flags screen 2 shared. A server older than 4b ignores
+# the pick: recorded
+screens_pick() {
+    local first line
+    PORT_=3390 connect pick-first /astats
+    first=$CPID
+    sleep 8
+    PORT_=3390 connect pick-other /astats /server-screens:2
+    sleep 10
+    if ! grep -q "server pick " "$OUT/pick-other.wlog" 2> /dev/null; then
+        record "screens-pick: the server answers no pick (older than 4b)"
+        kill $CPID $first 2> /dev/null; sleep 2
+        return
+    fi
+    check "screens-pick: refused while another client is connected" \
+        'grep -q "server pick 1: another session shares this picture" "$OUT/pick-other.wlog"'
+    check "screens-pick: the first client still sees screen 1 (1280x800)" \
+        '! grep -q "a client picked the screens shared" "$OUT/screens-server.log"'
+    kill $CPID $first 2> /dev/null; sleep 3
+    PORT_=3390 connect pick /astats /server-screens:2
+    sleep 15
+    line=$(grep -ohE "server screens: .{0,200}" "$OUT/pick.wlog" 2> /dev/null | tail -1)
+    check "screens-pick: the server took the pick of screen 2" \
+        'grep -q "a client picked the screens shared: screen 2" "$OUT/screens-server.log"'
+    check "screens-pick: the client is told done" 'grep -q "server pick 1: done" "$OUT/pick.wlog"'
+    check "screens-pick: the picture is screen 2's size (Reset Graphics 1024x768)" \
+        'grep -q "RecvResetGraphicsPdu: width: 1024 height: 768" "$OUT/pick.wlog"'
+    check "screens-pick: the new list flags screen 2 shared" \
+        '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary); 2: 1024x768 at 0,0 (shared)" ]' "$line"
+    check "screens-pick: the same session holds (the new size came by Reset Graphics)" 'kill -0 $CPID'
+    kill $CPID 2> /dev/null; sleep 2
 }
 codec_strict() {
     # a server with HEVC 4:2:0 only, a client asking for 4:4:4: not started
@@ -1414,6 +1500,7 @@ if [ "$MODE" = gnome ]; then
     as "pkill -x foot"
     check "sesman udp: the session manager still runs" '[ "$(systemctl show freerdp-shadow-sesman -p ActiveState --value)" = active ]'
 
+    gnome_pick
     # headless: other, now in the unit's group freerdp-headless, gets a GNOME of
     # its own. tester's GNOME stops first: a rootless podman counts every
     # container's inotify instances against one host user (128), too few for two
