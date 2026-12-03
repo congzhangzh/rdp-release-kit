@@ -456,11 +456,11 @@ abilities_told() {
         record "abilities: the server has no probe line (older than 2a), nothing to check"
     else
         can=$(grep -c "server can: " "$OUT/abilities.wlog" 2> /dev/null)
-        line=$(grep -ohE "server can: .{0,240}" "$OUT/abilities.wlog" 2> /dev/null | head -1)
+        line=$(grep -ohE "server can: .*" "$OUT/abilities.wlog" 2> /dev/null | head -1)
         record "abilities: $probed"
         check "abilities: the server lists HEVC 4:4:4 10-bit from Kvazaar, offered" \
             'grep "abilities probed" "$OUT/abilities-server.log" | grep -q -F "HEVC 4:4:4 10-bit: Kvazaar (software)"' \
-            "$(grep -ohE 'abilities probed.{0,240}' "$OUT/abilities-server.log" | head -1)"
+            "$(grep -ohE 'abilities probed.*' "$OUT/abilities-server.log" | head -1)"
         check "abilities: the client logs the server's list once" '[ "$can" = 1 ]' "$can lines"
         check "abilities: the client's list has HEVC 4:4:4 10-bit from Kvazaar" \
             'printf "%s" "$line" | grep -q -F "HEVC 4:4:4 10-bit: Kvazaar (software)"' "$line"
@@ -482,7 +482,7 @@ screens_told() {
     PORT_=3390 connect screens /astats
     sleep 12
     can=$(grep -c "server screens: " "$OUT/screens.wlog" 2> /dev/null)
-    line=$(grep -ohE "server screens: .{0,200}" "$OUT/screens.wlog" 2> /dev/null | head -1)
+    line=$(grep -ohE "server screens: .*" "$OUT/screens.wlog" 2> /dev/null | head -1)
     if ! grep -q "server can: " "$OUT/screens.wlog" 2> /dev/null; then
         record "screens: the server tells no abilities (older than 2a), nothing to check"
     elif [ "$can" = 0 ]; then
@@ -532,7 +532,7 @@ gnome_pick() {
     PORT_=3390 connect gnome-pick /astats /server-screens:2
     sleep 25
     local line
-    line=$(grep -ohE "server screens: .{0,200}" "$OUT/gnome-pick.wlog" 2> /dev/null | tail -1)
+    line=$(grep -ohE "server screens: .*" "$OUT/gnome-pick.wlog" 2> /dev/null | tail -1)
     if ! grep -q "server pick " "$OUT/gnome-pick.wlog" 2> /dev/null; then
         record "gnome-pick: the server answers no pick (older than 4b); its list: $line"
     else
@@ -572,7 +572,7 @@ screens_pick() {
     kill $CPID $first 2> /dev/null; sleep 3
     PORT_=3390 connect pick /astats /server-screens:2
     sleep 15
-    line=$(grep -ohE "server screens: .{0,200}" "$OUT/pick.wlog" 2> /dev/null | tail -1)
+    line=$(grep -ohE "server screens: .*" "$OUT/pick.wlog" 2> /dev/null | tail -1)
     check "screens-pick: the server took the pick of screen 2" \
         'grep -q "a client picked the screens shared: screen 2" "$OUT/screens-server.log"'
     check "screens-pick: the client is told done" 'grep -q "server pick 1: done" "$OUT/pick.wlog"'
@@ -1215,7 +1215,7 @@ if [ "$MODE" = gnome ]; then
     # /astats: the server's screens and abilities on Mutter, recorded (4a, 2a)
     connect av1 /gfx:AV2:off /astats
     sleep 10
-    record "av1 (Mutter): $(grep -ohE 'server screens: .{0,200}' "$OUT/av1.wlog" 2> /dev/null | head -1)"
+    record "av1 (Mutter): $(grep -ohE 'server screens: .*' "$OUT/av1.wlog" 2> /dev/null | head -1)"
     record "av1 (Mutter): $(grep -ohE 'server can: .{0,300}' "$OUT/av1.wlog" 2> /dev/null | head -1)"
     check "av1: the client is logged in (PAM, the session's owner)" 'journal | grep -q "is activated"'
     check "input through libei (Mutter's ConnectToEIS)" 'journal | grep -q "input through libei"'
