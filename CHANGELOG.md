@@ -13,6 +13,17 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-03
 
+- **FreeRDP 20261203.6 and FreeRDP Web 20261203.3: pick the server's screens from the web page, and saved hosts remember**
+  (freerdp-comp-web-g5; plan step 4, web rows W2 and W3). The toolbar's "Server screens" picks which of the server's screens the page shows, live,
+  without a reconnect (refusals are said, with the reason); it is hidden when the server or the client can't pick.
+  FreeRDP: the web client sends the pick from its own thread, so the page never waits on the channel, and a new
+  picture size reaches the page at the next frame (a quick second pick on a still screen kept the old size). Kit:
+  the web login cells check W0 to W2 against xrdp (no lists, no picker), and a new shadow cell runs the page against
+  our own FreeRDP shadow server with two screens: the lists, the live pair, a pick of screen 2 (1280x800 to
+  1024x768, the same session). release-20261203.6 = integration-all-next113 = release-20261203.4 + 2; pins.notes
+  +394. Page 20261203.3 (W3): each saved host keeps its server's abilities and screens in the browser (never a password; tied to
+  the address, with the date); Video marks each codec with what the server could do last time, and Server screens ticks are
+  asked for as soon as the next session's server tells its list: a hint, never a block. Its Chrome job tests it with no server.
 - **FreeRDP 20261203.4 and FreeRDP Web 20261203.1: the web page shows what each end can** (freerdp-comp-web-g5;
   plan step 2, web rows W0 and W1). The page's Info has four new rows: the codec pair in use (the server's encoder
   and the browser's decoder), what this server can (a codec this browser can't play is marked), what this browser
