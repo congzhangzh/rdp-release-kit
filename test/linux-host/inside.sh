@@ -500,8 +500,49 @@ screens_told() {
     elif [ "$can" -ge 1 ] 2> /dev/null; then
         record "screens-pick: the client has no /server-screens (older than 4b), nothing to pick"
     fi
+    if [ "$can" -ge 1 ] 2> /dev/null && "$CLIENT" /help 2>&1 | grep -qF "[,windows]"; then
+        screens_close
+    elif [ "$can" -ge 1 ] 2> /dev/null; then
+        record "screens-close: the client has no /server-screens:...,windows (older than FreeRDP 20261202.21)"
+    fi
     kill "$STRICT_PID" 2> /dev/null; sleep 2
     kill "$xpid" 2> /dev/null
+}
+# screens_close (Q1, the product owner 2026-12-03; FreeRDP 20261203.2): on screens_told's server, a
+# window per screen (/server-screens:1,2,windows); closing screen 2's window as a window manager's close
+# button does (WM_DELETE_WINDOW, /t/wm_delete.py; xdotool's windowclose destroys the window instead)
+# drops that screen from the pick, live: the client says so, the server shares screen 1 alone, the
+# session holds; closing the last window ends the client by itself. A client from before 20261203.2
+# ends at the first close (no "closed:" line): recorded
+screens_close() {
+    local w
+    PORT_=3390 connect close /astats /server-screens:1,2,windows
+    sleep 15
+    # --all: xdotool search matches any one condition by default
+    w=$(DISPLAY=:99 xdotool search --all --pid $CPID --name "screen 2\$" 2> /dev/null | tail -1)
+    if [ -z "$w" ]; then
+        check "screens-close: a window named for screen 2" 'false' \
+            "windows: $(for i in $(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null); do printf '"%s" ' "$(DISPLAY=:99 xdotool getwindowname "$i")"; done)"
+        kill $CPID 2> /dev/null; sleep 2
+        return
+    fi
+    DISPLAY=:99 python3 /t/wm_delete.py "$w"
+    sleep 8
+    if ! kill -0 $CPID 2> /dev/null && ! grep -q " closed: no longer shown" "$OUT/close.wlog" 2> /dev/null; then
+        record "screens-close: closing one window ended the client (older than FreeRDP 20261203.2)"
+        return
+    fi
+    check "screens-close: closing screen 2's window keeps the session" 'kill -0 $CPID'
+    check "screens-close: the client says screen 2 left the pick" \
+        'grep -q "screen 2 closed: no longer shown (the bar.s Screens brings it back)" "$OUT/close.wlog"'
+    check "screens-close: the server shares screen 1 alone (the new pick, live)" \
+        'grep -q "a client picked the screens shared: screen 1\$" "$OUT/screens-server.log"'
+    check "screens-close: the server's answer is not a refusal" '! grep -q "the server still sends screen" "$OUT/close.wlog"'
+    w=$(DISPLAY=:99 xdotool search --all --onlyvisible --pid $CPID --name "screen 1\$" 2> /dev/null | tail -1)
+    DISPLAY=:99 python3 /t/wm_delete.py "${w:-0}"
+    ends 10
+    check "screens-close: closing the last window ends the client by itself" \
+        '[ "$RC_" != 143 ] && grep -q "the last window closed: the session ends" "$OUT/close.wlog"' "exit code $RC_"
 }
 # gnome_pick (4b, shadow-g11, 2026-12-02): GNOME's own monitors (not the virtual ones a sesman session
 # makes), two of them (headless: 1280x800, 1024x768 at 1280,0), the shadow on Mutter recording the
