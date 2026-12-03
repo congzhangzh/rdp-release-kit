@@ -11,6 +11,19 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-03
+
+- **FreeRDP 20261203.2: the top bar in each window, near a corner if you like; closing a screen's window** (freerdp-comp-sdl-g4; the
+  product owner's check of 20261203.2). With a window for each server screen, each window has its own handle and
+  the open or pinned bar shows in the window the pointer is in. `/sdl-topbar:[on|off|pin][,left|right]` puts the
+  handle near a corner instead of the top centre (64 px from the edge, so GNOME's clock and hot corner stay
+  reachable); a bad value is refused. Kit: the xorg cell connects with the bar pinned, checks its log line and one
+  pixel of the bar, and keeps the window's picture (topbar.png in the job's artifact), plan row 3's proof.
+  Closing one screen's window drops that screen live (the server stops sharing it, the other windows go on; the
+  bar's Screens brings it back; a refused change is said in the log, the last window ends the session), the
+  product owner's answer. release-20261203.2 = integration-all-next109 = release-20261202.23 + 3 (.1 was never
+  pinned); pins.notes +390.
+
 ## 2026-12-02
 
 - **FreeRDP 20261202.23: a window for each of the server's screens, and a top bar** (freerdp-comp-shadow-g11 and
