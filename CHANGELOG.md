@@ -13,6 +13,18 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **FreeRDP 20261202.21: a window for each of the server's screens, and a top bar** (freerdp-comp-shadow-g11 and
+  freerdp-comp-sdl-g4; plan steps 4c and 3). The shadow server shares any set of picked screens, each as its own
+  surface at its place (X11: cut from the picture; Mutter: one recording of each picked monitor, a stream Mutter
+  ends is recorded again); `/server-screens:1,3,windows` (or `:windows`) opens a window for each, sized to its
+  screen and named after it. Old clients get the same surfaces in one window, or one per monitor with /multimon.
+  The SDL client has a thin bar at the top: a small handle in the top centre opens it (never the whole edge, so the
+  remote desktop's own top bar stays reachable), with the server's screens, fit or 1:1, the codec pair, full
+  screen, the USB and camera state, Ctrl+Alt+Del, disconnect (asks once) and a pin; `/sdl-topbar:on|off|pin`, on by
+  default (off in the browser). Also: a /multimon window that follows the server shows its new picture at once.
+  Kit: gnome_some (GNOME with three monitors, the client picks 1 and 3, two windows). Not yet shown live: scales
+  other than 1, a real window manager placing the windows, the bar's full-screen switch, Windows and Mac;
+  release-20261202.21 = integration-all-next105 = release-20261202.20 + 5; pins.notes +385.
 - **FreeRDP 20261202.20: the server's screens, and which of them you see** (freerdp-comp-shadow-g11 and
   freerdp-comp-sdl-g4; plan step 4, pieces a and b). The shadow server tells each client its screens over the
   statistics channel (number, size, place, primary, shared; again when they change), and a client can pick which
