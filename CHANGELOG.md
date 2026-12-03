@@ -13,6 +13,13 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-03
 
+- **FreeRDP 20261203.10: no false "AV1 encoder" errors on a client; QUIC's fallback through a dropping firewall checked**
+  (freerdp-comp-udp-g5; the product owner's must-fix-small). release-20261203.10 = integration-all-next117 =
+  release-20261203.9 + 1: a client answers "which codecs do I decode" without creating encoders, so a build without libaom
+  no longer logs "AV1 encoder requires libaom, recompile …" twice at each session start; a failed one-time setup no
+  longer carries on. Kit: the Linux host test drops UDP 3387 both ways and checks that a client with /quic says "over
+  TCP: QUIC got no answer at 127.0.0.1:3387 in N s" within about 5 s (the cap) and holds the session over TCP.
+  pins.notes +417.
 - **RDP over QUIC, the one QUIC release** (freerdp-comp-udp-g5; Boss Cong: "merge this 3 to 1"). FreeRDP
   release-20261203.9 (integration-all-next116 = release-20261203.8 + 1): each connection says its transport in one INFO
   line, "connected over QUIC (UDP <host>:<port>, BBRv3)" or "over TCP: QUIC got no answer at <host>:<port> in N s (a
