@@ -1700,6 +1700,30 @@ if [ "$MODE" = gnome ]; then
         'kill -0 $CPID && [ "${n1:-0}" -ge 20 ] && [ $((n2 - n1)) -gt 5 ]' "$n1 then $n2; $(codecs sesman-quic)"
     record "quic: the client's line: $(grep -o "QUIC connection to [^:]*:3387.*" "$OUT/sesman-quic.wlog" 2> /dev/null | head -1)"
     kill $CPID 2> /dev/null; sleep 2
+    # DROP (the product owner's check): UDP to and from 3387 dropped (tc on lo), TCP untouched. A
+    # client asking for QUIC waits at most 5 s for an answer (transport.c: MIN(timeout, 5000)), no
+    # ICMP coming back to cut it short; it says so with the seconds it waited (FreeRDP .9's line,
+    # never a silent fallback) and connects over TCP
+    dropped=0
+    if tc qdisc add dev lo root handle 1: prio 2> "$OUT/tc-quic.log" &&
+        tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip protocol 17 0xff \
+            match ip dport 3387 0xffff action drop 2>> "$OUT/tc-quic.log" &&
+        tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip protocol 17 0xff \
+            match ip sport 3387 0xffff action drop 2>> "$OUT/tc-quic.log"; then
+        dropped=1
+    fi
+    connect sesman-quic-drop /gfx:AV2:off /quic:3387
+    sleep 25
+    n1=$(frames sesman-quic-drop AV1)
+    took=$(grep -o "over TCP: QUIC got no answer at 127.0.0.1:3387 in [0-9.]* s" "$OUT/sesman-quic-drop.wlog" 2> /dev/null |
+        head -1 | awk '{ print $(NF - 1) }')
+    check "quic dropped: UDP 3387 dropped both ways; the client says QUIC got no answer in 4.5-6 s (the 5 s cap) and goes on over TCP" \
+        '[ "$dropped" = 1 ] && [ -n "$took" ] && awk -v t="$took" "BEGIN { exit !(t >= 4.5 && t <= 6.0) }"' \
+        "took ${took:-?} s; $(tr '\n' ' ' < "$OUT/tc-quic.log")"
+    check "quic dropped: the session holds over TCP, at least 20 frames in AV1" 'kill -0 $CPID && [ "${n1:-0}" -ge 20 ]' \
+        "$n1; $(codecs sesman-quic-drop)"
+    tc qdisc del dev lo root 2> /dev/null
+    kill $CPID 2> /dev/null; sleep 2
     as "pkill -x foot"
     # back as before for what follows
     sed -i "s|bin/freerdp-shadow-sesman --quic |bin/freerdp-shadow-sesman |" /etc/systemd/system/freerdp-shadow-sesman.service
