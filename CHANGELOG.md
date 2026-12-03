@@ -13,6 +13,18 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **FreeRDP 20261202.16: each end says what it can** (freerdp-comp-shadow-g11 and freerdp-comp-sdl-g4; Boss Cong:
+  "ability lead use", plan step 2). The shadow server probes, in its own thread at start (never while a client
+  connects), every codec × 4:2:0/4:4:4 × 8/10-bit it can open, and tells each client the list over the statistics
+  channel (/astats), with the encoder and hardware or software ("abilities probed in N ms, M entries: ..."); it
+  probes again at most every 60 s while clients are connected and tells them only a change. An older client skips
+  the new message. The SDL client shows "This client can", "This server can" and the pair in use ("live: HEVC 4:4:4
+  10-bit: Kvazaar (software) → VideoToolbox (hardware)") in its overlay and once each in its log; against an older
+  server: "this server doesn't tell its abilities". Proof: ctest (the PDU both ways, an old reader skipping it, the
+  overlay model), rig sessions against the new and the old server, and linux-host's new abilities_told check.
+  FreeRDP release-20261202.16 = integration-all-next100 = release-20261202.15 + d58311731 + 1a2a4efb1 + 975ef0795;
+  pins.notes +371.
+
 - **FreeRDP 20261202.15: the session manager listens on several addresses** (freerdp-comp-shadow-g10; Boss Cong: "yes,
   and retrying, and provide a switch error or retry"): `--bind 127.0.0.1,[::1],192.0.2.2` (at most 5, IPv6 in
   brackets) opens a TCP socket on each and, with `--udp`, RDP's UDP on each, on the one `--port`; a malformed entry
