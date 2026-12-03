@@ -13,6 +13,14 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-03
 
+- **FreeRDP Web 20261203.5: a window per screen** (freerdp-comp-web-g5; plan step 4, web row W4). In Chrome and Edge,
+  Server screens ▾ > "A window per screen": the page shows the server's first picked screen, and each further one opens in
+  its own window, one per click, placed on another of this computer's screens (filling it) where the browser allows, else a
+  window of its shape on this one; mouse and keys map back to that server screen. Firefox and Safari say why and show the
+  picked screens together, as before. The page's Chrome job opens the windows and checks their places, sizes, slices and a
+  click; the real permission prompt and a second physical monitor need a person. Also fixed: since 20261203.1 the page threw
+  an error each second while a session was starting (harmless to the session; an abilities check ran before the session
+  had started); zh and ja list their items with their own commas. 20261203.4 was never tagged (its test found that error).
 - **FreeRDP 20261203.6 and FreeRDP Web 20261203.3: pick the server's screens from the web page, and saved hosts remember**
   (freerdp-comp-web-g5; plan step 4, web rows W2 and W3). The toolbar's "Server screens" picks which of the server's screens the page shows, live,
   without a reconnect (refusals are said, with the reason); it is hidden when the server or the client can't pick.
