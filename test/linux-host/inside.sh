@@ -469,6 +469,34 @@ abilities_told() {
     kill $CPID 2> /dev/null; sleep 2
     kill "$STRICT_PID" 2> /dev/null; sleep 2
 }
+# screens_told (4a, shadow-g11, 2026-12-02): the server tells a client with /astats all its screens
+# (ASTATS_PDU_SCREENS), shared or not; the client logs "server screens: ..." once per list. Two
+# screens: an Xvfb of its own with two screens joined by Xinerama (Xvfb places both at 0,0); the
+# server shares the first (the default), so the second is listed, not shared. Recorded when the
+# server is older (no ASTATS_PDU_SCREENS: no line)
+screens_told() {
+    Xvfb :7 -noreset -screen 0 1280x800x24 -screen 1 1024x768x24 +xinerama > "$OUT/xvfb-screens.log" 2>&1 &
+    local xpid=$! line can
+    sleep 2
+    strict_server screens :7
+    PORT_=3390 connect screens /astats
+    sleep 12
+    can=$(grep -c "server screens: " "$OUT/screens.wlog" 2> /dev/null)
+    line=$(grep -ohE "server screens: .{0,200}" "$OUT/screens.wlog" 2> /dev/null | head -1)
+    if ! grep -q "server can: " "$OUT/screens.wlog" 2> /dev/null; then
+        record "screens: the server tells no abilities (older than 2a), nothing to check"
+    elif [ "$can" = 0 ]; then
+        record "screens: the server tells abilities but no screens (2a without 4a)"
+    else
+        check "screens: the client logs the server's screens once" '[ "$can" = 1 ]' "$can lines"
+        check "screens: both screens, the first primary and shared, the second listed only" \
+            '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary, shared); 2: 1024x768 at 0,0" ]' "$line"
+        check "screens: the session holds" 'kill -0 $CPID'
+    fi
+    kill $CPID 2> /dev/null; sleep 2
+    kill "$STRICT_PID" 2> /dev/null; sleep 2
+    kill "$xpid" 2> /dev/null
+}
 codec_strict() {
     # a server with HEVC 4:2:0 only, a client asking for 4:4:4: not started
     strict_server strict-trip :2 /gfx-hevc:i420
@@ -1098,8 +1126,11 @@ if [ "$MODE" = gnome ]; then
         "$(grep -ohE '[* ] [A-Za-z0-9]+: [0-9]+ monitor' "$OUT/subsystem-list.txt" | tr '\n' ',')"
 
     # AV1: the kit's client offers AV2 and AV1, and the server takes AV2 first: AV2 off
-    connect av1 /gfx:AV2:off
+    # /astats: the server's screens and abilities on Mutter, recorded (4a, 2a)
+    connect av1 /gfx:AV2:off /astats
     sleep 10
+    record "av1 (Mutter): $(grep -ohE 'server screens: .{0,200}' "$OUT/av1.wlog" 2> /dev/null | head -1)"
+    record "av1 (Mutter): $(grep -ohE 'server can: .{0,300}' "$OUT/av1.wlog" 2> /dev/null | head -1)"
     check "av1: the client is logged in (PAM, the session's owner)" 'journal | grep -q "is activated"'
     check "input through libei (Mutter's ConnectToEIS)" 'journal | grep -q "input through libei"'
     # idle: a client, nothing on the screen moving
@@ -1668,6 +1699,7 @@ else
     hevc_modes
     codec_strict
     abilities_told
+    screens_told
     hevc_open_chroma
     multimon_one "cat $OUT/server.log"
     modes_one_screen
