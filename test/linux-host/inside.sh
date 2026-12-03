@@ -274,8 +274,8 @@ udp_loss() {
 # QUIC_CC (linux-host.sh: cubic or bbr) is both transports' congestion control: TCP's is this
 # namespace's sysctl (checked here), QUIC's the server's /quic-cc (the picture's sender; FreeRDP
 # feature-quic-cc) and the client's FREERDP_QUIC_CC (its own sending only); each RECORD names it.
-# Every QUIC session checks that both ends name it: the server "congestion control BBR (/quic-cc)",
-# the client "BBR here (FREERDP_QUIC_CC), the server sends with BBR (its choice)". One more QUIC
+# Every QUIC session checks that both ends name it: the server "congestion control BBRv3 (/quic-cc)",
+# the client "BBRv3 here (FREERDP_QUIC_CC), the server sends with BBRv3 (its choice)". One more QUIC
 # session checks the client's own level: /quic-cc:<the other one> must be what the server sends with
 # ("the client named it" / "as asked").
 # Then a fairness cell at 1 % loss behind a shared 20 Mbit/s (netem rate): each way's session with a
@@ -303,7 +303,8 @@ quic_compare() {
     export FREERDP_QUIC_CC=$cc
     tcpcc=$(cat /proc/sys/net/ipv4/tcp_congestion_control)
     local ccname othercc othername
-    case $cc in bbr) ccname=BBR othercc=cubic othername=CUBIC ;; *) ccname=CUBIC othercc=bbr othername=BBR ;; esac
+    # ngtcp2 1.24.0 and later name its BBR BBRv3 (FreeRDP 0098bbb4b)
+    case $cc in bbr) ccname=BBRv3 othercc=cubic othername=CUBIC ;; *) ccname=CUBIC othercc=bbr othername=BBRv3 ;; esac
     check "quic: both transports on $cc (TCP: this namespace's sysctl; QUIC: the server's /quic-cc)" \
         '[ "$tcpcc" = "$cc" ]' "net.ipv4.tcp_congestion_control = $tcpcc; available: $(cat /proc/sys/net/ipv4/tcp_available_congestion_control)"
     echo "RECORD  quic-compare cc $cc: TCP $tcpcc (sysctl), QUIC $cc (the server's /quic-cc)" | tee -a "$OUT/quic-compare.txt"
