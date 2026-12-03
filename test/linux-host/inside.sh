@@ -286,14 +286,15 @@ udp_loss() {
 # 64 KiB GSO segments (table v2, run 46733287682: TCP 3-4x fewer, bigger packets, the same % not the
 # same loss). This is the container's own network namespace (linux-host.sh: podman gives it one),
 # never the runner's.
-# quic_cc_named <session> <server log line before it> <server's words> <client's words>: both ends
-# of a QUIC session named its congestion control (FreeRDP feature-quic-cc: "QUIC connection:
-# congestion control <server's words>" on the server, "congestion control <client's words>" on the client)
+# quic_cc_named <session> <server log line before it> <server's words> <client's words> [<server
+# log>]: both ends of a QUIC session named its congestion control (FreeRDP feature-quic-cc: "QUIC
+# connection: congestion control <server's words>" on the server, "congestion control <client's
+# words>" on the client)
 quic_cc_named() {
-    local name=$1 before=$2 sw=$3 cw=$4
+    local name=$1 before=$2 sw=$3 cw=$4 slog=${5:-quic-server.log}
     check "$name: the server names its congestion control: $sw" \
-        'tail -n +$((before + 1)) "$OUT/quic-server.log" | grep -qF "QUIC connection: congestion control $sw"' \
-        "$(tail -n +$((before + 1)) "$OUT/quic-server.log" | grep -o 'QUIC connection: congestion control.*' | head -1)"
+        'tail -n +$((before + 1)) "$OUT/$slog" | grep -qF "QUIC connection: congestion control $sw"' \
+        "$(tail -n +$((before + 1)) "$OUT/$slog" | grep -o 'QUIC connection: congestion control.*' | head -1)"
     check "$name: the client names both ends: $cw" 'grep -qF "congestion control $cw" "$OUT/$name.wlog"' \
         "$(grep -o 'congestion control [A-Za-z]* here.*' "$OUT/$name.wlog" | head -1)"
 }
@@ -425,6 +426,28 @@ quic_compare() {
     fi
     if [ "${QUIC_FAIR:-}" = shallow ]; then
         quic_fair 0 8 qfs0 30
+    fi
+    # as shipped: no /quic-cc and no FREERDP_QUIC_CC on either end, so the default is what is checked
+    # (BBRv3, FreeRDP ee89897b4); the server restarts without them (su keeps this shell's environment)
+    if [ -z "${QUIC_FAIR:-}" ]; then
+        tc qdisc del dev lo root 2> /dev/null
+        kill $qpid 2> /dev/null
+        sleep 2
+        as "env -u FREERDP_QUIC_CC WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
+            WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=quic-server-default.log \
+            DISPLAY=:96 nohup $qargs /quic:3387 /gfx-stats-period:5 /subsystem:x11 > $OUT/quic-server-default.out 2>&1 &"
+        for _ in $(seq 30); do grep -q "listening for RDP over QUIC" "$OUT/quic-server-default.log" 2> /dev/null && break; sleep 1; done
+        qpid=$(pgrep -u tester -f "freerdp-shadow-cli /bind-address:127.0.0.1 /port:3390" | head -1)
+        check "qcc-default: the server ships with BBRv3 (the default)" \
+            'grep -qF "congestion control BBRv3 (the default) unless a client names one" "$OUT/quic-server-default.log"' \
+            "$(grep -o 'congestion control.*unless a client names one' "$OUT/quic-server-default.log" | head -1)"
+        local saved=$FREERDP_QUIC_CC
+        unset FREERDP_QUIC_CC
+        PORT_=3390 connect qcc-default /gfx:AV2:off /multitransport:tcp-only /quic:3387
+        export FREERDP_QUIC_CC=$saved
+        for _ in $(seq 40); do grep -q "is activated" "$OUT/quic-server-default.log" && break; sleep 1; done
+        quic_cc_named qcc-default 0 "BBRv3 (the default)" "BBRv3 here (the default), the server sends with BBRv3 (its choice)" quic-server-default.log
+        kill $CPID 2> /dev/null; sleep 2
     fi
     tc qdisc del dev lo root 2> /dev/null
     check "quic: the server still runs" '[ -n "$qpid" ] && kill -0 $qpid'

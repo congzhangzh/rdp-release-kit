@@ -139,7 +139,10 @@ jobs:
           # 62-69 %). Empty: the loss rows (table v4) and the 1 % fairness cell
           # transfer-loss: the same at 1 % and 3 % loss (does TCP's head-of-line blocking stall the
           # picture behind the copy where QUIC's would not? run 46932440477 had no loss: no stall)
-          QUIC_FAIR: transfer-loss
+          # Empty now (FreeRDP feature-quic-cc): the loss rows on CUBIC then BBR check both ends'
+          # congestion control per session, a client's /quic-cc (level 1), and one session as shipped
+          # (no /quic-cc, no FREERDP_QUIC_CC: "BBRv3 (the default)")
+          QUIC_FAIR: ""
         run: |
           status=0
           ccs="cubic bbr"
