@@ -13,6 +13,15 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-03
 
+- **FreeRDP 20261203.11: HEVC on the GPU through VA-API on Linux** (freerdp-comp-hevc-g5; Boss Cong's go, after "the NUC
+  has VA-API, why no hardware acceleration?"). release-20261203.11 = integration-all-next118 = release-20261203.10 + 1
+  (2b794e48d): the Linux shadow server encodes HEVC 4:2:0 8-bit with VA-API, ahead of x265/Kvazaar, through the AV1
+  path's run-time libva loader (no link dependency); 4:4:4 and 10-bit stay Kvazaar (never a lower form than asked, so an
+  open client still gets 4:4:4); `/codec-list` names it, and a server that can't use it says why once (e.g.
+  "/dev/dri/renderD128: Permission denied (is the user in the group render?)"). Measured on an Intel Apollo Lake NUC
+  (HD Graphics 500): 1080p 43 ms vs 353 ms CPU per frame, a 27 % smaller stream, same PSNR; a real session 14.6 fps at
+  70 % of a core vs Kvazaar's 4.5 fps at 197 %. CI runners have no GPU, so the kit's checks still see Kvazaar.
+
 - **FreeRDP 20261203.10: no false "AV1 encoder" errors on a client; QUIC's fallback through a dropping firewall checked**
   (freerdp-comp-udp-g5; the product owner's must-fix-small). release-20261203.10 = integration-all-next117 =
   release-20261203.9 + 1: a client answers "which codecs do I decode" without creating encoders, so a build without libaom
