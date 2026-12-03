@@ -36,6 +36,8 @@ WIN_TLS=openssl
 
 # shellcheck source=build/lib.sh
 . "$KIT/build/lib.sh"
+# shellcheck source=build/quic.sh
+. "$KIT/build/quic.sh"
 # the compiler is behind the CMake toolchain file: name it for the stamps
 TOOLCHAIN_ID="llvm-mingw ${VERSION[llvm_mingw]}"
 mkdir -p "$OUT"
@@ -94,6 +96,15 @@ else
              make install_sw) > "$WORK/log/openssl.log" 2>&1
         stamp openssl
     fi
+fi
+# QUIC in the client (build/quic.sh): ngtcp2 with its OpenSSL backend, which LibreSSL has not;
+# not yet in the host
+if [ -z "${HOST:-}" ] && [ "$WIN_TLS" = openssl ]; then quic_setup on; else quic_setup off; fi
+if [ -n "$QUIC" ]; then
+    quic_ngtcp2 "${CROSS[@]}"
+    # FreeRDP finds ngtcp2 by pkg-config, which the cross toolchain does not find on its own:
+    # the image's, which sees the Windows libraries only (PKG_CONFIG_LIBDIR above)
+    QUIC_OPTS+=(-DPKG_CONFIG_EXECUTABLE="$(command -v pkg-config)")
 fi
 
 # Opus has no runtime NEON detection for MinGW on ARM64; AArch64 always has
@@ -345,7 +356,8 @@ configure "$WORK/build/$FREERDP" \
     -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_DAV1D=ON -DWITH_OPUS=ON -DWITH_SIMD=ON \
     -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_RC4=ON "${USB[@]}" -DUSE_UNWIND=OFF \
     -DWITHOUT_WINPR_3x_DEPRECATED=ON -DWITHOUT_FREERDP_3x_DEPRECATED=ON \
-    -DWITH_MANPAGES=OFF "${LAUNCHER[@]}" "${DEV[@]}" > "$WORK/log/freerdp.log" 2>&1
+    -DWITH_MANPAGES=OFF "${LAUNCHER[@]}" "${DEV[@]}" "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
+quic_cache_check "$WORK/build/$FREERDP"
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 [ -n "${HOST:-}" ] || grep -q -e "Found FFmpeg" -e "configuration kept" "$WORK/log/freerdp.log"
 # the TLS library chosen above, and UDP as it goes with it (CMake only warns about an option it
@@ -464,7 +476,7 @@ grep -a -q -F "com.freerdp.channels.urbdrc.client" "$PKG/$(basename "$EXE")" ||
 # and its usbip backend (its "no server" line: only that backend has it)
 grep -a -q -F "(is usbipd running?)" "$PKG/$(basename "$EXE")" ||
     { echo "freerdp: no usbip backend for urbdrc in $(basename "$EXE")" >&2; exit 1; }
-licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype "$WIN_TLS" opus dav1d avm zlib jansson \
+licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype "$WIN_TLS" ${QUIC:+ngtcp2} opus dav1d avm zlib jansson \
     libusb llvm_mingw
 # FFmpeg's LGPL texts only: its tarball also carries the GPL ones, for code not built here
 mkdir -p "$PKG/licenses/ffmpeg"
@@ -479,7 +491,7 @@ add_launcher "$PKG" windows "$ARCH"
     manifest_kit_line
     manifest_upstream_line
     echo "sources (sources.lock):"
-    for name in freerdp sdl3 sdl3_ttf freetype "$WIN_TLS" opus dav1d avm ffmpeg zlib jansson libusb llvm_mingw; do
+    for name in freerdp sdl3 sdl3_ttf freetype "$WIN_TLS" ${QUIC:+ngtcp2} opus dav1d avm ffmpeg zlib jansson libusb llvm_mingw; do
         printf '  %-10s %-8s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
     done
     echo "ffmpeg: LGPL 2.1, the hevc and h264 decoders and parsers, libavcodec libavutil libswscale"

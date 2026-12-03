@@ -86,6 +86,10 @@ command -v nproc > /dev/null || nproc() { sysctl -n hw.logicalcpu; }
 export CC=/usr/bin/clang CXX=/usr/bin/clang++
 # shellcheck source=build/lib.sh
 . "$KIT/build/lib.sh"
+# shellcheck source=build/quic.sh
+. "$KIT/build/quic.sh"
+# QUIC in the client; not yet in the host (build/quic.sh)
+if [ -z "${HOST:-}" ]; then quic_setup on; else quic_setup off; fi
 mkdir -p "$OUT"
 
 # lib.sh's on_error finds the newest log with GNU find's -printf
@@ -134,6 +138,8 @@ if ! built openssl; then
          make install_sw) > "$WORK/log/openssl.log" 2>&1
     stamp openssl
 fi
+# the client's QUIC: ngtcp2 with its OpenSSL backend
+quic_ngtcp2 "${MAC[@]}"
 
 cmake_dep opus "${MAC[@]}" -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF
 cmake_dep jansson "${MAC[@]}" -DJANSSON_BUILD_DOCS=OFF -DJANSSON_WITHOUT_TESTS=ON \
@@ -253,7 +259,8 @@ configure "$WORK/build/freerdp" \
     -DWITH_JANSSON_REQUIRED=ON \
     -DWITH_SYSTEMD=OFF -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
     -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF \
-    -DWITH_MANPAGES=OFF > "$WORK/log/freerdp.log" 2>&1
+    -DWITH_MANPAGES=OFF "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
+quic_cache_check "$WORK/build/freerdp"
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 # the host's HEVC: the Azure extension, Kvazaar its encoder in software
 if [ -n "${HOST:-}" ]; then
@@ -472,7 +479,7 @@ codesign --verify --strict --deep "$APP"
 # USB redirection is in the client (urbdrc's log tag)
 grep -a -q -F "com.freerdp.channels.urbdrc.client" "$APP/Contents/MacOS/sdl-freerdp" ||
     { echo "freerdp: no urbdrc (USB redirection) in sdl-freerdp" >&2; exit 1; }
-licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl opus dav1d avm zlib jansson libusb
+licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson libusb
 # the connection window: rdp-kit-client (and the thin freerdp-tk, its old name) and its Python (build/launcher.sh)
 # shellcheck source=build/launcher.sh
 . "$KIT/build/launcher.sh"
@@ -497,7 +504,7 @@ fi
     manifest_kit_line
     manifest_upstream_line
     echo "sources (sources.lock):"
-    for name in freerdp sdl3 sdl3_ttf freetype openssl opus dav1d avm zlib jansson; do
+    for name in freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson; do
         printf '  %-9s %-8s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
     done
     echo "$LAUNCHER_MANIFEST"

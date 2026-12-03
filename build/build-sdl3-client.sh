@@ -33,6 +33,10 @@ WORK=/work
 STAGE=$WORK/stage
 # shellcheck source=build/lib.sh
 . "$KIT/build/lib.sh"
+# shellcheck source=build/quic.sh
+. "$KIT/build/quic.sh"
+# QUIC in the Linux host and client (build/quic.sh)
+quic_setup on
 export PKG_CONFIG_PATH=$DEPS/lib/pkgconfig:$DEPS/lib64/pkgconfig
 export CFLAGS="-O2 -fPIC"
 export CXXFLAGS="-O2 -fPIC"
@@ -55,6 +59,7 @@ if ! built openssl; then
         > "$WORK/log/openssl.log" 2>&1
     stamp openssl
 fi
+quic_ngtcp2
 
 cmake_dep opus -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF
 cmake_dep jansson -DJANSSON_BUILD_DOCS=OFF -DJANSSON_WITHOUT_TESTS=ON -DJANSSON_EXAMPLES=OFF
@@ -227,7 +232,8 @@ if [ -n "${HOST:-}" ]; then
         -DCHANNEL_RDPDR=ON -DCHANNEL_RDPDR_SERVER=ON -DWITH_SHADOW_DRIVE=ON \
         -DWITHOUT_WINPR_3x_DEPRECATED=ON -DWITHOUT_FREERDP_3x_DEPRECATED=ON \
         -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_SERVER=ON -DWITH_RDPEUDP_DEFAULT=OFF \
-        -DWITH_MANPAGES=OFF "${CAMERA_OPTS[@]}" "${DEV[@]}" > "$WORK/log/freerdp.log" 2>&1
+        -DWITH_MANPAGES=OFF "${CAMERA_OPTS[@]}" "${DEV[@]}" "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
+    quic_cache_check "$WORK/build/$FREERDP"
     # RDP's UDP (MS-RDPEMT reliable tunnel, FreeRDP's experimental WITH_RDPEUDP_SERVER, needs the
     # OpenSSL this host has): built in, offered only with /multitransport, which the unit has only
     # after `rdp-kit-server install --udp`. The server opens a UDP socket only when a client that
@@ -358,7 +364,7 @@ if [ -n "${HOST:-}" ]; then
     cp "$WORK/src/ffmpeg/LICENSE.md" "$WORK/src/ffmpeg/COPYING.LGPLv2.1" "$PKG/licenses/ffmpeg/"
     cp "$KIT/build/linux/freerdp-shadow.service" "$KIT/build/linux/freerdp-shadow-sesman.service" "$PKG/"
     cp "$KIT/build/linux/host-README.txt" "$PKG/README.txt"
-    licenses "$PKG/licenses" "$FREERDP" openssl opus dav1d aom avm kvazaar libei libpng zlib jansson libfuse \
+    licenses "$PKG/licenses" "$FREERDP" openssl ${QUIC:+ngtcp2} opus dav1d aom avm kvazaar libei libpng zlib jansson libfuse \
         plasma-wayland-protocols wayland-protocols
     # the two licences of the KDE protocol files compiled in (LICENSES/, which licenses() skips)
     cp "$PLASMA_WP/LICENSES/LGPL-2.1-or-later.txt" "$PLASMA_WP/LICENSES/MIT-CMU.txt" \
@@ -403,7 +409,7 @@ NOTICE
         manifest_kit_line
         manifest_upstream_line
         echo "sources (sources.lock):"
-        for name in "$FREERDP" openssl opus dav1d aom avm kvazaar libei libpng zlib jansson libfuse ffmpeg \
+        for name in "$FREERDP" openssl ${QUIC:+ngtcp2} opus dav1d aom avm kvazaar libei libpng zlib jansson libfuse ffmpeg \
             plasma-wayland-protocols wayland-protocols ${GPL_HOST:+x265}; do
             printf '  %-18s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
@@ -552,7 +558,8 @@ configure "$WORK/build/freerdp" env PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig" \
     -DWITH_SYSTEMD=OFF -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
     -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON \
     -DWITH_MANPAGES=OFF "${CAMERA_CLIENT_OPTS[@]}" "${UDP_CLIENT_OPTS[@]}" "${DEV[@]}" \
-    > "$WORK/log/freerdp.log" 2>&1
+    "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
+quic_cache_check "$WORK/build/freerdp"
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 # the camera channel and its V4L2 backend; no libusb, movie or GStreamer backend (a FreeRDP
 # without these options would build no camera: CMake only warns about an option it does not know)
@@ -611,7 +618,7 @@ for lib in avcodec avutil swscale; do
     grep -a -q -F "lib$lib license: LGPL version 2.1 or later" "$DEPS/lib/lib$lib.a" ||
         { echo "ffmpeg: lib$lib.a does not say LGPL 2.1" >&2; exit 1; }
 done
-licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl opus dav1d avm zlib jansson libfuse \
+licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson libfuse \
     libusb
 # its LICENSE points at this file, which licenses() does not match
 cp "$WORK/src/libfuse/LGPL2.txt" "$PKG/licenses/libfuse/"
@@ -633,7 +640,7 @@ check_launcher "$PKG"
     manifest_kit_line
     manifest_upstream_line
     echo "sources (sources.lock):"
-    for name in freerdp sdl3 sdl3_ttf freetype openssl opus dav1d avm zlib jansson libfuse ffmpeg; do
+    for name in freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson libfuse ffmpeg; do
         printf '  %-9s %-8s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
     done
     echo "ffmpeg configuration: $(sed -n 's/^#define FFMPEG_CONFIGURATION "\(.*\)"$/\1/p' "$WORK/build/ffmpeg/config.h")"
