@@ -61,7 +61,8 @@ ccache_stats() {
 }
 
 # download <url> <file>: curl with retries, then the same path on a mirror where the
-# origin has one (download.savannah.gnu.org timed out on 2026-11-23 and failed a round);
+# origin has one (download.savannah.gnu.org timed out on 2026-11-23 and failed a round;
+# ftp.openbsd.org refused GitHub's runners three times on 2026-12-03, cdn.openbsd.org is its CDN);
 # whatever comes back is checked against sources.lock's SHA-256 or signature after
 download() {
     local url=$1 file=$2 alt=
@@ -69,6 +70,8 @@ download() {
     case $url in
         https://download.savannah.gnu.org/releases/*)
             alt=https://mirror.csclub.uwaterloo.ca/nongnu/${url#https://download.savannah.gnu.org/releases/} ;;
+        https://ftp.openbsd.org/pub/OpenBSD/*)
+            alt=https://cdn.openbsd.org/pub/OpenBSD/${url#https://ftp.openbsd.org/pub/OpenBSD/} ;;
     esac
     [ -n "$alt" ] || return 1
     echo "== $(basename "$url"): the origin failed, trying $alt" >&2
