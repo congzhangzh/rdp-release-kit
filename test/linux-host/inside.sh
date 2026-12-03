@@ -442,6 +442,33 @@ strict_server() {
 # codec named with /gfx is kept or the session ends ("once specified, no fallback"; no switch for it,
 # -gfx-codec-strict is ignored with a warning): FREERDP_ERROR_CONNECT_GFX_CODEC_STRICT, the SDL
 # client's exit code 162, with the PO's sentences
+# abilities_told (2a, shadow-g11, 2026-12-02): the server opens each encoder it has in a thread of
+# its own at start (codec x chroma x bit depth, never on a client's path) and tells a client with
+# /astats the list (ASTATS_PDU_ABILITIES); the client logs "server can: ..." once per list. A server
+# older than the probe (no "abilities probed" line) is recorded, not failed
+abilities_told() {
+    strict_server abilities :2 /gfx-hevc:i444
+    PORT_=3390 connect abilities /astats /gfx:HEVC:i444
+    sleep 12
+    local probed can line
+    probed=$(grep -ohE "abilities probed in [0-9]+ ms, [0-9]+ entries" "$OUT/abilities-server.log" 2> /dev/null | head -1)
+    if [ -z "$probed" ]; then
+        record "abilities: the server has no probe line (older than 2a), nothing to check"
+    else
+        can=$(grep -c "server can: " "$OUT/abilities.wlog" 2> /dev/null)
+        line=$(grep -ohE "server can: .{0,240}" "$OUT/abilities.wlog" 2> /dev/null | head -1)
+        record "abilities: $probed"
+        check "abilities: the server lists HEVC 4:4:4 10-bit from Kvazaar, offered" \
+            'grep "abilities probed" "$OUT/abilities-server.log" | grep -q -F "HEVC 4:4:4 10-bit: Kvazaar (software)"' \
+            "$(grep -ohE 'abilities probed.{0,240}' "$OUT/abilities-server.log" | head -1)"
+        check "abilities: the client logs the server's list once" '[ "$can" = 1 ]' "$can lines"
+        check "abilities: the client's list has HEVC 4:4:4 10-bit from Kvazaar" \
+            'printf "%s" "$line" | grep -q -F "HEVC 4:4:4 10-bit: Kvazaar (software)"' "$line"
+        check "abilities: the session holds" 'kill -0 $CPID'
+    fi
+    kill $CPID 2> /dev/null; sleep 2
+    kill "$STRICT_PID" 2> /dev/null; sleep 2
+}
 codec_strict() {
     # a server with HEVC 4:2:0 only, a client asking for 4:4:4: not started
     strict_server strict-trip :2 /gfx-hevc:i420
@@ -1640,6 +1667,7 @@ else
     # HEVC in its four modes from the host's software encoder (Kvazaar), on servers of their own
     hevc_modes
     codec_strict
+    abilities_told
     hevc_open_chroma
     multimon_one "cat $OUT/server.log"
     modes_one_screen
