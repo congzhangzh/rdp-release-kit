@@ -537,7 +537,7 @@ gnome_pick() {
         record "gnome-pick: the server answers no pick (older than 4b); its list: $line"
     else
         check "gnome-pick: the server records the second monitor instead" \
-            'grep -q "a client picked Meta-1: recording it instead" "$OUT/gnome-pick-server.log"'
+            'grep -qE "recording Meta-1 instead|a client picked Meta-1: recording it instead" "$OUT/gnome-pick-server.log"'
         check "gnome-pick: the client is told done" 'grep -q "server pick 1: done" "$OUT/gnome-pick.wlog"'
         check "gnome-pick: the picture is that monitor's size (Reset Graphics 1024x768)" \
             'grep -q "RecvResetGraphicsPdu: width: 1024 height: 768" "$OUT/gnome-pick.wlog"'
@@ -601,7 +601,7 @@ gnome_some() {
         record "gnome-some: the server takes one screen only (older than 4c); its list: $line"
     else
         check "gnome-some: the server records the third monitor too" \
-            'grep -q "a client picked Meta-2: recording it too" "$OUT/gnome-some-server.log"'
+            'grep -qE "recording Meta-2 too|a client picked Meta-2: recording it too" "$OUT/gnome-some-server.log"'
         check "gnome-some: the server shares screens 1 and 3" \
             'grep -q "a client picked the screens shared: screens 1, 3" "$OUT/gnome-some-server.log"'
         check "gnome-some: the third monitor's stream runs at its place" \
