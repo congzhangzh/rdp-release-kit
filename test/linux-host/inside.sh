@@ -553,7 +553,10 @@ gnome_pick() {
 # third: the server records Meta-2 too (a stream each) in the running session, the picture is their box
 # (3328x800) with each screen its own surface at its place (the third's at 2304,0; the second, between
 # them, is covered by none), PICKED done and the list flags screens 1 and 3 shared. A server older than
-# 4c answers 4 (not live): recorded
+# 4c answers 4 (not live): recorded. A client that knows ",windows" (its /help names 1,3,windows; sdl-g4
+# 4c) asks /server-screens:1,3,windows and makes a window for each of the two: after its last "server
+# layout: windows (" line two "window N <- monitor" lines, the second at the third screen's place, and
+# "window 1 is screen 3" (lines from sdl-g4's real run, f388ac085)
 gnome_some() {
     if ! "$CLIENT" /help 2>&1 | grep -q "server-screens"; then
         record "gnome-some: the client has no /server-screens (older than 4b), nothing to pick"
@@ -575,7 +578,9 @@ gnome_some() {
         --setenv=WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT --setenv=WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=gnome-some-server.log \
         $SERVER /subsystem:Mutter /bind-address:127.0.0.1 /port:3390 /sec:tls" >> "$OUT/units.log" 2>&1
     for _ in $(seq 30); do grep -q "Listening on" "$OUT/gnome-some-server.log" 2> /dev/null && break; sleep 1; done
-    PORT_=3390 connect gnome-some /astats /server-screens:1,3
+    local pick=1,3
+    "$CLIENT" /help 2>&1 | tr -d ' \n' | grep -q "1,3,windows" && pick=1,3,windows
+    PORT_=3390 connect gnome-some /astats /server-screens:$pick
     sleep 25
     local line
     line=$(grep -ohE "server screens: .*" "$OUT/gnome-some.wlog" 2> /dev/null | tail -1)
@@ -597,6 +602,17 @@ gnome_some() {
             'grep -q "outputOriginX: 2304 outputOriginY: 0" "$OUT/gnome-some.wlog"'
         check "gnome-some: the new list flags screens 1 and 3 shared" \
             '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary, shared); 2: 1024x768 at 1280,0; 3: 1024x768 at 2304,0 (shared)" ]' "$line"
+        if [ "$pick" = 1,3,windows ]; then
+            local windows
+            windows=$(awk '/server layout: windows \(/ { n = 0; next } /server layout: window [0-9]+ <- monitor/ { n++ } END { print n + 0 }' "$OUT/gnome-some.wlog")
+            check "gnome-some: a window for each of the two screens" '[ "$windows" = 2 ]' "$windows window(s)"
+            check "gnome-some: the second window shows the third screen's place" \
+                'grep -q "server layout: window 1 <- monitor 1 2304,0 1024x768," "$OUT/gnome-some.wlog"'
+            check "gnome-some: the second window is screen 3" \
+                'grep -q "server layout: window 1 is screen 3" "$OUT/gnome-some.wlog"'
+        else
+            record "gnome-some: the client has no ,windows (older than sdl-g4's 4c): one window"
+        fi
         check "gnome-some: the same session holds" 'kill -0 $CPID'
     fi
     kill $CPID 2> /dev/null; sleep 2
