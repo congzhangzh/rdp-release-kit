@@ -548,6 +548,60 @@ gnome_pick() {
     kill $CPID 2> /dev/null; sleep 2
     as "systemctl --user stop gnome-pick-shadow.service gnome-shell-pick.service" >> "$OUT/units.log" 2>&1
 }
+# gnome_some (4c, shadow-g11, 2026-12-02): as gnome_pick with three of GNOME's own monitors (1280x800,
+# 1024x768 at 1280,0, 1024x768 at 2304,0); the SDL client with /server-screens:1,3 picks the first and the
+# third: the server records Meta-2 too (a stream each) in the running session, the picture is their box
+# (3328x800) with each screen its own surface at its place (the third's at 2304,0; the second, between
+# them, is covered by none), PICKED done and the list flags screens 1 and 3 shared. A server older than
+# 4c answers 4 (not live): recorded
+gnome_some() {
+    if ! "$CLIENT" /help 2>&1 | grep -q "server-screens"; then
+        record "gnome-some: the client has no /server-screens (older than 4b), nothing to pick"
+        return
+    fi
+    as "systemctl --user stop freerdp-sesman-shadow.service gnome-shell-test.service gnome-shell-pick.service" >> "$OUT/units.log" 2>&1
+    as "systemd-run --user --unit=gnome-shell-some --setenv=XDG_SESSION_TYPE=wayland \
+        gnome-shell --headless --unsafe-mode --virtual-monitor 1280x800 --virtual-monitor 1024x768 \
+        --virtual-monitor 1024x768" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 90); do has_name org.gnome.Mutter.RemoteDesktop && break; sleep 1; done
+    for _ in $(seq 60); do
+        t0=$(date +%s%N)
+        as "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
+            --method org.gnome.Mutter.DisplayConfig.GetCurrentState" > /dev/null 2>&1
+        t1=$(date +%s%N)
+        [ $(((t1 - t0) / 1000000)) -lt 1000 ] && break
+    done
+    as "systemd-run --user --unit=gnome-some-shadow --setenv=WLOG_LEVEL=INFO --setenv=WLOG_APPENDER=FILE \
+        --setenv=WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT --setenv=WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=gnome-some-server.log \
+        $SERVER /subsystem:Mutter /bind-address:127.0.0.1 /port:3390 /sec:tls" >> "$OUT/units.log" 2>&1
+    for _ in $(seq 30); do grep -q "Listening on" "$OUT/gnome-some-server.log" 2> /dev/null && break; sleep 1; done
+    PORT_=3390 connect gnome-some /astats /server-screens:1,3
+    sleep 25
+    local line
+    line=$(grep -ohE "server screens: .*" "$OUT/gnome-some.wlog" 2> /dev/null | tail -1)
+    if ! grep -q "server pick " "$OUT/gnome-some.wlog" 2> /dev/null; then
+        record "gnome-some: the server answers no pick (older than 4b); its list: $line"
+    elif grep -q "server pick 1: this server can't change its screens live" "$OUT/gnome-some.wlog"; then
+        record "gnome-some: the server takes one screen only (older than 4c); its list: $line"
+    else
+        check "gnome-some: the server records the third monitor too" \
+            'grep -q "a client picked Meta-2: recording it too" "$OUT/gnome-some-server.log"'
+        check "gnome-some: the server shares screens 1 and 3" \
+            'grep -q "a client picked the screens shared: screens 1, 3" "$OUT/gnome-some-server.log"'
+        check "gnome-some: the third monitor's stream runs at its place" \
+            'grep -q "stream of output 1 at 2304,0: 1024x768" "$OUT/gnome-some-server.log"'
+        check "gnome-some: the client is told done" 'grep -q "server pick 1: done" "$OUT/gnome-some.wlog"'
+        check "gnome-some: the picture is the box of the two (Reset Graphics 3328x800, 2 monitors)" \
+            'grep -q "RecvResetGraphicsPdu: width: 3328 height: 800 count: 2" "$OUT/gnome-some.wlog"'
+        check "gnome-some: the third screen is its own surface at 2304,0" \
+            'grep -q "outputOriginX: 2304 outputOriginY: 0" "$OUT/gnome-some.wlog"'
+        check "gnome-some: the new list flags screens 1 and 3 shared" \
+            '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary, shared); 2: 1024x768 at 1280,0; 3: 1024x768 at 2304,0 (shared)" ]' "$line"
+        check "gnome-some: the same session holds" 'kill -0 $CPID'
+    fi
+    kill $CPID 2> /dev/null; sleep 2
+    as "systemctl --user stop gnome-some-shadow.service gnome-shell-some.service" >> "$OUT/units.log" 2>&1
+}
 # screens_pick (4b, shadow-g11, 2026-12-02): on screens_told's server (Xvfb :7, two screens, the first
 # shared): a pick while another client is connected is refused (the picture is the server's, every
 # client sees it), then a lone client's pick of screen 2 makes the picture that screen's size by a Reset
@@ -1501,6 +1555,7 @@ if [ "$MODE" = gnome ]; then
     check "sesman udp: the session manager still runs" '[ "$(systemctl show freerdp-shadow-sesman -p ActiveState --value)" = active ]'
 
     gnome_pick
+    gnome_some
     # headless: other, now in the unit's group freerdp-headless, gets a GNOME of
     # its own. tester's GNOME stops first: a rootless podman counts every
     # container's inotify instances against one host user (128), too few for two
