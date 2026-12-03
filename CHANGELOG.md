@@ -13,7 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
-- **FreeRDP 20261202.21: a window for each of the server's screens, and a top bar** (freerdp-comp-shadow-g11 and
+- **FreeRDP 20261202.23: a window for each of the server's screens, and a top bar** (freerdp-comp-shadow-g11 and
   freerdp-comp-sdl-g4; plan steps 4c and 3). The shadow server shares any set of picked screens, each as its own
   surface at its place (X11: cut from the picture; Mutter: one recording of each picked monitor, a stream Mutter
   ends is recorded again); `/server-screens:1,3,windows` (or `:windows`) opens a window for each, sized to its
@@ -24,7 +24,17 @@ toolchain) gets an entry here in the same commit.
   default (off in the browser). Also: a /multimon window that follows the server shows its new picture at once.
   Kit: gnome_some (GNOME with three monitors, the client picks 1 and 3, two windows). Not yet shown live: scales
   other than 1, a real window manager placing the windows, the bar's full-screen switch, Windows and Mac;
-  release-20261202.21 = integration-all-next105 = release-20261202.20 + 5; pins.notes +385.
+  A pick now ends with the last client: when the client that picked leaves and none is left, the server shares the
+  screens it started with again (/monitors or the default), so the next user never gets a screen they did not ask
+  for (the product owner's check of 20261203.1 found it). Kit: screens_pick and gnome_pick check that. GNOME's log
+  no longer says "a client picked" when the server goes back by itself: the recording lines say what, the line
+  before them says why. release-20261202.23 = integration-all-next107 = release-20261202.20 + 7 (.21 and .22
+  were never pinned); pins.notes +387.
+- **RDP Kit Client 20261203.1 in the clients** (the kit still had 20261202.4): the Display tab remembers what each
+  server said last time, its codecs and its screens (a hint, never a block: every codec stays choosable), with
+  "Each in a window of its own"; from 20261202.8, the camera pick and the USB lists.
+- pins.notes: the 1:1 key reads `right Shift+V` (GitHub took the bracketed modifier for a tag), and the test column
+  no longer carries an old count.
 - **FreeRDP 20261202.20: the server's screens, and which of them you see** (freerdp-comp-shadow-g11 and
   freerdp-comp-sdl-g4; plan step 4, pieces a and b). The shadow server tells each client its screens over the
   statistics channel (number, size, place, primary, shared; again when they change), and a client can pick which
