@@ -1,10 +1,11 @@
 # The SDL3 client with RDP over QUIC for Windows x86_64 and macOS arm64 (QUIC=1, build/quic.sh: a
 # probe switch, never a product), to reach a QUIC test host over a real network. Build only, no
-# test here (the QUIC tests are quic-probe.yml and quic-host.yml); on a push to quic-mesh or on demand.
+# test here (the QUIC tests are quic-probe.yml and quic-host.yml); on a push to quic-host or quic-mesh,
+# or on demand.
 name: quic-clients
 on:
   push:
-    branches: [quic-mesh]
+    branches: [quic-host, quic-mesh]
   workflow_dispatch:
     inputs:
       freerdp:
@@ -16,8 +17,9 @@ permissions:
   contents: read
 
 env:
-  # FreeRDP integration-quic-15: release-20261202.15 + feature-quic-3387 + the /bind-address fix
-  FREERDP_DEFAULT: 545ecd4efe7a485160275cd1c4f69352a64fc4b9
+  # FreeRDP feature-quic-cc: feature-quic-3387 on release-20261202.23 + the congestion control by
+  # levels (/quic-cc), BBR the default (ee89897b4)
+  FREERDP_DEFAULT: ee89897b42d1d6e8dd7dd8052c7413ad035b0fc0
 
 jobs:
   windows:
