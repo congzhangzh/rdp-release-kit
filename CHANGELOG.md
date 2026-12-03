@@ -13,6 +13,20 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
+- **FreeRDP 20261202.17: the server's screens, and which of them you see** (freerdp-comp-shadow-g11 and
+  freerdp-comp-sdl-g4; plan step 4, pieces a and b). The shadow server tells each client its screens over the
+  statistics channel (number, size, place, primary, shared; again when they change), and a client can pick which
+  are shown: the server changes its picture to the picked screens without a reconnect (X11: any one screen or all;
+  Mutter: one of GNOME's own monitors, by recording that monitor instead; other systems, the session manager's
+  virtual monitors and several-but-not-all answer "can't change screens live yet"). A pick is refused, with the
+  reason, against an old list (the new one follows), for a screen that isn't there, above the admin's /monitors,
+  or while another client shares the picture. The SDL client: /server-screens:2 (or 1,2), the screens and the
+  pick's answer in its overlay and log, and the statistics channel on by default (-sdl-astats turns it off; about
+  50 bytes a second). An older server or client ignores all of it. Proof: ctest (the PDUs both ways, an old
+  reader), a two-screen X11 server painted red and blue (screen 2 shown, checked by pixel), a GNOME 50 container
+  with two monitors, and linux-host's new screens_told, screens_pick and gnome_pick checks. FreeRDP
+  release-20261202.17 = integration-all-next101 = release-20261202.16 + 6; pins.notes +377.
+
 - **FreeRDP 20261202.16: each end says what it can** (freerdp-comp-shadow-g11 and freerdp-comp-sdl-g4; Boss Cong:
   "ability lead use", plan step 2). The shadow server probes, in its own thread at start (never while a client
   connects), every codec × 4:2:0/4:4:4 × 8/10-bit it can open, and tells each client the list over the statistics
