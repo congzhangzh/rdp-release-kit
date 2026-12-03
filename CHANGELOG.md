@@ -13,6 +13,15 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-03
 
+- **RDP over QUIC in the products (opt-in)** (freerdp-comp-udp-g5; Boss Cong: "make QUIC part of the product, so the
+  next client and server can enable it easily"). FreeRDP release-20261203.8 (integration-all-next115 = release-20261203.6
+  + the 18 QUIC commits (release-20261203.7) + 3): the session manager takes `--quic[=port]` (UDP 3387 by default) and
+  each user's shadow server then also listens for RDP over QUIC on the session manager's own addresses only, never where
+  TCP doesn't; a taken port is a WARN naming its holder, and the session goes on over TCP. The Linux host and the Linux,
+  Windows and macOS clients are built with QUIC (ngtcp2 1.26.0, BBR by default, `/quic-cc` to choose); a client asks
+  with `/quic` and falls back to TCP when nothing answers. The web client, the Windows and macOS hosts stay without it.
+  Kit: the Linux host test restarts the session manager with `--quic`, checks the shadow listens on 127.0.0.1:3387 only,
+  and runs a session over QUIC with the TCP port dead. pins.notes +415.
 - **FreeRDP Web 20261203.5: a window per screen** (freerdp-comp-web-g5; plan step 4, web row W4). In Chrome and Edge,
   Server screens ▾ > "A window per screen": the page shows the server's first picked screen, and each further one opens in
   its own window, one per click, placed on another of this computer's screens (filling it) where the browser allows, else a
