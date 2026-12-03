@@ -507,6 +507,24 @@ fi
 # what the viewer reads: the page's Info (the driver keeps its rows in info.txt) names AV1, as the title
 [ -z "$DEMO_AV1" ] || check "the page's Info: Video codecs starts with AV1 ($(grep -m1 "^Video codecs" "$OUT/info.txt" 2> /dev/null | cut -f2 | cut -c1-40))" \
     'grep -q "^Video codecs	AV1" "$OUT/info.txt"'
+# The web plan's W1 and W2 (freerdp-web 20261203.1 and .2) against a server without FreeRDP's
+# statistics channel (xrdp, GNOME): the page says once that the server doesn't tell its abilities,
+# logs what this browser decodes, has no lists of the server's, and keeps Server screens hidden. A
+# page older than 20261203.1 (no abilities.js) is recorded. (A shadow server's lists and a pick of
+# its screen 2 need a shadow cell, which this test has not)
+if [ -z "${DEMO_VIDEO:-}" ] && [ -s "$OUT/server.json" ]; then
+    if jq -e '.abilitiesPage' "$OUT/server.json" > /dev/null 2>&1; then
+        check "the page says this server doesn't tell its abilities (W1)" \
+            'grep -q "\[page\] this server doesn.t tell its abilities" "$OUT/page.log"'
+        check "the page logs what this browser decodes (W1: $(grep -ohE "\[page\] this browser can: .{0,60}" "$OUT/page.log" | head -1))" \
+            'grep -q "\[page\] this browser can: " "$OUT/page.log"'
+        check "the page has none of the server's lists (W0)" \
+            'jq -e ".server == null or (.server.abilities == null and .server.screens == null)" "$OUT/server.json" > /dev/null'
+        check "Server screens stays off the toolbar (W2)" 'jq -e ".serverScreensButton != true" "$OUT/server.json" > /dev/null'
+    else
+        echo "NOTE  the page has no abilities.js (older than freerdp-web 20261203.1): W1 and W2 not checked"
+    fi
+fi
 check "RDP for a native client on 127.0.0.1:$LOCAL_RDP_PORT" 'timeout 3 bash -c "exec 3<> /dev/tcp/127.0.0.1/$LOCAL_RDP_PORT"'
 [ "$SERVER" != xrdp ] || check "the session runs its $SHELL_PROC" '"$ENGINE" exec "$NAME" pgrep -u tester "$SHELL_PROC" > /dev/null'
 # a demo's screenshot has a terminal with typed text on the remote desktop:

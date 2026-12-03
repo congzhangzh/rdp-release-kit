@@ -111,6 +111,13 @@ const shot = await send("Page.captureScreenshot", { format: "png" });
 writeFileSync(join(out, "wasm-session.png"), Buffer.from(shot.data, "base64"));
 const pageLog = await ev("document.getElementById('log')?.textContent ?? ''");
 writeFileSync(join(out, "page.log"), pageLog + "\n--- console ---\n" + logs.join("\n"));
+// what the page has of the server (freerdp-web 20261203.1+: abilities.js, freerdpWeb.server) and
+// whether its toolbar offers the server's screens (20261203.2+), for wasm-session.sh's checks
+const server = await ev(`JSON.stringify({ abilitiesPage: !!globalThis.FreeRDPAbilities, server: globalThis.freerdpWeb?.server ?? null,
+  serverScreensButton: document.getElementById("tbServerScreens") ? !document.getElementById("tbServerScreens").hidden : null,
+  pickExport: typeof globalThis.Module?._freerdp_web_screens_pick === "function" })`);
+writeFileSync(join(out, "server.json"), (server ?? "null") + "\n");
+console.log(`the page has of the server: ${server}`);
 console.log(`page status: ${await ev("document.getElementById('status')?.textContent")}`);
 console.log(`av1 decoders configured: ${await ev("[...(globalThis.Module?.freerdpAv1?.decoders?.values() ?? [])].filter((d) => d.profile >= 0).map((d) => 'profile ' + d.profile).join(', ') || 'none'")}`);
 done(0);
