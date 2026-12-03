@@ -13,7 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-02
 
-- **FreeRDP 20261202.18: the server's screens, and which of them you see** (freerdp-comp-shadow-g11 and
+- **FreeRDP 20261202.19: the server's screens, and which of them you see** (freerdp-comp-shadow-g11 and
   freerdp-comp-sdl-g4; plan step 4, pieces a and b). The shadow server tells each client its screens over the
   statistics channel (number, size, place, primary, shared; again when they change), and a client can pick which
   are shown: the server changes its picture to the picked screens without a reconnect (X11: any one screen or all;
@@ -26,11 +26,12 @@ toolchain) gets an entry here in the same commit.
   reader), a two-screen X11 server painted red and blue (screen 2 shown, checked by pixel), a GNOME 50 container
   with two monitors, and linux-host's new screens_told, screens_pick and gnome_pick checks. The client keeps any
   list a server may send whole (32 abilities, 16 screens; TestAstatsPdu's worst case). FreeRDP
-  release-20261202.18 = integration-all-next102 = release-20261202.16 + 6 + 3c54e2532 (release-20261202.16 and
-  .17 were never pinned: round 47006803541 stopped on the kit check's own 240-character cut of the client's
-  list, fixed in the check); pins.notes +378.
+  release-20261202.19 = integration-all-next103 = release-20261202.16 + 6 + 3c54e2532 + 6ecd040a3 (the web
+  client builds again: one overlay function was defined outside its "not for the web" block). Releases
+  20261202.16, .17 and .18 were never pinned: round 47006803541 stopped on the kit check's own 240-character cut
+  of the client's list (fixed in the check), round 47014105951 on the web build; pins.notes +379.
 
-- **FreeRDP 20261202.18 (with the screens below): each end says what it can** (freerdp-comp-shadow-g11 and freerdp-comp-sdl-g4; Boss Cong:
+- **FreeRDP 20261202.19 (with the screens below): each end says what it can** (freerdp-comp-shadow-g11 and freerdp-comp-sdl-g4; Boss Cong:
   "ability lead use", plan step 2). The shadow server probes, in its own thread at start (never while a client
   connects), every codec × 4:2:0/4:4:4 × 8/10-bit it can open, and tells each client the list over the statistics
   channel (/astats), with the encoder and hardware or software ("abilities probed in N ms, M entries: ..."); it
