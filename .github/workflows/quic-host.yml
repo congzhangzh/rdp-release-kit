@@ -22,7 +22,8 @@ permissions:
 env:
   # feature-quic-cc on the fork: feature-quic-3387 rebased on release-20261202.23 (9214fd9ac) + the
   # congestion control by levels (/quic-cc on both ends; each end logs the algorithm and the level)
-  FREERDP_DEFAULT: 1aea3c5cd5c1f228951ec436a3450cd0e02c6433
+  # + BBR the default (ee89897b4)
+  FREERDP_DEFAULT: ee89897b42d1d6e8dd7dd8052c7413ad035b0fc0
 
 jobs:
   client:
