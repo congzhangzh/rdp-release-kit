@@ -107,10 +107,6 @@ for (let i = 1; i <= 5 && !filled; i++) {
 if (!filled) done(1);
 await ev("document.getElementById('go').click(); true");
 await sleep(25000);
-const shot = await send("Page.captureScreenshot", { format: "png" });
-writeFileSync(join(out, "wasm-session.png"), Buffer.from(shot.data, "base64"));
-const pageLog = await ev("document.getElementById('log')?.textContent ?? ''");
-writeFileSync(join(out, "page.log"), pageLog + "\n--- console ---\n" + logs.join("\n"));
 // what the page has of the server (freerdp-web 20261203.1+: abilities.js, freerdpWeb.server) and
 // whether its toolbar offers the server's screens (20261203.2+), for wasm-session.sh's checks
 const server = await ev(`JSON.stringify({ abilitiesPage: !!globalThis.FreeRDPAbilities, server: globalThis.freerdpWeb?.server ?? null,
@@ -118,6 +114,40 @@ const server = await ev(`JSON.stringify({ abilitiesPage: !!globalThis.FreeRDPAbi
   pickExport: typeof globalThis.Module?._freerdp_web_screens_pick === "function" })`);
 writeFileSync(join(out, "server.json"), (server ?? "null") + "\n");
 console.log(`the page has of the server: ${server}`);
+// PICK_SCREEN=<n>: Server screens on the toolbar, as a user ticks it: screen n first, then every
+// other screen off, each click waiting for the server's next list; pick.json has the server's
+// picture (RDPGFX surface 1), its list and the session's start, before and after
+if (process.env.PICK_SCREEN && JSON.parse(server ?? "{}").serverScreensButton) {
+  const want = Number(process.env.PICK_SCREEN);
+  const snap = async () => JSON.parse(await ev(`JSON.stringify((() => { const n = clientStats() || {};
+    return { surface: [n.RDPGFX_SURFACE1_WIDTH ?? 0, n.RDPGFX_SURFACE1_HEIGHT ?? 0], started: typeof info !== "undefined" ? info.started : null,
+      list: n.SERVER_SCREENS_LIST ?? 0, screens: freerdpClientStats.strings(Module).SERVER_SCREENS ?? "" }; })())`));
+  const ticks = () => ev(`[...document.querySelectorAll("#serverScreensMenu [role=menuitemcheckbox]")]
+    .filter((b) => b.getAttribute("aria-checked") === "true").map((b) => +b.dataset.n)`);
+  const click = async (n) => {
+    const list = (await snap()).list;
+    await ev(`document.querySelector('#serverScreensMenu [data-n="${n}"]').click(); true`);
+    for (let i = 0; i < 30 && (await snap()).list === list; i++) await sleep(500);
+    console.log(`server screens: clicked ${n}, the ticks now ${JSON.stringify(await ticks())}`);
+  };
+  const before = await snap();
+  await ev(`document.getElementById("tbServerScreens").click(); true`);
+  await sleep(500);
+  if (!(await ticks()).includes(want)) await click(want);
+  for (const n of (await ticks()).filter((x) => x !== want)) await click(n);
+  // the surface's size is copied each second at most
+  let after = await snap();
+  for (let i = 0; i < 20 && after.surface.join() === before.surface.join(); i++) { await sleep(500); after = await snap(); }
+  const pick = { want, before, after, ticks: await ticks(), status: await ev(`document.querySelector("#serverScreensMenu small")?.textContent ?? ""`) };
+  writeFileSync(join(out, "pick.json"), JSON.stringify(pick, null, 1) + "\n");
+  console.log(`server screens: picked ${want}: surface ${before.surface.join("x")} -> ${after.surface.join("x")}, same session: ${before.started === after.started}`);
+  await ev(`document.getElementById("tbServerScreens").click(); true`);   // the menu closes again
+  await sleep(1000);
+}
+const shot = await send("Page.captureScreenshot", { format: "png" });
+writeFileSync(join(out, "wasm-session.png"), Buffer.from(shot.data, "base64"));
+const pageLog = await ev("document.getElementById('log')?.textContent ?? ''");
+writeFileSync(join(out, "page.log"), pageLog + "\n--- console ---\n" + logs.join("\n"));
 console.log(`page status: ${await ev("document.getElementById('status')?.textContent")}`);
 console.log(`av1 decoders configured: ${await ev("[...(globalThis.Module?.freerdpAv1?.decoders?.values() ?? [])].filter((d) => d.profile >= 0).map((d) => 'profile ' + d.profile).join(', ') || 'none'")}`);
 done(0);

@@ -1787,7 +1787,7 @@ jobs:
   # With scope "web" no xrdp job runs: the login test takes the xrdp packages
   # of the newest web-* pre-release, which a full run built and tested
   wasm:
-    needs: [scripts, releases, wasm-build, xrdp]
+    needs: [scripts, releases, wasm-build, xrdp, linux-host]
     if: >-
       !cancelled() && needs.scripts.result == 'success' && needs.wasm-build.result == 'success' &&
       (needs.xrdp.result == 'success' || (needs.xrdp.result == 'skipped' && needs.releases.outputs.scope == 'web'))
@@ -1842,6 +1842,19 @@ jobs:
       # xrdp told to send AV2 (its release notes' line), decoded by libavm in the page
       - name: Log in from the browser, xrdp sending AV2
         run: XRDP_AV2=1 test/wasm-session.sh dist/wasm/web dist/wasm/rdp-gateway.sh
+      # FreeRDP's shadow server, the one the kit recommends first, from this round's Linux host
+      # build (as linux-host-test), on an Xvfb of two screens: the page has the server's abilities
+      # and screens, and a pick of screen 2 on its toolbar makes the picture 1024x768 in the same
+      # session. A round without the host build (only the page changed) has no shadow to log in to
+      - name: The Linux host, for the shadow login
+        if: needs.linux-host.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: freerdp-host-linux-x86_64
+          path: dl/host
+      - name: Log in from the browser to FreeRDP's shadow server, two screens, a pick of screen 2
+        if: needs.linux-host.result == 'success'
+        run: SERVER=shadow test/wasm-session.sh dist/wasm/web dist/wasm/rdp-gateway.sh "$(ls dl/host/freerdp-host-*-linux-x86_64.tar.xz)"
 
       # freerdp-web publishes the page; it builds nothing. The tested client
       # goes to a pre-release here, web-<YYYYMMDD>.<N>-<kit commit>, with the

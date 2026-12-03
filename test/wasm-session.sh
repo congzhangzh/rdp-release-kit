@@ -38,6 +38,17 @@
 # rootful one on a CI runner; SERVER_RUN_OPTS=<options> adds options to
 # their container (e.g. what an older podman's defaults need).
 #
+# SERVER=shadow: FreeRDP's shadow server from the kit's Linux host build, the
+# one the kit recommends first (the third argument is then its
+# freerdp-host-*-linux-x86_64.tar.xz), sharing an Xvfb of two screens joined
+# by Xinerama (1280x800 and 1024x768; Xvfb places both at 0,0), in a Debian 13
+# container with sshd and websockify, no authentication (127.0.0.1 only). The
+# page then has the server's lists: its abilities, its two screens (the first
+# shown), the live codec pair; the driver picks screen 2 on the toolbar
+# (Server screens, PICK_SCREEN=2) and the server's picture becomes 1024x768
+# in the same session (the RDPGFX surface: the canvas element keeps the
+# window's size). Output in dist/test/wasm-shadow/.
+#
 # WASM_ENGINE=jspi logs in with the page dir's jspi/ build (JSPI, Chrome
 # 137+) instead of its Asyncify one; output then in dist/test/wasm-jspi/.
 #
@@ -77,6 +88,10 @@ PAGE=$1
 [ -n "${PAGE_URL:-}" ] || PAGE=$(cd "$PAGE" && pwd)
 GATEWAY=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 PKGS=${3:-$KIT/dist/xrdp/debian-13}
+if [ "${SERVER:-}" = shadow ]; then
+    [ -f "${3:-}" ] || { echo "SERVER=shadow needs the Linux host archive (freerdp-host-*-linux-x86_64.tar.xz)" >&2; exit 2; }
+    HOST_ARCHIVE=$(realpath "$3")
+fi
 ENGINE=${ENGINE:-$(command -v docker || command -v podman)}
 # GNOME and KDE through xrdp need systemd in their container:
 # podman, which runs it without privileges
@@ -87,6 +102,7 @@ xrdp-gnome | xrdp-kde)
     PKGS=${3:-$KIT/dist/xrdp/fedora-45} ;;
 esac
 OUT=$KIT/dist/test/wasm${WASM_ENGINE:+-$WASM_ENGINE}${SCREENS:+-screens}
+[ "${SERVER:-}" != shadow ] || OUT=$OUT-shadow
 NAME=kit-wasm-server
 rm -rf "$OUT"; mkdir -p "$OUT/ssh"
 # WASM_ENGINE=jspi: the client linked for JSPI (the page dir's jspi/) in place
@@ -247,6 +263,32 @@ fi
                      "$NAME" >&2
                  "$ENGINE" logs --tail 40 "$NAME" >&2
                  "$ENGINE" exec "$NAME" journalctl -b --no-pager -n 30 >&2; exit 1; }
+elif [ "$SERVER" = shadow ]; then
+echo "== server: sshd + FreeRDP's shadow server ($(basename "$HOST_ARCHIVE")) on an Xvfb of two screens, 127.0.0.1 only"
+# a fixed host name: the remote desktop shows nothing of the machine running the test
+"$ENGINE" run -d --name "$NAME" --hostname rdp-test -p 127.0.0.1:2223:22 -v "$OUT/ssh/key.pub":/key.pub:ro \
+    -v "$HOST_ARCHIVE":/host.tar.xz:ro debian:13 sleep 3600 > /dev/null
+"$ENGINE" exec "$NAME" bash -c '
+    set -e
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq > /dev/null
+    # what the host build links (readelf -d freerdp-shadow-cli) and its X server
+    apt-get install -y -qq --no-install-recommends openssh-server websockify xvfb xz-utils \
+        libx11-6 libxext6 libxinerama1 libxdamage1 libxfixes3 libxtst6 libxkbcommon0 \
+        libwayland-client0 libpipewire-0.3-0t64 libpam0g libsystemd0 > /tmp/apt.log 2>&1 ||
+        { tail -20 /tmp/apt.log; exit 1; }
+    useradd -m -s /bin/bash tester && echo tester:kit-test-pw | chpasswd
+    install -d -m 700 -o tester -g tester /home/tester/.ssh
+    install -m 600 -o tester -g tester /key.pub /home/tester/.ssh/authorized_keys
+    mkdir -p /opt && tar -xJf /host.tar.xz -C /opt && mv /opt/freerdp-host-*-linux-* /opt/freerdp-host
+    su tester -c "Xvfb :1 -noreset -screen 0 1280x800x24 -screen 1 1024x768x24 +xinerama > /tmp/xvfb.log 2>&1 &"
+    sleep 2
+    su tester -c "DISPLAY=:1 WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=/tmp \
+        WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=shadow.log nohup /opt/freerdp-host/bin/freerdp-shadow-cli \
+        /bind-address:127.0.0.1 /port:3389 /sec:tls /subsystem:x11 > /tmp/shadow.out 2>&1 &"
+    for _ in $(seq 30); do grep -q "Listening on" /tmp/shadow.log 2> /dev/null && break; sleep 1; done
+    grep -q "Listening on" /tmp/shadow.log || { tail -20 /tmp/shadow.out /tmp/shadow.log; exit 1; }
+    mkdir -p /run/sshd && /usr/sbin/sshd' || { echo "the test server could not be set up" >&2; exit 1; }
 else
 # the packages dir "debian": Debian 13's own xrdp and xorgxrdp, xrdp's
 # upstream release as Debian ships it (the ladder's and the demo's
@@ -464,6 +506,8 @@ DRIVER=${WASM_DRIVER:-$DRIVER}   # another driver, e.g. while debugging
 # codec of its own yet (its build has no codec statistics)
 [ "$SERVER" != xrdp-gnome ] && [ "$SERVER" != xrdp-kde ] ||
     export DEMO_CODEC_CMD="$ENGINE exec $NAME grep -h -E 'xrdp_encoder_av[12]: encoder for' /var/log/xrdp.log"
+# the shadow's two screens: the driver picks the second on the toolbar
+[ "$SERVER" != shadow ] || export PICK_SCREEN=2
 node "$DRIVER" "${PAGE_URL:-http://127.0.0.1:8199/index.html}$QUERY" 127.0.0.1:"$LOCAL_WS_PORT" \
     tester kit-test-pw "$OUT" ${DEMO_VIDEO:+"$DEMO_VIDEO"}
 sleep 2
@@ -496,6 +540,9 @@ check "xrdp encodes the session in $(xcodec)" \
 elif [ "$SERVER" = gnome ]; then
 check "GNOME Shell runs headless for tester" '"$ENGINE" exec "$NAME" pgrep -u tester -f "gnome-shell --headless" > /dev/null'
 check "gnome-remote-desktop runs for tester" '"$ENGINE" exec "$NAME" pgrep -u tester -f "gnome-remote-desktop-daemon --headless" > /dev/null'
+elif [ "$SERVER" = shadow ]; then
+check "the shadow server activated the browser's session" \
+    '"$ENGINE" exec "$NAME" grep -q "Client from 127.0.0.1 is activated" /tmp/shadow.log'
 else
 check "an Xorg session started for tester" \
     '"$ENGINE" exec "$NAME" pgrep -u tester -f "Xorg .*xrdp/xorg.conf" > /dev/null'
@@ -507,12 +554,41 @@ fi
 # what the viewer reads: the page's Info (the driver keeps its rows in info.txt) names AV1, as the title
 [ -z "$DEMO_AV1" ] || check "the page's Info: Video codecs starts with AV1 ($(grep -m1 "^Video codecs" "$OUT/info.txt" 2> /dev/null | cut -f2 | cut -c1-40))" \
     'grep -q "^Video codecs	AV1" "$OUT/info.txt"'
-# The web plan's W1 and W2 (freerdp-web 20261203.1 and .2) against a server without FreeRDP's
-# statistics channel (xrdp, GNOME): the page says once that the server doesn't tell its abilities,
-# logs what this browser decodes, has no lists of the server's, and keeps Server screens hidden. A
-# page older than 20261203.1 (no abilities.js) is recorded. (A shadow server's lists and a pick of
-# its screen 2 need a shadow cell, which this test has not)
-if [ -z "${DEMO_VIDEO:-}" ] && [ -s "$OUT/server.json" ]; then
+# The web plan's W0-W2 (freerdp-web 20261203.1 and .2). Against FreeRDP's shadow server: the page
+# logs the server's abilities and its two screens, the live codec pair, has both lists, shows Server
+# screens, and the driver's pick of screen 2 makes the server's picture 1024x768 in the same session
+# (pick.json: the RDPGFX surface before and after, the session's start). Against a server without
+# FreeRDP's statistics channel (xrdp, GNOME): the page says once that the server doesn't tell its
+# abilities, logs what this browser decodes, has no lists of the server's, and keeps Server screens
+# hidden. A page older than 20261203.1 (no abilities.js) is recorded
+if [ -z "${DEMO_VIDEO:-}" ] && [ -s "$OUT/server.json" ] && [ "$SERVER" = shadow ]; then
+    if ! jq -e '.abilitiesPage' "$OUT/server.json" > /dev/null 2>&1; then
+        echo "NOTE  the page has no abilities.js (older than freerdp-web 20261203.1): W0-W2 not checked"
+    else
+        check "the page logs the server's abilities (W0: $(grep -ohE "\[page\] page has the server.s abilities \([0-9]+\)" "$OUT/page.log" | head -1))" \
+            'grep -qE "\[page\] page has the server.s abilities \([1-9][0-9]*\): " "$OUT/page.log"'
+        check "the page logs the server's two screens (W0)" \
+            'grep -qE "\[page\] page has the server.s screens \(list [0-9]+, 2\): 1: 1280x800 at 0,0 primary shown; 2: 1024x768 at 0,0" "$OUT/page.log"'
+        check "the page logs the live pair (W1: $(grep -ohE "\[page\] live: .{0,70}" "$OUT/page.log" | head -1))" \
+            'grep -q "\[page\] live: " "$OUT/page.log"'
+        check "freerdpWeb.server has both lists (W0)" \
+            'jq -e "(.server.abilities | length) > 0 and (.server.screens | length) == 2" "$OUT/server.json" > /dev/null'
+        if jq -e '.pickExport' "$OUT/server.json" > /dev/null 2>&1; then
+            check "Server screens is on the toolbar (W2)" 'jq -e ".serverScreensButton == true" "$OUT/server.json" > /dev/null'
+            check "the pick of screen 2: the server's picture $(jq -r '"\(.before.surface | join("x")) -> \(.after.surface | join("x"))"' "$OUT/pick.json" 2> /dev/null) (W2)" \
+                'jq -e ".before.surface == [1280, 800] and .after.surface == [1024, 768]" "$OUT/pick.json" > /dev/null'
+            check "the pick: the same session, no reconnect (W2)" \
+                'jq -e ".before.started == .after.started and .before.started != null" "$OUT/pick.json" > /dev/null'
+            check "the pick: the server shows screen 2 alone, and the page says so (W2)" \
+                'jq -e --arg want "1: 1280x800 at 0,0 (primary); 2: 1024x768 at 0,0 (shared)" ".after.screens == \$want" "$OUT/pick.json" > /dev/null &&
+                 grep -q "\[page\] server screens: showing the server.s screens 2$" "$OUT/page.log"'
+            check "the pick: the shadow server shares screen 2 (its log)" \
+                '"$ENGINE" exec "$NAME" grep -q "a client picked the screens shared: screen 2$" /tmp/shadow.log'
+        else
+            echo "NOTE  the client has no freerdp_web_screens_pick (older than FreeRDP release-20261203.5): no pick"
+        fi
+    fi
+elif [ -z "${DEMO_VIDEO:-}" ] && [ -s "$OUT/server.json" ]; then
     if jq -e '.abilitiesPage' "$OUT/server.json" > /dev/null 2>&1; then
         check "the page says this server doesn't tell its abilities (W1)" \
             'grep -q "\[page\] this server doesn.t tell its abilities" "$OUT/page.log"'
@@ -537,6 +613,8 @@ check "RDP for a native client on 127.0.0.1:$LOCAL_RDP_PORT" 'timeout 3 bash -c 
     '[ "$(uvx -q --with pillow python -c "import json, sys; from PIL import Image; c = json.load(open(sys.argv[2])); print(len(Image.open(sys.argv[1]).convert(\"RGB\").crop((c[\"x\"], c[\"y\"], c[\"x\"] + c[\"w\"], c[\"y\"] + c[\"h\"])).getcolors(1 << 24)))" "$OUT/wasm-session.png" "$OUT/canvas.json" 2> /dev/null || echo 0)" -ge 64 ]'
 check "the screenshot shows more than one colour" \
     '[ "$(uvx -q --with pillow python -c "import sys; from PIL import Image; print(len(Image.open(sys.argv[1]).convert(\"RGB\").getcolors(1 << 24)))" "$OUT/wasm-session.png" 2> /dev/null || echo 0)" -gt 2 ]'
+# kept with the test's output (a CI run's artifact): what the shadow server did
+[ "$SERVER" != shadow ] || "$ENGINE" exec "$NAME" sh -c 'tail -n 300 /tmp/shadow.log; echo "== stdout"; tail -n 50 /tmp/shadow.out' > "$OUT/server.log" 2>&1
 if [ "$SERVER" = gnome ] && [ "$fail" != 0 ]; then
     echo "== GNOME logs"; "$ENGINE" exec "$NAME" sh -c 'tail -n 25 /tmp/grd.log /tmp/gnome-shell.log; cat /tmp/session-ended 2> /dev/null'
 fi
