@@ -544,6 +544,17 @@ gnome_pick() {
         check "gnome-pick: the new list flags screen 2 shared, at 1280,0" \
             '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary); 2: 1024x768 at 1280,0 (shared)" ]' "$line"
         check "gnome-pick: the same session holds" 'kill -0 $CPID'
+        # M1: the pick ends with its client; a plain client gets Meta-0 again
+        kill $CPID 2> /dev/null; sleep 4
+        PORT_=3390 connect gnome-pick-after /astats
+        sleep 15
+        line=$(grep -ohE "server screens: .*" "$OUT/gnome-pick-after.wlog" 2> /dev/null | head -1)
+        check "gnome-pick: the pick ended with its client" \
+            'grep -q "the last client left: back to the screens shared at start" "$OUT/gnome-pick-server.log"'
+        check "gnome-pick: a plain client after it sees the first monitor (1280x800)" \
+            'grep -q "RecvResetGraphicsPdu: width: 1280 height: 800" "$OUT/gnome-pick-after.wlog" && ! grep -q "RecvResetGraphicsPdu: width: 1024 height: 768" "$OUT/gnome-pick-after.wlog"'
+        check "gnome-pick: its list flags screen 1 shared" \
+            '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary, shared); 2: 1024x768 at 1280,0" ]' "$line"
     fi
     kill $CPID 2> /dev/null; sleep 2
     as "systemctl --user stop gnome-pick-shadow.service gnome-shell-pick.service" >> "$OUT/units.log" 2>&1
@@ -651,6 +662,17 @@ screens_pick() {
     check "screens-pick: the new list flags screen 2 shared" \
         '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary); 2: 1024x768 at 0,0 (shared)" ]' "$line"
     check "screens-pick: the same session holds (the new size came by Reset Graphics)" 'kill -0 $CPID'
+    kill $CPID 2> /dev/null; sleep 3
+    # M1 (PO check of 20261203.1): the pick ends with its client; a plain client sees screen 1 again
+    PORT_=3390 connect pick-after /astats
+    sleep 10
+    line=$(grep -ohE "server screens: .*" "$OUT/pick-after.wlog" 2> /dev/null | head -1)
+    check "screens-pick: the pick ended with its client (the server shares screen 1 again)" \
+        'grep -q "the last client left: back to the screens shared at start" "$OUT/screens-server.log"'
+    check "screens-pick: a plain client after it sees screen 1 (1280x800)" \
+        'grep -q "RecvResetGraphicsPdu: width: 1280 height: 800" "$OUT/pick-after.wlog" && ! grep -q "RecvResetGraphicsPdu: width: 1024 height: 768" "$OUT/pick-after.wlog"'
+    check "screens-pick: its list flags screen 1 shared" \
+        '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary, shared); 2: 1024x768 at 0,0" ]' "$line"
     kill $CPID 2> /dev/null; sleep 2
 }
 codec_strict() {
