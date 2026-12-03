@@ -13,6 +13,19 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-03
 
+- **FreeRDP 20261203.4 and FreeRDP Web 20261203.1: the web page shows what each end can** (freerdp-comp-web-g5;
+  plan step 2, web rows W0 and W1). The page's Info has four new rows: the codec pair in use (the server's encoder
+  and the browser's decoder), what this server can (a codec this browser can't play is marked), what this browser
+  can, and the server's screens; an older server: "this server doesn't tell its abilities". FreeRDP: the web client
+  copies what the server tells as each message arrives, not only when a frame ends, so a still screen gets the
+  codec pair too (it was missed now and then). release-20261203.4 = integration-all-next111 = release-20261203.3 +
+  1; pins.notes +392.
+- **FreeRDP 20261203.3: the top bar, his design** (freerdp-comp-sdl-g4; Boss Cong's words). One state for the whole
+  bar in every window: pinned, it stays; unpinned, it hides 3 s after the pointer leaves it. Hidden, nothing is drawn
+  (no handle, no strip; the top edge opens nothing). Alt+Shift+Enter shows or hides it (that Enter never reaches the
+  server); going full screen shows it, and it hides 3 s later. `/sdl-topbar:on|off|pin` (off: no bar, the key goes
+  to the server), `,left|right` places the shown bar. The 20261203.2 handle is gone.
+  release-20261203.3 = integration-all-next110 = release-20261203.2 + 1 (pinned with 20261203.4 below).
 - **FreeRDP 20261203.2: the top bar in each window, near a corner if you like; closing a screen's window** (freerdp-comp-sdl-g4; the
   product owner's check of 20261203.2). With a window for each server screen, each window has its own handle and
   the open or pinned bar shows in the window the pointer is in. `/sdl-topbar:[on|off|pin][,left|right]` puts the
