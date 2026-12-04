@@ -153,7 +153,9 @@ cmake_dep avm "${CROSS[@]}" -DENABLE_TESTS=0 -DENABLE_EXAMPLES=0 -DENABLE_DOCS=0
 # log/ffmpeg.log. Threads: Win32 (requested, so a missing one fails).
 FFMPEG_SYSLIBS=
 if [ -n "${HOST:-}" ]; then
-    FFMPEG_WHAT=(--disable-swscale --enable-d3d12va --enable-encoder=hevc_d3d12va)
+    # AV1 too (the decided encode order, 2026-12-04: the thin path to the GPU first): av1_d3d12va,
+    # before Media Foundation's MFT
+    FFMPEG_WHAT=(--disable-swscale --enable-d3d12va --enable-encoder=hevc_d3d12va,av1_d3d12va)
     # HEVC 4:4:4 on the GPU (build/patches/ffmpeg/host/0002-*: Main 4:4:4 through D3D12 Video
     # Encode, which FFmpeg 8.1 lacks): the host's FFmpeg only, the client's has no encoder
     PATCH_SET=host
@@ -207,6 +209,8 @@ fi
 if [ -n "${HOST:-}" ]; then
     grep -q "^#define CONFIG_HEVC_D3D12VA_ENCODER 1" "$WORK/build/ffmpeg/config_components.h" ||
         { echo "ffmpeg: built without the hevc_d3d12va encoder (remove $WORK/stamp/ffmpeg)" >&2; exit 1; }
+    grep -q "^#define CONFIG_AV1_D3D12VA_ENCODER 1" "$WORK/build/ffmpeg/config_components.h" ||
+        { echo "ffmpeg: built without the av1_d3d12va encoder (remove $WORK/stamp/ffmpeg)" >&2; exit 1; }
     # FreeRDP's D3D12VA slot asks for Main 4:4:4 (AYUV); without the patch it declines 4:4:4,
     # said once, and Kvazaar encodes it: a quiet loss, so a source without the patch fails here
     grep -q "AV_PIX_FMT_VUYX" "$WORK/src/ffmpeg/libavutil/hwcontext_d3d12va.c" ||
@@ -332,7 +336,7 @@ EXE_LDFLAGS="-static${FFMPEG_SYSLIBS:+ ${FFMPEG_SYSLIBS% }}"
 # then Media Foundation's hardware MFT, then Kvazaar; FFmpeg for that alone (no FFmpeg video
 # decoder or audio, no swscale)
 CODECS=(-DWITH_FFMPEG=ON -DWITH_DSP_FFMPEG=OFF -DWITH_VIDEO_FFMPEG=OFF -DWITH_SWSCALE=OFF
-        -DWITH_HEVC_D3D12VA=ON)
+        -DWITH_HEVC_D3D12VA=ON -DWITH_AV1_D3D12VA=ON)
 USB=(-DCHANNEL_URBDRC=OFF)
 if [ -z "${HOST:-}" ]; then
     # HEVC decoded on the GPU through D3D11VA (FFmpeg's hevc_d3d11va2 hwaccel; Boss: D3D11VA
@@ -410,7 +414,7 @@ if [ -n "${HOST:-}" ]; then
     # HEVC through the GFX channel's Azure extension: D3D12 Video Encode, Media Foundation's
     # hardware MFT, Kvazaar its encoder in software
     for found in "WITH_GFX_AZURE:BOOL=ON" "WITH_KVAZAAR:BOOL=ON" "WITH_HEVC_D3D12VA:BOOL=ON" \
-        "WITH_HEVC_MF:BOOL=ON"; do
+        "WITH_HEVC_MF:BOOL=ON" "WITH_AV1_D3D12VA:BOOL=ON"; do
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "HOST=1: no $found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
     done
@@ -484,7 +488,7 @@ if [ -n "${HOST:-}" ]; then
         for name in freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar ffmpeg zlib jansson llvm_mingw; do
             printf '  %-12s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
-        echo "ffmpeg: LGPL 2.1, the hevc_d3d12va encoder (D3D12 Video Encode; with the kit's HEVC 4:4:4 patch, build/patches/ffmpeg/host/), libavcodec libavutil"
+        echo "ffmpeg: LGPL 2.1, the hevc_d3d12va and av1_d3d12va encoders (D3D12 Video Encode; with the kit's HEVC 4:4:4 patch, build/patches/ffmpeg/host/), libavcodec libavutil"
         override_manifest
     } > "$PKG/MANIFEST"
     rm -f "$OUT/$NAME.zip"
