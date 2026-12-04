@@ -11,6 +11,16 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-04
+
+- **FreeRDP 20261204.1: a quiet log level keeps the QUIC or TCP line** (the product owner's check of rdp-kit-client
+  20261204.1, F1; fixed by freerdp-comp-hevc-win-g1). release-20261204.1 = integration-all-next121 = release-20261203.13 + 1
+  (9e41445d7): `/log-level` and `/log-filters` now also reach the loggers WinPR makes outside its tree (`WLog_Create`):
+  the transport's logger is made with the connection, before the command line is read, so at `/log-level:WARN` with
+  `/log-filters:com.freerdp.core.transport:INFO` it stayed at WARN and "connected over QUIC (…)" never showed (the
+  environment's WLOG_FILTER worked). A generation counter makes every logger read the filters and levels again after
+  a change; WinPR's new TestWLogIndependent fails without it.
+
 ## 2026-12-03
 
 - **FreeRDP 20261203.13: VA-API HEVC converts the colours on the GPU too** (freerdp-comp-hevc-g6). release-20261203.13 =
