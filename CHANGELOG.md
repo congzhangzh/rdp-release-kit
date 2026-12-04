@@ -13,6 +13,16 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-04
 
+- **FreeRDP 20261204.2: HEVC on the Windows host's GPU** (freerdp-comp-hevc-win-g1 and -g2). release-20261204.2 =
+  integration-all-next122 = release-20261204.1 + 3 (65778b3d4, e98c758ad, b0aa82f9d). The Windows shadow encodes HEVC in
+  this order: D3D12 Video Encode through the host's own static LGPL FFmpeg (`hevc_d3d12va`), then Media Foundation
+  (4:2:0 only; the stream now says full range, as the data is), then Kvazaar. 4:4:4 8-bit goes to the GPU when the
+  driver offers HEVC RExt 4:4:4 (a kit FFmpeg patch for the host only, `patches/ffmpeg/host/0002`); a GPU without it
+  (AMD Radeon 610M) declines and Kvazaar encodes. 10-bit stays Kvazaar. Checked on an RTX 5070 Laptop, 1920x1080:
+  4:4:4 QP 22 45.3 dB at 21 ms/frame of CPU (Kvazaar 39.9 dB at 99 ms), 4:2:0 31.7 dB at 18 ms; every stream decoded
+  without errors by FFmpeg in software and through D3D11VA. The INFO line names the encoder ("HEVC 4:4:4 encoder:
+  D3D12VA <GPU> (hardware)"); the Windows build checks the exe carries it. No vendor SDK (NVENC, QSV, AMF): the owner's choice.
+
 - **FreeRDP 20261204.1: a quiet log level keeps the QUIC or TCP line** (the product owner's check of rdp-kit-client
   20261204.1, F1; fixed by freerdp-comp-hevc-win-g1). release-20261204.1 = integration-all-next121 = release-20261203.13 + 1
   (9e41445d7): `/log-level` and `/log-filters` now also reach the loggers WinPR makes outside its tree (`WLog_Create`):
