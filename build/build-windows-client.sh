@@ -142,52 +142,66 @@ cmake_dep sdl3_ttf "${CROSS[@]}" -DSDLTTF_VENDORED=OFF -DSDLTTF_HARFBUZZ=OFF \
 cmake_dep avm "${CROSS[@]}" -DENABLE_TESTS=0 -DENABLE_EXAMPLES=0 -DENABLE_DOCS=0 -DENABLE_TOOLS=0 \
     -DCONFIG_ML_PART_SPLIT=0 -DCONFIG_DIP_EXT_PRUNING=0
 
-# FFmpeg, for the client only: its HEVC (and H.264) decoder when Windows has no Media
-# Foundation one (the HEVC Video Extensions are not installed: every CI runner, many PCs).
-# LGPL 2.1 only, nothing GPL or nonfree; libavcodec with the hevc and h264 decoders and
-# parsers (h264_ffmpeg.c calls av_parser_init), libavutil, and libswscale, which
-# h264_ffmpeg.c includes and calls; no programs, no other component. Its SIMD assembly
-# stays on (nasm on x86_64, NEON on aarch64): the configure summary of what it picked is
-# printed and kept in log/ffmpeg.log. Threads: Win32 (requested, so a missing one fails).
+# FFmpeg. The client: its HEVC (and H.264) decoder when Windows has no Media Foundation one
+# (the HEVC Video Extensions are not installed: every CI runner, many PCs): the hevc and h264
+# decoders and parsers (h264_ffmpeg.c calls av_parser_init) and libswscale, which h264_ffmpeg.c
+# includes and calls. The host: the GPU's HEVC encoder through D3D12 Video Encode, the thin
+# path, before Media Foundation (Boss Cong, 2026-12-03): the hevc_d3d12va encoder and its
+# d3d12va hwcontext alone, no decoder, no swscale. Both: LGPL 2.1 only, nothing GPL or nonfree,
+# libavcodec and libavutil, no programs, no other component. Its SIMD assembly stays on (nasm
+# on x86_64, NEON on aarch64): the configure summary of what it picked is printed and kept in
+# log/ffmpeg.log. Threads: Win32 (requested, so a missing one fails).
 FFMPEG_SYSLIBS=
-if [ -z "${HOST:-}" ]; then
-    if ! built ffmpeg; then
-        src=$(unpack ffmpeg)
-        rm -rf "$WORK/build/ffmpeg"
-        mkdir -p "$WORK/build/ffmpeg"
-        ffcc=/llvm-mingw/bin/$ARCH-w64-mingw32-clang
-        [ ${#LAUNCHER[@]} = 0 ] || ffcc="ccache $ffcc"
-        (cd "$WORK/build/ffmpeg" &&
-            "$src/configure" --prefix="$DEPS" --libdir="$DEPS/lib" \
-                --enable-cross-compile --target-os=mingw32 --arch="$ARCH" \
-                --cc="$ffcc" --ar=/llvm-mingw/bin/llvm-ar --ranlib=/llvm-mingw/bin/llvm-ranlib \
-                --nm=/llvm-mingw/bin/llvm-nm --strip=/llvm-mingw/bin/llvm-strip \
-                --enable-static --disable-shared --disable-debug \
-                --disable-gpl --disable-version3 --disable-nonfree \
-                --disable-everything --disable-programs --disable-doc --disable-network \
-                --disable-autodetect --enable-w32threads \
-                --disable-avformat --disable-avdevice --disable-avfilter --disable-swresample \
-                --enable-avcodec --enable-avutil --enable-swscale \
-                --enable-decoder=hevc,h264 --enable-parser=hevc,h264 \
-                --enable-d3d11va --enable-hwaccel=hevc_d3d11va,hevc_d3d11va2) \
-                > "$WORK/log/ffmpeg.log" 2>&1
-        # LGPL or nothing: configure names the licence it built for
-        if ! grep -qx "License: LGPL version 2.1 or later" "$WORK/log/ffmpeg.log"; then
-            echo "ffmpeg: configure did not say LGPL 2.1: $(grep '^License:' "$WORK/log/ffmpeg.log")" >&2
-            exit 1
-        fi
-        # the SIMD it picked, on screen and in the log; none at all is a failure
-        grep -E '^(ARCH|x86 assembler|[A-Z0-9 -]+ enabled|threading support) ' "$WORK/log/ffmpeg.log" || true
-        case $ARCH in
-            x86_64) simd=HAVE_X86ASM ;;
-            aarch64) simd=HAVE_NEON ;;
-        esac
-        grep -q "^#define $simd 1" "$WORK/build/ffmpeg/config.h" ||
-            { echo "ffmpeg: built without its SIMD assembly ($simd)" >&2; exit 1; }
-        make -C "$WORK/build/ffmpeg" -j"$JOBS" >> "$WORK/log/ffmpeg.log" 2>&1
-        make -C "$WORK/build/ffmpeg" install >> "$WORK/log/ffmpeg.log" 2>&1
-        stamp ffmpeg
+if [ -n "${HOST:-}" ]; then
+    FFMPEG_WHAT=(--disable-swscale --enable-d3d12va --enable-encoder=hevc_d3d12va)
+    FFMPEG_PC=(libavcodec)
+else
+    FFMPEG_WHAT=(--enable-swscale --enable-decoder=hevc,h264 --enable-parser=hevc,h264
+                 --enable-d3d11va --enable-hwaccel=hevc_d3d11va,hevc_d3d11va2)
+    FFMPEG_PC=(libavcodec libswscale)
+fi
+if ! built ffmpeg; then
+    src=$(unpack ffmpeg)
+    rm -rf "$WORK/build/ffmpeg"
+    mkdir -p "$WORK/build/ffmpeg"
+    ffcc=/llvm-mingw/bin/$ARCH-w64-mingw32-clang
+    [ ${#LAUNCHER[@]} = 0 ] || ffcc="ccache $ffcc"
+    (cd "$WORK/build/ffmpeg" &&
+        "$src/configure" --prefix="$DEPS" --libdir="$DEPS/lib" \
+            --enable-cross-compile --target-os=mingw32 --arch="$ARCH" \
+            --cc="$ffcc" --ar=/llvm-mingw/bin/llvm-ar --ranlib=/llvm-mingw/bin/llvm-ranlib \
+            --nm=/llvm-mingw/bin/llvm-nm --strip=/llvm-mingw/bin/llvm-strip \
+            --enable-static --disable-shared --disable-debug \
+            --disable-gpl --disable-version3 --disable-nonfree \
+            --disable-everything --disable-programs --disable-doc --disable-network \
+            --disable-autodetect --enable-w32threads \
+            --disable-avformat --disable-avdevice --disable-avfilter --disable-swresample \
+            --enable-avcodec --enable-avutil "${FFMPEG_WHAT[@]}") \
+            > "$WORK/log/ffmpeg.log" 2>&1
+    # LGPL or nothing: configure names the licence it built for
+    if ! grep -qx "License: LGPL version 2.1 or later" "$WORK/log/ffmpeg.log"; then
+        echo "ffmpeg: configure did not say LGPL 2.1: $(grep '^License:' "$WORK/log/ffmpeg.log")" >&2
+        exit 1
     fi
+    # the SIMD it picked, on screen and in the log; none at all is a failure
+    grep -E '^(ARCH|x86 assembler|[A-Z0-9 -]+ enabled|threading support) ' "$WORK/log/ffmpeg.log" || true
+    case $ARCH in
+        x86_64) simd=HAVE_X86ASM ;;
+        aarch64) simd=HAVE_NEON ;;
+    esac
+    grep -q "^#define $simd 1" "$WORK/build/ffmpeg/config.h" ||
+        { echo "ffmpeg: built without its SIMD assembly ($simd)" >&2; exit 1; }
+    make -C "$WORK/build/ffmpeg" -j"$JOBS" >> "$WORK/log/ffmpeg.log" 2>&1
+    make -C "$WORK/build/ffmpeg" install >> "$WORK/log/ffmpeg.log" 2>&1
+    stamp ffmpeg
+fi
+# The host: configure drops an encoder whose headers it misses (llvm-mingw's d3d12video.h must
+# have D3D12 Video Encode) without an error; checked on a kept build too
+if [ -n "${HOST:-}" ]; then
+    grep -q "^#define CONFIG_HEVC_D3D12VA_ENCODER 1" "$WORK/build/ffmpeg/config_components.h" ||
+        { echo "ffmpeg: built without the hevc_d3d12va encoder (remove $WORK/stamp/ffmpeg)" >&2; exit 1; }
+fi
+if [ -z "${HOST:-}" ]; then
     # FreeRDP decodes on the GPU with a D3D11 device context: FFmpeg offers that format
     # (AV_PIX_FMT_D3D11) under hevc_d3d11va but sets it up only with hevc_d3d11va2; with the
     # first alone it hands back D3D11 frames it can't allocate and every HEVC picture fails on
@@ -203,12 +217,12 @@ if [ -z "${HOST:-}" ]; then
     # (-DWITH_FFMPEG_D3D11VA_HEVC444=ON below), would decode every 4:4:4 picture in software
     grep -q "^#define HAVE_DXVA_PICPARAMS_HEVC_RANGEEXT 1" "$WORK/build/ffmpeg/config.h" ||
         { echo "ffmpeg: no D3D11VA HEVC 4:4:4 (patch not applied, or dxva.h lacks DXVA_PicParams_HEVC_RangeExt; remove $WORK/stamp/ffmpeg)" >&2; exit 1; }
-    # FreeRDP's FindFFmpeg skips pkg-config on Windows: the Windows libraries FFmpeg's own
-    # need (bcrypt for libavutil's random seed, ...) come from its pkg-config files
-    FFMPEG_SYSLIBS=$(pkg-config --static --libs-only-l libavcodec libswscale | tr ' ' '\n' |
-        { grep -v -x -E -e '-l(avcodec|swscale|avutil)' -e '' || true; } | sort -u | tr '\n' ' ')
-    echo "== ffmpeg: Windows libraries ${FFMPEG_SYSLIBS:-none}"
 fi
+# FreeRDP's FindFFmpeg skips pkg-config on Windows: the Windows libraries FFmpeg's own
+# need (bcrypt for libavutil's random seed, ...) come from its pkg-config files
+FFMPEG_SYSLIBS=$(pkg-config --static --libs-only-l "${FFMPEG_PC[@]}" | tr ' ' '\n' |
+    { grep -v -x -E -e '-l(avcodec|swscale|avutil)' -e '' || true; } | sort -u | tr '\n' ' ')
+echo "== ffmpeg: Windows libraries ${FFMPEG_SYSLIBS:-none}"
 
 # libusb, the client's USB redirection (MS-RDPEUSB: FreeRDP's urbdrc, /usb:id:<vid>:<pid>), for the
 # client only: the host receives no devices on Windows yet. Static, Windows backend: WinUSB by
@@ -300,11 +314,14 @@ fi
 # are loaded at run time, so check-windows.sh still passes and the client starts without Media
 # Foundation). Its movie and GStreamer backends are off by name: neither would be found (no
 # avformat, no GStreamer under /deps), but their options would stay ON in the cache.
-EXE_LDFLAGS=-static
-CODECS=(-DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF)
+EXE_LDFLAGS="-static${FFMPEG_SYSLIBS:+ ${FFMPEG_SYSLIBS% }}"
+# The host: HEVC 4:2:0 8-bit on the GPU through D3D12 Video Encode (FFmpeg's hevc_d3d12va),
+# then Media Foundation's hardware MFT, then Kvazaar; FFmpeg for that alone (no FFmpeg video
+# decoder or audio, no swscale)
+CODECS=(-DWITH_FFMPEG=ON -DWITH_DSP_FFMPEG=OFF -DWITH_VIDEO_FFMPEG=OFF -DWITH_SWSCALE=OFF
+        -DWITH_HEVC_D3D12VA=ON)
 USB=(-DCHANNEL_URBDRC=OFF)
 if [ -z "${HOST:-}" ]; then
-    EXE_LDFLAGS="-static${FFMPEG_SYSLIBS:+ ${FFMPEG_SYSLIBS% }}"
     # HEVC decoded on the GPU through D3D11VA (FFmpeg's hevc_d3d11va2 hwaccel; Boss: D3D11VA
     # only, NVDEC parked): FreeRDP's hardware path, and swscale for its NV12/P010 -> planar copy;
     # 4:4:4 too (VUYX/XV30), with the kit's FFmpeg patch, checked above: the build has it (level
@@ -359,7 +376,7 @@ configure "$WORK/build/$FREERDP" \
     -DWITH_MANPAGES=OFF "${LAUNCHER[@]}" "${DEV[@]}" "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
 quic_cache_check "$WORK/build/$FREERDP"
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
-[ -n "${HOST:-}" ] || grep -q -e "Found FFmpeg" -e "configuration kept" "$WORK/log/freerdp.log"
+grep -q -e "Found FFmpeg" -e "configuration kept" "$WORK/log/freerdp.log"
 # the TLS library chosen above, and UDP as it goes with it (CMake only warns about an option it
 # does not know)
 if [ "$WIN_TLS" = openssl ]; then
@@ -377,8 +394,10 @@ if [ -n "${HOST:-}" ]; then
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "HOST=1: no $found in the CMake cache, no camera (log/freerdp.log)" >&2; exit 1; }
     done
-    # HEVC through the GFX channel's Azure extension, Kvazaar its encoder in software
-    for found in "WITH_GFX_AZURE:BOOL=ON" "WITH_KVAZAAR:BOOL=ON"; do
+    # HEVC through the GFX channel's Azure extension: D3D12 Video Encode, Media Foundation's
+    # hardware MFT, Kvazaar its encoder in software
+    for found in "WITH_GFX_AZURE:BOOL=ON" "WITH_KVAZAAR:BOOL=ON" "WITH_HEVC_D3D12VA:BOOL=ON" \
+        "WITH_HEVC_MF:BOOL=ON"; do
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "HOST=1: no $found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
     done
@@ -432,7 +451,14 @@ if [ -n "${HOST:-}" ]; then
     cp "$f" "$PKG/"
     /llvm-mingw/bin/llvm-strip --strip-debug "$PKG/freerdp-shadow-camera-source.dll"
     CHECK_WINDOWS_ALSO=mfplat "$KIT/build/check-windows.sh" "$PKG/freerdp-shadow-camera-source.dll"
+    # the GPU's HEVC encoders are in the server: D3D12 Video Encode first, then Media Foundation
+    grep -a -q -F "HEVC 4:2:0 encoder: D3D12VA" "$PKG/freerdp-shadow-cli.exe" &&
+        grep -a -q -F "HEVC 4:2:0 encoder: Media Foundation" "$PKG/freerdp-shadow-cli.exe" ||
+        { echo "HOST=1: no D3D12VA / Media Foundation HEVC encoder in freerdp-shadow-cli.exe" >&2; exit 1; }
     licenses "$PKG/licenses" freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar zlib jansson llvm_mingw
+    # FFmpeg's LGPL texts only: its tarball also carries the GPL ones, for code not built here
+    mkdir -p "$PKG/licenses/ffmpeg"
+    cp "$WORK/src/ffmpeg/LICENSE.md" "$WORK/src/ffmpeg/COPYING.LGPLv2.1" "$PKG/licenses/ffmpeg/"
     cp "$KIT/build/windows/host-README.txt" "$PKG/README.txt"
     {
         echo "FreeRDP's shadow server for Windows ${VERSION[freerdp_host]}, $ARCH, built $(date -u +%F)"
@@ -441,9 +467,10 @@ if [ -n "${HOST:-}" ]; then
         manifest_kit_line
         manifest_upstream_line
         echo "sources (sources.lock):"
-        for name in freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar zlib jansson llvm_mingw; do
+        for name in freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar ffmpeg zlib jansson llvm_mingw; do
             printf '  %-12s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
+        echo "ffmpeg: LGPL 2.1, the hevc_d3d12va encoder (D3D12 Video Encode), libavcodec libavutil"
         override_manifest
     } > "$PKG/MANIFEST"
     rm -f "$OUT/$NAME.zip"
