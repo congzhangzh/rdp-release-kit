@@ -13,6 +13,19 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-04
 
+- **FreeRDP 20261204.3: the clients decode on the GPU first; stuck clicks and the slow first QUIC connect fixed**
+  (story #630: freerdp-comp-hevc-win-g4, freerdp-comp-decode-unix-g2, freerdp-comp-quic-g1, freerdp-comp-latency-g1).
+  release-20261204.3 = integration-all-next123 = release-20261204.2 + 12. Decoders follow one order per codec and platform,
+  hardware first, each proven by its first picture: Windows D3D11VA (now H.264 too), D3D12VA, Microsoft Media Foundation on
+  a D3D11 device; Linux VA-API on every render node, NVDEC; macOS VideoToolbox hardware, its software decoder last. AV1
+  4:4:4 stays dav1d (no GPU decodes Profile 1). The SDL overlay shows Live, Server and This client, with why a stream is
+  not on the GPU. The kit's client FFmpeg gains the hwaccels: Windows `--enable-d3d12va` + h264_d3d11va(2), h264_d3d12va,
+  hevc_d3d12va; Linux vaapi + nvdec (nv-codec-headers, driver 530+). The session manager answers a QUIC attempt with a
+  refusal while no shadow holds the port, so a first connect falls to TCP in 0.06 s instead of 5 s. The shadow releases
+  the mouse buttons a client leaves down, and (Mutter) the pressed buttons before a monitor change: a click during the
+  client's layout change left a button down in GNOME for good (clicks did nothing, scroll worked). Checked in a container
+  (GNOME 50 headless, our SDL client, TCP and QUIC); on TX 18 decode sessions without errors; the NUC decodes through VA-API.
+
 - **FreeRDP 20261204.2: HEVC on the Windows host's GPU** (freerdp-comp-hevc-win-g1 and -g2). release-20261204.2 =
   integration-all-next122 = release-20261204.1 + 3 (65778b3d4, e98c758ad, b0aa82f9d). The Windows shadow encodes HEVC in
   this order: D3D12 Video Encode through the host's own static LGPL FFmpeg (`hevc_d3d12va`), then Media Foundation
