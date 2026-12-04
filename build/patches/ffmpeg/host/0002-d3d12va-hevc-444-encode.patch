@@ -1,0 +1,267 @@
+Subject: [PATCH] avcodec/d3d12va_encode_hevc: HEVC Main 4:4:4 (8 and 10 bit)
+ from AYUV and Y410
+
+Kit note: a patch of ours, for FFmpeg 8.1.3 (sources.lock), carried for the
+Windows host build only (build/patches/ffmpeg/host/), so the Windows shadow
+server encodes HEVC 4:4:4 on the GPU through D3D12 Video Encode (Boss Cong's
+D3D12VA -> Media Foundation -> software order). FFmpeg 8.1.3 and master
+(2026-12-04) encode HEVC Main and Main 10 only through D3D12. Proof on an
+RTX 5070 Laptop GPU: 120 pictures of testsrc2, 4:4:4 8 bit 50.8 dB and
+10 bit 61.5 dB against the source, decoded by FFmpeg's software decoder
+without an error; an AMD Radeon 610M (no Main 4:4:4) refuses it cleanly.
+Upstream only by Boss Cong's own hand. Drop it when FFmpeg has its own.
+
+D3D12 Video Encode has the RExt profiles D3D12_VIDEO_ENCODER_PROFILE_HEVC_
+MAIN_444 (5) and MAIN10_444 (6), with AYUV and Y410 input. FFmpeg's D3D12
+frames knew only NV12 and P010, and its HEVC encoder only Main and Main 10.
+
+- hwcontext_d3d12va.c: AYUV <-> VUYX and Y410 <-> XV30 (as hwcontext_d3d11va
+  maps them). Packed formats have one plane of 4 bytes per pixel: the staging
+  buffer holds no chroma plane, the copy has one subresource and uses the
+  texture's own format as its footprint.
+- d3d12va_encode_hevc.c: profile rows for RExt 4:4:4 8 and 10 bit and the
+  "rext" profile option. For a RExt profile the driver reads the "1" forms of
+  the codec configuration support and the picture control data
+  (..._SUPPORT_HEVC1, ..._CODEC_DATA_HEVC1: the old structs with the RExt
+  fields at their end); with the old size NVIDIA's driver says the
+  configuration is unsupported. mingw-w64's d3d12video.h has neither these
+  structs nor the profile values, so the patch carries field-by-field copies
+  and the values as numbers. The RExt fields stay 0: the PPS has no range
+  extension. hw_base_encode_h265.c already writes chroma_format_idc 3 and
+  the RExt constraint flags.
+---
+ libavcodec/d3d12va_encode_hevc.c | 69 ++++++++++++++++++++++++++++++--
+ libavutil/hwcontext_d3d12va.c    | 43 +++++++++++++++-----
+ 2 files changed, 98 insertions(+), 14 deletions(-)
+
+diff --git a/libavcodec/d3d12va_encode_hevc.c b/libavcodec/d3d12va_encode_hevc.c
+index 8cae7a8..8ec9ddf 100644
+--- a/libavcodec/d3d12va_encode_hevc.c
++++ b/libavcodec/d3d12va_encode_hevc.c
+@@ -55,6 +55,47 @@ typedef struct D3D12VAEncodeHEVCContext {
+     CodedBitstreamFragment current_access_unit;
+ } D3D12VAEncodeHEVCContext;
+ 
++/*
++ * HEVC RExt (4:4:4) needs the "1" forms of two D3D12 structs: the driver reads the codec
++ * configuration support and the picture control data with the RExt fields at their end
++ * (DirectX-Specs D3D12VideoEncoding, HEVC RExt). Older d3d12video.h (e.g. mingw-w64) lacks
++ * them; these are field-by-field copies of D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_SUPPORT_HEVC1
++ * and D3D12_VIDEO_ENCODER_PICTURE_CONTROL_CODEC_DATA_HEVC1, each the old struct plus fields.
++ */
++typedef struct FFD3D12VAEncodeHEVCConfigSupport1 {
++    D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_SUPPORT_HEVC_FLAGS SupportFlags;
++    D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_HEVC_CUSIZE MinLumaCodingUnitSize;
++    D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_HEVC_CUSIZE MaxLumaCodingUnitSize;
++    D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_HEVC_TUSIZE MinLumaTransformUnitSize;
++    D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_HEVC_TUSIZE MaxLumaTransformUnitSize;
++    UCHAR max_transform_hierarchy_depth_inter;
++    UCHAR max_transform_hierarchy_depth_intra;
++    UINT allowed_diff_cu_chroma_qp_offset_depth_values;
++    UINT allowed_log2_sao_offset_scale_luma_values;
++    UINT allowed_log2_sao_offset_scale_chroma_values;
++    UINT allowed_log2_max_transform_skip_block_size_minus2_values;
++    UINT allowed_chroma_qp_offset_list_len_minus1_values;
++    UINT allowed_cb_qp_offset_list_values[6];
++    UINT allowed_cr_qp_offset_list_values[6];
++    UINT SupportFlags1;
++} FFD3D12VAEncodeHEVCConfigSupport1;
++
++typedef struct FFD3D12VAEncodeHEVCPicData1 {
++    D3D12_VIDEO_ENCODER_PICTURE_CONTROL_CODEC_DATA_HEVC base;
++    UCHAR diff_cu_chroma_qp_offset_depth;
++    UCHAR log2_sao_offset_scale_luma;
++    UCHAR log2_sao_offset_scale_chroma;
++    UCHAR log2_max_transform_skip_block_size_minus2;
++    UCHAR chroma_qp_offset_list_len_minus1;
++    CHAR cb_qp_offset_list[6];
++    CHAR cr_qp_offset_list[6];
++} FFD3D12VAEncodeHEVCPicData1;
++
++static int d3d12va_encode_hevc_is_rext(const D3D12VAEncodeContext *ctx)
++{
++    return ctx->profile && ctx->profile->av_profile == AV_PROFILE_HEVC_REXT;
++}
++
+ typedef struct D3D12VAEncodeHEVCLevel {
+     int level;
+     D3D12_VIDEO_ENCODER_LEVELS_HEVC d3d12_level;
+@@ -127,12 +168,17 @@ static const D3D12VAEncodeHEVCLevel hevc_levels[] = {
+ 
+ static const D3D12_VIDEO_ENCODER_PROFILE_HEVC profile_main   = D3D12_VIDEO_ENCODER_PROFILE_HEVC_MAIN;
+ static const D3D12_VIDEO_ENCODER_PROFILE_HEVC profile_main10 = D3D12_VIDEO_ENCODER_PROFILE_HEVC_MAIN10;
++/* Older d3d12video.h (e.g. mingw-w64) lacks the RExt values: MAIN_444 = 5, MAIN10_444 = 6. */
++static const D3D12_VIDEO_ENCODER_PROFILE_HEVC profile_main444   = (D3D12_VIDEO_ENCODER_PROFILE_HEVC)5;
++static const D3D12_VIDEO_ENCODER_PROFILE_HEVC profile_main10444 = (D3D12_VIDEO_ENCODER_PROFILE_HEVC)6;
+ 
+ #define D3D_PROFILE_DESC(name) \
+     { sizeof(D3D12_VIDEO_ENCODER_PROFILE_HEVC), { .pHEVCProfile = (D3D12_VIDEO_ENCODER_PROFILE_HEVC *)&profile_ ## name } }
+ static const D3D12VAEncodeProfile d3d12va_encode_hevc_profiles[] = {
+     { AV_PROFILE_HEVC_MAIN,     8, 3, 1, 1, D3D_PROFILE_DESC(main)   },
+     { AV_PROFILE_HEVC_MAIN_10, 10, 3, 1, 1, D3D_PROFILE_DESC(main10) },
++    { AV_PROFILE_HEVC_REXT,     8, 3, 0, 0, D3D_PROFILE_DESC(main444)   },
++    { AV_PROFILE_HEVC_REXT,    10, 3, 0, 0, D3D_PROFILE_DESC(main10444) },
+     { AV_PROFILE_UNKNOWN },
+ };
+ 
+@@ -389,21 +435,33 @@ static int d3d12va_encode_hevc_get_encoder_caps(AVCodecContext *avctx)
+     D3D12VAEncodeContext     *ctx = avctx->priv_data;
+     D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_HEVC *config;
+     D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_SUPPORT_HEVC hevc_caps;
++    FFD3D12VAEncodeHEVCConfigSupport1 hevc_caps1;
++    int rext = d3d12va_encode_hevc_is_rext(ctx);
+ 
+     D3D12_FEATURE_DATA_VIDEO_ENCODER_CODEC_CONFIGURATION_SUPPORT codec_caps = {
+         .NodeIndex                   = 0,
+         .Codec                       = D3D12_VIDEO_ENCODER_CODEC_HEVC,
+         .Profile                     = ctx->profile->d3d12_profile,
+-        .CodecSupportLimits.DataSize = sizeof(D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_SUPPORT_HEVC),
++        .CodecSupportLimits.DataSize = rext ? sizeof(FFD3D12VAEncodeHEVCConfigSupport1) :
++                                              sizeof(D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_SUPPORT_HEVC),
+     };
+ 
+     for (i = 0; i < FF_ARRAY_ELEMS(hevc_config_support_sets); i++) {
+         hevc_caps = hevc_config_support_sets[i];
+-        codec_caps.CodecSupportLimits.pHEVCSupport = &hevc_caps;
++        if (rext) {
++            // the same leading fields, the RExt ones zeroed: the driver fills them in
++            memset(&hevc_caps1, 0, sizeof(hevc_caps1));
++            memcpy(&hevc_caps1, &hevc_caps, sizeof(hevc_caps));
++            codec_caps.CodecSupportLimits.pHEVCSupport = (D3D12_VIDEO_ENCODER_CODEC_CONFIGURATION_SUPPORT_HEVC *)&hevc_caps1;
++        } else
++            codec_caps.CodecSupportLimits.pHEVCSupport = &hevc_caps;
+         hr = ID3D12VideoDevice3_CheckFeatureSupport(ctx->video_device3, D3D12_FEATURE_VIDEO_ENCODER_CODEC_CONFIGURATION_SUPPORT,
+                                                     &codec_caps, sizeof(codec_caps));
+-        if (SUCCEEDED(hr) && codec_caps.IsSupported)
++        if (SUCCEEDED(hr) && codec_caps.IsSupported) {
++            if (rext)
++                memcpy(&hevc_caps, &hevc_caps1, sizeof(hevc_caps));
+             break;
++        }
+     }
+ 
+     if (i == FF_ARRAY_ELEMS(hevc_config_support_sets)) {
+@@ -571,7 +629,9 @@ static int d3d12va_encode_hevc_init_picture_params(AVCodecContext *avctx,
+     UINT                                           *ref_list0 = NULL, *ref_list1 = NULL;
+     int i, idx = 0;
+ 
+-    pic->pic_ctl.DataSize = sizeof(D3D12_VIDEO_ENCODER_PICTURE_CONTROL_CODEC_DATA_HEVC);
++    // RExt: the "1" form, its RExt fields 0 as the PPS has no range extension
++    pic->pic_ctl.DataSize = d3d12va_encode_hevc_is_rext(avctx->priv_data) ? sizeof(FFD3D12VAEncodeHEVCPicData1) :
++                                                               sizeof(D3D12_VIDEO_ENCODER_PICTURE_CONTROL_CODEC_DATA_HEVC);
+     pic->pic_ctl.pHEVCPicData = av_mallocz(pic->pic_ctl.DataSize);
+     if (!pic->pic_ctl.pHEVCPicData)
+         return AVERROR(ENOMEM);
+@@ -749,6 +809,7 @@ static const AVOption d3d12va_encode_hevc_options[] = {
+       { .i64 = value }, 0, 0, FLAGS, "profile"
+     { PROFILE("main",               AV_PROFILE_HEVC_MAIN) },
+     { PROFILE("main10",             AV_PROFILE_HEVC_MAIN_10) },
++    { PROFILE("rext",               AV_PROFILE_HEVC_REXT) },
+ #undef PROFILE
+ 
+     { "tier", "Set tier (general_tier_flag)",
+diff --git a/libavutil/hwcontext_d3d12va.c b/libavutil/hwcontext_d3d12va.c
+index 164f15a..f5b3ecd 100644
+--- a/libavutil/hwcontext_d3d12va.c
++++ b/libavutil/hwcontext_d3d12va.c
+@@ -70,8 +70,26 @@ static const struct {
+ } supported_formats[] = {
+     { DXGI_FORMAT_NV12, AV_PIX_FMT_NV12 },
+     { DXGI_FORMAT_P010, AV_PIX_FMT_P010 },
++    { DXGI_FORMAT_AYUV, AV_PIX_FMT_VUYX },
++    { DXGI_FORMAT_Y410, AV_PIX_FMT_XV30 },
+ };
+ 
++/* Packed 4:4:4 formats have one plane of 4 bytes per pixel, no chroma plane. */
++static int d3d12va_format_is_packed(DXGI_FORMAT format)
++{
++    return format == DXGI_FORMAT_AYUV || format == DXGI_FORMAT_Y410;
++}
++
++static int d3d12va_format_luma_bytes(DXGI_FORMAT format)
++{
++    switch (format) {
++    case DXGI_FORMAT_P010: return 2;
++    case DXGI_FORMAT_AYUV:
++    case DXGI_FORMAT_Y410: return 4;
++    default:               return 1;
++    }
++}
++
+ static void d3d12va_default_lock(void *ctx)
+ {
+     WaitForSingleObjectEx(ctx, INFINITE, FALSE);
+@@ -113,7 +131,8 @@ static int d3d12va_create_staging_buffer_resource(AVHWFramesContext *ctx, D3D12_
+     D3D12_RESOURCE_DESC desc = {
+         .Dimension          = D3D12_RESOURCE_DIMENSION_BUFFER,
+         .Alignment          = 0,
+-        .Width              = s->luma_component_size + (s->luma_component_size >> 1),
++        .Width              = s->luma_component_size +
++                              (d3d12va_format_is_packed(s->p.format) ? 0 : (s->luma_component_size >> 1)),
+         .Height             = 1,
+         .DepthOrArraySize   = 1,
+         .MipLevels          = 1,
+@@ -144,7 +163,7 @@ static int d3d12va_create_helper_objects(AVHWFramesContext *ctx)
+         .NodeMask = 0,
+     };
+ 
+-    s->luma_component_size = FFALIGN(ctx->width * (frames_hwctx->format == DXGI_FORMAT_P010 ? 2 : 1),
++    s->luma_component_size = FFALIGN(ctx->width * d3d12va_format_luma_bytes(frames_hwctx->format),
+                                      D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) * ctx->height;
+ 
+     DX_CHECK(ID3D12Device_CreateFence(device_hwctx->device, 0, D3D12_FENCE_FLAG_NONE,
+@@ -441,6 +460,7 @@ static int d3d12va_transfer_data(AVHWFramesContext *ctx, AVFrame *dst,
+     AVD3D12VAFramesContext *frames_hwctx = &s->p;
+ 
+     int ret;
++    int packed   = d3d12va_format_is_packed(frames_hwctx->format);
+     int download = src->format == AV_PIX_FMT_D3D12;
+     const AVFrame *frame = download ? src : dst;
+     const AVFrame *other = download ? dst : src;
+@@ -490,7 +510,7 @@ static int d3d12va_transfer_data(AVHWFramesContext *ctx, AVFrame *dst,
+     }
+ 
+     for (int i = 0; i < 4; i++)
+-        linesizes[i] = FFALIGN(frame->width * (frames_hwctx->format == DXGI_FORMAT_P010 ? 2 : 1),
++        linesizes[i] = FFALIGN(frame->width * d3d12va_format_luma_bytes(frames_hwctx->format),
+                                D3D12_TEXTURE_DATA_PITCH_ALIGNMENT);
+ 
+     staging_y_location = (D3D12_TEXTURE_COPY_LOCATION) {
+@@ -498,7 +518,8 @@ static int d3d12va_transfer_data(AVHWFramesContext *ctx, AVFrame *dst,
+         .PlacedFootprint = {
+             .Offset = 0,
+             .Footprint = {
+-                .Format   = frames_hwctx->format == DXGI_FORMAT_P010 ?
++                .Format   = packed ? frames_hwctx->format :
++                            frames_hwctx->format == DXGI_FORMAT_P010 ?
+                                                     DXGI_FORMAT_R16_UNORM : DXGI_FORMAT_R8_UNORM,
+                 .Width    = ctx->width,
+                 .Height   = ctx->height,
+@@ -544,9 +565,10 @@ static int d3d12va_transfer_data(AVHWFramesContext *ctx, AVFrame *dst,
+                                                     &staging_y_location, 0, 0, 0,
+                                                     &texture_y_location, NULL);
+ 
+-        ID3D12GraphicsCommandList_CopyTextureRegion(s->command_list,
+-                                                    &staging_uv_location, 0, 0, 0,
+-                                                    &texture_uv_location, NULL);
++        if (!packed)
++            ID3D12GraphicsCommandList_CopyTextureRegion(s->command_list,
++                                                        &staging_uv_location, 0, 0, 0,
++                                                        &texture_uv_location, NULL);
+ 
+         barrier.Transition.StateBefore = barrier.Transition.StateAfter;
+         barrier.Transition.StateAfter  = D3D12_RESOURCE_STATE_COMMON;
+@@ -594,9 +616,10 @@ static int d3d12va_transfer_data(AVHWFramesContext *ctx, AVFrame *dst,
+                                                     &texture_y_location, 0, 0, 0,
+                                                     &staging_y_location, NULL);
+ 
+-        ID3D12GraphicsCommandList_CopyTextureRegion(s->command_list,
+-                                                    &texture_uv_location, 0, 0, 0,
+-                                                    &staging_uv_location, NULL);
++        if (!packed)
++            ID3D12GraphicsCommandList_CopyTextureRegion(s->command_list,
++                                                        &texture_uv_location, 0, 0, 0,
++                                                        &staging_uv_location, NULL);
+ 
+         barrier.Transition.StateBefore = barrier.Transition.StateAfter;
+         barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COMMON;

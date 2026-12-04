@@ -147,12 +147,12 @@ unpack() {
     rm -rf "${WORK:?}/src/$name"
     mkdir -p "$WORK/src/$name"
     tar -xf "$file" --strip-components=1 -C "$WORK/src/$name" || return 1
-    # the kit's patches for it, in order (build/patches/<name>/*.patch, each saying why)
-    for p in "$KIT"/build/patches/"$name"/*.patch; do
-        [ -f "$p" ] || continue
+    # the kit's patches for it, in order (build/patches/<name>/*.patch, each saying why), then
+    # those of one kind of build only (patch_files)
+    while IFS= read -r p; do
         git -C "$WORK/src/$name" apply -p1 "$p" >&2 || { echo "unpack: $p does not apply to $name" >&2; return 1; }
-        echo "== $name: $(basename "$p")" >&2
-    done
+        echo "== $name: ${p#"$KIT"/build/patches/"$name"/}" >&2
+    done < <(patch_files "$name")
     # FreeRDP's own revision is the release it is built as (its .source_version, read by its
     # CMake): the client names it, the SDL overlay by that name alone (FreeRDP 644432f19), not
     # by the development version a release is built from (3.33.2-dev0). Every platform, since
@@ -164,11 +164,23 @@ unpack() {
     echo "$WORK/src/$name"
 }
 
-# patches_id <name>: the hash of the kit's patches for <name>, nothing without any; it
-# joins the build stamp, so a changed patch builds the source again
+# patch_files <name>: the kit's patches for <name>, one per line in the order they apply:
+# build/patches/<name>/*.patch, then build/patches/<name>/$PATCH_SET/*.patch when the build
+# script set PATCH_SET (one kind of build only: the Windows host's FFmpeg, PATCH_SET=host)
+patch_files() {
+    local p
+    for p in "$KIT"/build/patches/"$1"/*.patch ${PATCH_SET:+"$KIT"/build/patches/"$1"/"$PATCH_SET"/*.patch}; do
+        [ -f "$p" ] && echo "$p"
+    done
+    return 0
+}
+
+# patches_id <name>: the hash of the kit's patches for <name> (patch_files), nothing without
+# any; it joins the build stamp, so a changed patch builds the source again
 patches_id() {
-    local files=("$KIT"/build/patches/"$1"/*.patch)
-    [ -f "${files[0]}" ] || return 0
+    local files
+    mapfile -t files < <(patch_files "$1")
+    [ "${#files[@]}" -gt 0 ] || return 0
     cat "${files[@]}" | sha256sum | cut -c1-16
 }
 

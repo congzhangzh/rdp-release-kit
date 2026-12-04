@@ -154,6 +154,9 @@ cmake_dep avm "${CROSS[@]}" -DENABLE_TESTS=0 -DENABLE_EXAMPLES=0 -DENABLE_DOCS=0
 FFMPEG_SYSLIBS=
 if [ -n "${HOST:-}" ]; then
     FFMPEG_WHAT=(--disable-swscale --enable-d3d12va --enable-encoder=hevc_d3d12va)
+    # HEVC 4:4:4 on the GPU (build/patches/ffmpeg/host/0002-*: Main 4:4:4 through D3D12 Video
+    # Encode, which FFmpeg 8.1 lacks): the host's FFmpeg only, the client's has no encoder
+    PATCH_SET=host
     FFMPEG_PC=(libavcodec)
 else
     FFMPEG_WHAT=(--enable-swscale --enable-decoder=hevc,h264 --enable-parser=hevc,h264
@@ -200,6 +203,10 @@ fi
 if [ -n "${HOST:-}" ]; then
     grep -q "^#define CONFIG_HEVC_D3D12VA_ENCODER 1" "$WORK/build/ffmpeg/config_components.h" ||
         { echo "ffmpeg: built without the hevc_d3d12va encoder (remove $WORK/stamp/ffmpeg)" >&2; exit 1; }
+    # FreeRDP's D3D12VA slot asks for Main 4:4:4 (AYUV); without the patch it declines 4:4:4,
+    # said once, and Kvazaar encodes it: a quiet loss, so a source without the patch fails here
+    grep -q "AV_PIX_FMT_VUYX" "$WORK/src/ffmpeg/libavutil/hwcontext_d3d12va.c" ||
+        { echo "ffmpeg: hwcontext_d3d12va has no AYUV (host/0002 patch not applied; remove $WORK/stamp/ffmpeg)" >&2; exit 1; }
 fi
 if [ -z "${HOST:-}" ]; then
     # FreeRDP decodes on the GPU with a D3D11 device context: FFmpeg offers that format
@@ -451,8 +458,9 @@ if [ -n "${HOST:-}" ]; then
     cp "$f" "$PKG/"
     /llvm-mingw/bin/llvm-strip --strip-debug "$PKG/freerdp-shadow-camera-source.dll"
     CHECK_WINDOWS_ALSO=mfplat "$KIT/build/check-windows.sh" "$PKG/freerdp-shadow-camera-source.dll"
-    # the GPU's HEVC encoders are in the server: D3D12 Video Encode first, then Media Foundation
-    grep -a -q -F "HEVC 4:2:0 encoder: D3D12VA" "$PKG/freerdp-shadow-cli.exe" &&
+    # the GPU's HEVC encoders are in the server: D3D12 Video Encode first (4:2:0 and 4:4:4: its log
+    # lines name the form, FreeRDP b0aa82f9d), then Media Foundation (4:2:0)
+    grep -a -q -F "HEVC %s encoder: D3D12VA %s (hardware)" "$PKG/freerdp-shadow-cli.exe" &&
         grep -a -q -F "HEVC 4:2:0 encoder: Media Foundation" "$PKG/freerdp-shadow-cli.exe" ||
         { echo "HOST=1: no D3D12VA / Media Foundation HEVC encoder in freerdp-shadow-cli.exe" >&2; exit 1; }
     licenses "$PKG/licenses" freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar zlib jansson llvm_mingw
@@ -470,7 +478,7 @@ if [ -n "${HOST:-}" ]; then
         for name in freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar ffmpeg zlib jansson llvm_mingw; do
             printf '  %-12s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
-        echo "ffmpeg: LGPL 2.1, the hevc_d3d12va encoder (D3D12 Video Encode), libavcodec libavutil"
+        echo "ffmpeg: LGPL 2.1, the hevc_d3d12va encoder (D3D12 Video Encode; with the kit's HEVC 4:4:4 patch, build/patches/ffmpeg/host/), libavcodec libavutil"
         override_manifest
     } > "$PKG/MANIFEST"
     rm -f "$OUT/$NAME.zip"
