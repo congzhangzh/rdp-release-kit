@@ -220,8 +220,10 @@ if [ $hevc_ok = 1 ]; then
         n=$(grep -cE "VideoToolbox HEVC decode failed|VideoToolbox HEVC decoder requires a key picture" "$log" 2> /dev/null || true)
         [ "${n:-0}" = 0 ] && ok=1 || ok=0
         check "$name: no failed HEVC decode" $ok "${n:-0} failed"
-        dec=$(grep -m1 -oE "HEVC decoder: [^ ]+ \([a-z]+\)" "$log" 2> /dev/null)
-        case "$dec" in "HEVC decoder: VideoToolbox ("*) ok=1 ;; *) ok=0 ;; esac
+        # FreeRDP 20261204.3's decoder order: the proven INFO line, "HEVC[ <form>] decoder: VideoToolbox (hardware)"
+        # (the choice's DEBUG lines say "(hardware unproven)" and don't count)
+        dec=$(grep -m1 -oE "HEVC[ 0-9a-z:-]* decoder: [^ ]+ \([a-z]+\)" "$log" 2> /dev/null)
+        case "$dec" in "HEVC"*" decoder: VideoToolbox ("*) ok=1 ;; *) ok=0 ;; esac
         check "$name: the client names its decoder" $ok "${dec:-no decoder line}"
     done
     grep -ohE "VideoToolbox HEVC encoder: [0-9]+x[0-9]+.*" "$OUT/server-hevc.wlog" 2> /dev/null | grep -v ": 256x256 " | tail -2
