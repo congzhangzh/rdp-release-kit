@@ -215,6 +215,12 @@ libusb      1.0.30   https://github.com/libusb/libusb/releases/download/v1.0.30/
 # its hash as downloaded on 2026-11-27, and its signature by FFmpeg's release key (signed.lock).
 # 8.1.3: the newest of the 8.1 line FreeRDP builds its mobile clients with (n8.1)
 ffmpeg      8.1.3    https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz                                         7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3
+# nv-codec-headers, FFmpeg's own headers for NVIDIA's decoder (NVDEC) and CUDA, MIT: the Linux
+# client's FFmpeg decodes H.264 and HEVC on NVIDIA GPUs with them, libcuda and libnvcuvid
+# opened at run time (no link). Headers only. 12.1.14.1, the oldest FFmpeg 8.1.3 takes (>= 12.1.14.0):
+# its SDK needs NVIDIA driver 530.41 or newer on Linux, where 13.x would need 610 for nothing the
+# decoder uses. The release tarball on GitHub, its hash ours, downloaded on 2026-12-04
+nv-codec-headers 12.1.14.1 https://github.com/FFmpeg/nv-codec-headers/releases/download/n12.1.14.1/nv-codec-headers-12.1.14.1.tar.gz 043e46265517855f13bcb98b3a225b2761b2a83983b1645fa1d05876f1c3a781
 # libei, the Linux host's input through GNOME's RemoteDesktop (ConnectToEIS):
 # its client library, static (AlmaLinux 9 has none), by its release tag's commit
 libei       1.6.0    git+https://gitlab.freedesktop.org/libinput/libei.git                                   8a46bf3d4b6af7f25a61be53386cf618218114ef

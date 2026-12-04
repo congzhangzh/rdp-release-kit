@@ -195,6 +195,49 @@ if [ -z "${HOST:-}" ] && ! built libusb; then
     stamp libusb
 fi
 
+# FFmpeg, the client's H.264 and HEVC decoder in software, between VideoToolbox's hardware decoder
+# and VideoToolbox's own software decoder (FreeRDP's decode order: hardware first, proven; then
+# the software decoders, Apple's last). As on Linux: LGPL 2.1 only, never GPL, nonfree or version
+# 3; the two decoders and their parsers alone, static, no programs; libswscale for FreeRDP's
+# h264_ffmpeg.c. No VideoToolbox hwaccel (--disable-autodetect): FreeRDP's own VideoToolbox code
+# is the hardware decoder. NEON on arm64, nasm on x86_64. The client only: the host decodes nothing
+if [ -z "${HOST:-}" ] && ! built ffmpeg; then
+    src=$(unpack ffmpeg)
+    rm -rf "$WORK/build/ffmpeg"
+    mkdir -p "$WORK/build/ffmpeg"
+    FFCC=(--cc="$CC")
+    [ ${#LAUNCHER[@]} = 0 ] || FFCC=(--cc="ccache $CC")
+    FFCROSS=()
+    [ "$(uname -m)" = "$ARCH" ] || FFCROSS=(--enable-cross-compile --arch="$ARCH" --target-os=darwin)
+    (cd "$WORK/build/ffmpeg" && "$src/configure" --prefix="$DEPS" --libdir="$DEPS/lib" "${FFCC[@]}" \
+        "${FFCROSS[@]}" --extra-cflags="-arch $ARCH -mmacosx-version-min=$MACOS_MIN" \
+        --extra-ldflags="-arch $ARCH -mmacosx-version-min=$MACOS_MIN" \
+        --enable-static --disable-shared --enable-pic \
+        --disable-gpl --disable-nonfree --disable-version3 \
+        --disable-autodetect --enable-pthreads --disable-everything \
+        --disable-programs --disable-doc --disable-network \
+        --disable-avformat --disable-avdevice --disable-avfilter --disable-swresample \
+        --enable-avcodec --enable-avutil --enable-swscale \
+        --enable-decoder=hevc,h264 --enable-parser=hevc,h264) > "$WORK/log/ffmpeg.log" 2>&1
+    ffcheck() {  # ffcheck <what> <ERE that a line of configure's summary must match>
+        grep -q -E "$2" "$WORK/log/ffmpeg.log" ||
+            { echo "ffmpeg: configure does not say $1 (log/ffmpeg.log)" >&2; exit 1; }
+    }
+    ffcheck "LGPL 2.1" '^License: LGPL version 2\.1 or later$'
+    ffcheck pthreads '^threading support +pthreads$'
+    case $ARCH in
+        x86_64) ffcheck "nasm" '^x86 assembler +nasm$' ;;
+        arm64) ffcheck "NEON" '^NEON enabled +yes$' ;;
+    esac
+    ffsection() { sed -n "/^Enabled $1:\$/,/^\$/p" "$WORK/log/ffmpeg.log" | sed 1d | xargs; }
+    [ "$(ffsection decoders)" = "h264 hevc" ] ||
+        { echo "ffmpeg: decoders: '$(ffsection decoders)', not h264 and hevc alone (log/ffmpeg.log)" >&2; exit 1; }
+    [ -z "$(ffsection encoders)" ] || { echo "ffmpeg: encoders enabled: $(ffsection encoders)" >&2; exit 1; }
+    [ -z "$(ffsection hwaccels)" ] || { echo "ffmpeg: hwaccels enabled: $(ffsection hwaccels)" >&2; exit 1; }
+    make -C "$WORK/build/ffmpeg" -j"$JOBS" install >> "$WORK/log/ffmpeg.log" 2>&1
+    stamp ffmpeg
+fi
+
 # FreeRDP: only the SDL3 client, with the Linux client's options where
 # macOS has the same choice. Sound plays and the microphone records
 # through Core Audio (WITH_MACAUDIO), a system framework, where Linux uses
@@ -207,8 +250,10 @@ fi
 # (its decoder stays: FreeRDP's av1.c includes aom_decoder.h with libaom; dav1d
 # still decodes), as the Windows host is built
 FREERDP=freerdp
-# HEVC: VideoToolbox decodes it (H.265 4:2:0); since FreeRDP 20261128.5 a client that names no codec
-# prefers HEVC, then AV1, then AV2, and /gfx:HEVC:i420,AVC420 names its own order; no FFmpeg
+# HEVC and H.264: VideoToolbox's hardware decoder, then our FFmpeg (above), then VideoToolbox's
+# software decoder; since FreeRDP 20261128.5 a client that names no codec prefers HEVC, then AV1,
+# then AV2, and /gfx:HEVC:i420,AVC420 names its own order. libswscale.a needs libavutil.a after
+# it: both go at the end of every link line, as on Linux
 # The camera (MS-RDPECAM, /dvc:rdpecam): AVFoundation's frames, H.264 from VideoToolbox, no
 # FFmpeg; the movie and GStreamer backends off by name, so a Homebrew FFmpeg or GStreamer on
 # the machine is never linked
@@ -221,7 +266,10 @@ WHAT=(-DWITH_CLIENT=ON -DWITH_CLIENT_SDL=ON -DWITH_CLIENT_SDL3=ON -DWITH_CLIENT_
       -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_CLIENT=ON -DWITH_APPLE_VIDEOTOOLBOX=ON
       -DWITH_RDPECAM_MOVIE=OFF -DWITH_RDPECAM_GSTREAMER=OFF
       -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_DEFAULT=OFF -DWITH_RDPEUDP_SERVER=OFF
-      -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON)
+      -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON
+      -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON -DWITH_DSP_FFMPEG=OFF -DWITH_FFMPEG_HWACCEL=OFF
+      -DCMAKE_C_STANDARD_LIBRARIES="$DEPS/lib/libavutil.a"
+      -DCMAKE_CXX_STANDARD_LIBRARIES="$DEPS/lib/libavutil.a")
 if [ -n "${HOST:-}" ]; then
     FREERDP=freerdp_mac_host
     host_source "$FREERDP"
@@ -237,7 +285,8 @@ if [ -n "${HOST:-}" ]; then
           # no server camera in an ad hoc signed build (the extension needs the Developer ID),
           # said, not left out
           -DWITH_SHADOW_CAMERA_MAC=OFF -DCHANNEL_URBDRC=OFF
-          -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_SERVER=ON -DWITH_RDPEUDP_DEFAULT=OFF)
+          -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_SERVER=ON -DWITH_RDPEUDP_DEFAULT=OFF
+          -DWITH_FFMPEG=OFF)  # the host decodes nothing (the client's FFmpeg is above)
 fi
 echo "== $FREERDP ${VERSION[$FREERDP]}"
 src=$(unpack "$FREERDP")
@@ -253,7 +302,7 @@ configure "$WORK/build/freerdp" \
     "${WHAT[@]}" -DWITH_SDL_LINK_SHARED=OFF -DWITH_X11=OFF -DWITH_WAYLAND=OFF \
     -DWITH_SAMPLE=OFF \
     -DWITH_MACAUDIO=ON -DWITH_PULSE=OFF -DWITH_ALSA=OFF -DWITH_OSS=OFF -DWITH_CUPS=OFF \
-    -DWITH_PCSC=OFF -DWITH_KRB5=OFF -DWITH_FUSE=OFF -DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF \
+    -DWITH_PCSC=OFF -DWITH_KRB5=OFF -DWITH_FUSE=OFF -DWITH_SWSCALE=OFF \
     -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_DAV1D=ON -DWITH_OPUS=ON \
     -DWITH_GFX_AV2=ON -DWITH_AVM=ON \
     -DWITH_JANSSON_REQUIRED=ON \
@@ -272,6 +321,14 @@ if [ -n "${HOST:-}" ]; then
     # (a cross build has no pkg-config: next87 round 46570244855 had no KVAZAAR_FOUND to see)
     grep -q -E '^(KVAZAAR_FOUND:INTERNAL=1|KVAZAAR_LIBRARY:FILEPATH=.*kvazaar[^/]*)$' "$WORK/build/freerdp/CMakeCache.txt" ||
         { echo "HOST=1: Kvazaar not found in the CMake cache, no HEVC (log/freerdp.log)" >&2; exit 1; }
+fi
+# the client's HEVC and H.264 software decoder: our static LGPL FFmpeg, never Homebrew's
+if [ -z "${HOST:-}" ]; then
+    for found in "AVCODEC_LIBRARIES:FILEPATH=$DEPS/lib/libavcodec.a" "AVUTIL_LIBRARIES:FILEPATH=$DEPS/lib/libavutil.a" \
+        "SWSCALE_LIBRARIES:FILEPATH=$DEPS/lib/libswscale.a" "WITH_VIDEO_FFMPEG:BOOL=ON"; do
+        grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
+            { echo "freerdp: no $found in its CMake cache (log/freerdp.log)" >&2; exit 1; }
+    done
 fi
 cmake --build "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1
 # an object built for a newer macOS than MACOS_MIN may call what an older
@@ -480,6 +537,14 @@ codesign --verify --strict --deep "$APP"
 grep -a -q -F "com.freerdp.channels.urbdrc.client" "$APP/Contents/MacOS/sdl-freerdp" ||
     { echo "freerdp: no urbdrc (USB redirection) in sdl-freerdp" >&2; exit 1; }
 licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson libusb
+# FFmpeg: its LICENSE.md and the LGPL 2.1 it is built under (not the GPL and LGPL 3 texts of its
+# tree: none of that code is in); its libraries say LGPL 2.1 themselves
+for lib in avcodec avutil swscale; do
+    grep -a -q -F "lib$lib license: LGPL version 2.1 or later" "$DEPS/lib/lib$lib.a" ||
+        { echo "ffmpeg: lib$lib.a does not say LGPL 2.1" >&2; exit 1; }
+done
+mkdir -p "$PKG/licenses/ffmpeg"
+cp "$WORK/src/ffmpeg/LICENSE.md" "$WORK/src/ffmpeg/COPYING.LGPLv2.1" "$PKG/licenses/ffmpeg/"
 # the connection window: rdp-kit-client (and the thin freerdp-tk, its old name) and its Python (build/launcher.sh)
 # shellcheck source=build/launcher.sh
 . "$KIT/build/launcher.sh"
@@ -504,9 +569,10 @@ fi
     manifest_kit_line
     manifest_upstream_line
     echo "sources (sources.lock):"
-    for name in freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson; do
+    for name in freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson ffmpeg; do
         printf '  %-9s %-8s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
     done
+    echo "ffmpeg configuration: $(sed -n 's/^#define FFMPEG_CONFIGURATION "\(.*\)"$/\1/p' "$WORK/build/ffmpeg/config.h")"
     echo "$LAUNCHER_MANIFEST"
     echo
     # LC_ALL=C: the order of the Linux manifest (macOS's sort skips the
