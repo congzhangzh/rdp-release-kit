@@ -13,6 +13,14 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-03
 
+- **FreeRDP 20261203.13: VA-API HEVC converts the colours on the GPU too** (freerdp-comp-hevc-g6). release-20261203.13 =
+  integration-all-next120 = release-20261203.12 + 1 (be22b39e2): the Linux shadow server's VA-API HEVC 4:2:0 encoder
+  turns the BGRX frame into NV12 with the GPU's video processor (BT.709 full range) instead of the CPU; the CPU only
+  copies the changed part of the frame. A driver without video processing converts on the CPU as before, and the
+  server says so once. Measured on the Intel Apollo Lake NUC (HD Graphics 500): 1080p CPU time per frame 13.5 ms →
+  6.7 ms (-51 %), the same picture (Y/CbCr within 1 of the CPU path, PSNR equal); frames per second are bound by the
+  GPU encoder (~35 ms), so they barely move (14.8 → 15.4). Not yet measured in a real session on the NUC.
+
 - **FreeRDP 20261203.12: honest QUIC fallback words; the demos' FFmpeg pinned** (the product owner's check of the QUIC
   release, F2). release-20261203.12 = integration-all-next119 = release-20261203.11 + 1 (7f6b3b41b): "over TCP: QUIC
   got no answer … (if this was the first connection since the server started, the next one can use QUIC; otherwise the
