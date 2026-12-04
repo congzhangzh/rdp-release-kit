@@ -13,6 +13,11 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-04
 
+- **FreeRDP 20261204.4 = 20261204.3 + one test fix** (round 47382150912 stopped on two checks, both from the new decoder
+  order, none from decoding): the H.264 test lets a failed decode move to the next decoder (VideoToolbox hardware to
+  software on a Mac runner without it), and `test/windows-hevc` reads the new decoder line ("D3D11VA declined: <level>:
+  <why>"). 20261204.3 was picked but never shipped.
+
 - **FreeRDP 20261204.3: the clients decode on the GPU first; stuck clicks and the slow first QUIC connect fixed**
   (story #630: freerdp-comp-hevc-win-g4, freerdp-comp-decode-unix-g2, freerdp-comp-quic-g1, freerdp-comp-latency-g1).
   release-20261204.3 = integration-all-next123 = release-20261204.2 + 12. Decoders follow one order per codec and platform,

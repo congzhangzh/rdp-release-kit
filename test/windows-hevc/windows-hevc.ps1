@@ -63,7 +63,8 @@ $ffDecoded = 'HEVC decoder: libavcodec (software)'
 # as this Windows has an HEVC decoder or not
 # the adapter's name may hold parentheses itself ("Intel(R) UHD Graphics")
 $d3dDecoded = 'HEVC decoder: D3D11VA( \(.*\))? \(hardware\)'
-$d3dDeclined = 'HEVC decoder: D3D11VA not used: '
+# FreeRDP 20261204.3's decoder order: a declined choice is 'D3D11VA declined: <level>: <why>'
+$d3dDeclined = 'HEVC decoder: D3D11VA declined: '
 $text = Decode '420' '420' $Exe
 $viaGPU = $text -match $d3dDecoded
 Check "420: D3D11VA tried first (used, or '$d3dDeclined...')" ($viaGPU -or $text.Contains($d3dDeclined))
@@ -96,7 +97,7 @@ function Decode444([string] $name, [string] $codec, [string] $dxva) {
         Write-Host "${name}: decoded on the GPU through D3D11VA: $($Matches[0])"
     } else {
         Check "${name}: $codec decoder: libavcodec (software)" $text.Contains("$codec decoder: libavcodec (software)")
-        Check "${name}: the decoder line names why, the GPU's (level 4)" $text.Contains("$codec decoder: libavcodec (software), level 4: ")
+        Check "${name}: the decoder line names why, the GPU's (level 4)" ($text -match "$codec decoder: libavcodec \(software\), D3D11VA: level 4: ")
     }
     return $text
 }
