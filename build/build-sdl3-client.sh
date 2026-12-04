@@ -445,15 +445,70 @@ if ! built libusb; then
     stamp libusb
 fi
 
-# FFmpeg, the client's HEVC decoder (software; /gfx:HEVC asks for it, AV1 stays the default)
-# and its H.264 one (AVC, offered only when asked: WITH_GFX_H264_DEFAULT=OFF below). LGPL 2.1
-# only, never GPL, nonfree or version 3; the decoders and parsers of the two codecs alone,
+# nv-codec-headers (MIT, headers only): ffnvcodec.pc and the headers of FFmpeg's NVDEC and CUDA
+# code. Their loader opens libcuda.so.1 and libnvcuvid.so.1 with dlopen when a decoder asks for
+# NVDEC, so the client needs no NVIDIA library to start
+if ! built nv-codec-headers; then
+    src=$(unpack nv-codec-headers)
+    make -C "$src" PREFIX="$DEPS" install > "$WORK/log/nv-codec-headers.log" 2>&1
+    stamp nv-codec-headers
+fi
+
+# libva for FFmpeg's VA-API code, loaded at run time: build/linux/va-shim/va-shim.c defines the
+# va* functions FFmpeg calls and forwards them to libva.so.2 and libva-drm.so.2 through dlopen,
+# so the client still starts where libva is not installed (no libva in its NEEDED). Its
+# libva.pc and libva-drm.pc in $DEPS come first in PKG_CONFIG_PATH: FFmpeg's configure links its
+# checks against the shim, never the image's libva.so (the build stops otherwise, below); the
+# headers are the image's (libva-devel). Rebuilt when the file or the compiler changes
+VASHIM_ID="$(sha256sum < "$KIT/build/linux/va-shim/va-shim.c" | cut -c1-16) $(toolchain_id)"
+if [ "$(cat "$WORK/stamp/va-shim" 2> /dev/null)" != "$VASHIM_ID" ]; then
+    echo "== va-shim"
+    mkdir -p "$WORK/build/va-shim" "$DEPS/lib/pkgconfig"
+    # shellcheck disable=SC2086 # CFLAGS: several options
+    "${CC:-cc}" $CFLAGS -Wall -Wextra -Werror -c "$KIT/build/linux/va-shim/va-shim.c" \
+        -o "$WORK/build/va-shim/va-shim.o"
+    rm -f "$DEPS/lib/libvashim.a"
+    ar rcs "$DEPS/lib/libvashim.a" "$WORK/build/va-shim/va-shim.o"
+    VA_API=$(sed -n 's/^#define VA_VERSION_S *"\(.*\)"$/\1/p' /usr/include/va/va_version.h)
+    # the .pc's own ${libdir}, not the shell's
+    # shellcheck disable=SC2016
+    printf '%s\n' "libdir=$DEPS/lib" '' 'Name: libva' \
+        'Description: libva loaded at run time (the kit'"'"'s va-shim)' "Version: $VA_API" \
+        'Libs: -L${libdir} -l:libvashim.a' 'Libs.private: -ldl' 'Cflags:' > "$DEPS/lib/pkgconfig/libva.pc"
+    printf '%s\n' 'Name: libva-drm' 'Description: libva-drm loaded at run time (the kit'"'"'s va-shim)' \
+        "Version: $VA_API" 'Requires: libva' 'Libs:' 'Cflags:' > "$DEPS/lib/pkgconfig/libva-drm.pc"
+    echo "$VASHIM_ID" > "$WORK/stamp/va-shim"
+fi
+
+# FFmpeg, the client's HEVC decoder (/gfx:HEVC asks for it, AV1 stays the default), its H.264
+# one (AVC, offered only when asked: WITH_GFX_H264_DEFAULT=OFF below) and, on the GPU only, AV1.
+# LGPL 2.1 only, never GPL, nonfree or version 3; the decoders and parsers of these codecs alone,
 # static, no programs. libswscale too: FreeRDP's h264_ffmpeg.c needs it (WITH_SWSCALE stays
 # OFF, that is FreeRDP's own image scaling). Its SIMD code stays on: nasm on x86_64 (in the
 # image), NEON on aarch64, picked at run time for the CPU. --disable-autodetect also turns
-# the threads off, so pthreads by name: HEVC decodes on several cores. The build stops
-# unless configure says LGPL 2.1, pthreads, the assembly, these two decoders and no encoder;
-# its summary (the CPU extensions compiled in) stays at the top of log/ffmpeg.log
+# the threads off, so pthreads by name: HEVC decodes on several cores.
+# On the GPU (WITH_FFMPEG_HWACCEL below): VA-API through DRM render nodes (no X11, no libdrm:
+# FreeRDP names the render node, every /dev/dri/renderD* in turn) and NVDEC, for H.264 and HEVC
+# (AV1 keeps FreeRDP's own VA-API path, then dav1d). NVDEC is free code (ffnvcodec, cuda:
+# FFmpeg's CUDA device through dynlink); --enable-cuda-nvcc, libnpp and cuda-llvm are the
+# nonfree or CUDA-compiler parts and stay off. Both load their libraries at run time: libva
+# through the shim above, libcuda and libnvcuvid through ffnvcodec's loader. The build stops
+# unless configure says LGPL 2.1, pthreads, the assembly, these two decoders and four
+# hwaccels, no encoder, and links its libva checks against the shim; its summary (the CPU
+# extensions compiled in) stays at the top of log/ffmpeg.log. A WORK whose FFmpeg was built with
+# other options (the stamp knows the source only) builds it again
+# shellcheck disable=SC2054 # the commas are configure's
+FFOPTS=(--enable-static --disable-shared --enable-pic
+    --disable-gpl --disable-nonfree --disable-version3
+    --disable-autodetect --enable-pthreads --disable-everything
+    --disable-programs --disable-doc --disable-network
+    --disable-avformat --disable-avdevice --disable-avfilter --disable-swresample
+    --enable-avcodec --enable-avutil --enable-swscale
+    --enable-vaapi --enable-ffnvcodec --enable-cuda --enable-nvdec
+    --enable-hwaccel=h264_vaapi,hevc_vaapi,h264_nvdec,hevc_nvdec
+    --enable-decoder=hevc,h264 --enable-parser=hevc,h264)
+FFOPTS_ID=$(printf '%s\n' "${FFOPTS[@]}" | sha256sum | cut -c1-16)
+[ "$(cat "$WORK/stamp/ffmpeg.options" 2> /dev/null)" = "$FFOPTS_ID" ] || rm -f "$WORK/stamp/ffmpeg"
 if ! built ffmpeg; then
     src=$(unpack ffmpeg)
     rm -rf "$WORK/build/ffmpeg"
@@ -461,13 +516,7 @@ if ! built ffmpeg; then
     FFCC=()
     [ ${#LAUNCHER[@]} = 0 ] || FFCC=(--cc="ccache ${CC:-gcc}")
     (cd "$WORK/build/ffmpeg" && "$src/configure" --prefix="$DEPS" --libdir="$DEPS/lib" "${FFCC[@]}" \
-        --enable-static --disable-shared --enable-pic \
-        --disable-gpl --disable-nonfree --disable-version3 \
-        --disable-autodetect --enable-pthreads --disable-everything \
-        --disable-programs --disable-doc --disable-network \
-        --disable-avformat --disable-avdevice --disable-avfilter --disable-swresample \
-        --enable-avcodec --enable-avutil --enable-swscale \
-        --enable-decoder=hevc,h264 --enable-parser=hevc,h264) > "$WORK/log/ffmpeg.log" 2>&1
+        "${FFOPTS[@]}") > "$WORK/log/ffmpeg.log" 2>&1
     ffcheck() {  # ffcheck <what> <ERE that a line of configure's summary must match>
         grep -q -E "$2" "$WORK/log/ffmpeg.log" ||
             { echo "ffmpeg: configure does not say $1 (log/ffmpeg.log)" >&2; exit 1; }
@@ -478,14 +527,29 @@ if ! built ffmpeg; then
         x86_64) ffcheck "nasm" '^x86 assembler +nasm$' ;;
         aarch64) ffcheck "NEON" '^NEON enabled +yes$' ;;
     esac
-    ffsection() { sed -n "/^Enabled $1:\$/,/^\$/p" "$WORK/log/ffmpeg.log" | sed 1d | xargs; }
-    [ "$(ffsection decoders)" = "h264 hevc" ] ||
-        { echo "ffmpeg: decoders: '$(ffsection decoders)', not h264 and hevc alone (log/ffmpeg.log)" >&2; exit 1; }
-    [ -z "$(ffsection encoders)" ] || { echo "ffmpeg: encoders enabled: $(ffsection encoders)" >&2; exit 1; }
-    echo "== ffmpeg: LGPL 2.1, $(grep -E '^(runtime cpu detection|x86 assembler|AVX2 enabled|AVX-512 enabled|NEON enabled) ' \
+    # a section of the summary, its names sorted (configure prints them in columns)
+    ffsection() { sed -n "/^$1:\$/,/^\$/p" "$WORK/log/ffmpeg.log" | sed 1d | xargs -n1 | sort | xargs; }
+    ffexpect() {  # ffexpect <section> <its names, sorted>
+        [ "$(ffsection "$1")" = "$2" ] ||
+            { echo "ffmpeg: $1: '$(ffsection "$1")', not '$2' (log/ffmpeg.log)" >&2; exit 1; }
+    }
+    ffexpect "Enabled decoders" "h264 hevc"
+    ffexpect "Enabled parsers" "h264 hevc"
+    ffexpect "Enabled hwaccels" "h264_nvdec h264_vaapi hevc_nvdec hevc_vaapi"
+    ffexpect "Enabled encoders" ""
+    ffexpect "External libraries providing hardware acceleration" "cuda ffnvcodec nvdec vaapi"
+    # VA-API through the shim: configure's libva checks linked $DEPS/lib/libvashim.a, and the
+    # libraries FFmpeg records for libavutil name no libva.so
+    if ! grep -q -F -e "-l:libvashim.a" "$WORK/build/ffmpeg/ffbuild/config.mak" ||
+        grep -E '^EXTRALIBS.*-lva(-drm)?( |$)' "$WORK/build/ffmpeg/ffbuild/config.mak"; then
+        echo "ffmpeg: its VA-API libraries are not the kit's va-shim (ffbuild/config.mak)" >&2
+        exit 1
+    fi
+    echo "== ffmpeg: LGPL 2.1, decoders $(ffsection "Enabled decoders"), hwaccels $(ffsection "Enabled hwaccels"), $(grep -E '^(runtime cpu detection|x86 assembler|AVX2 enabled|AVX-512 enabled|NEON enabled) ' \
         "$WORK/log/ffmpeg.log" | sed -E 's/  +/ /' | paste -sd, -)"
     make -C "$WORK/build/ffmpeg" -j"$JOBS" install >> "$WORK/log/ffmpeg.log" 2>&1
     stamp ffmpeg
+    echo "$FFOPTS_ID" > "$WORK/stamp/ffmpeg.options"
 fi
 
 # FreeRDP: only the SDL3 client. Its native X11/Wayland helpers would make
@@ -524,8 +588,14 @@ fi
 # before FFmpeg came in. FreeRDP's FindFFmpeg finds the static libraries by name, in the order
 # avcodec, avutil, swscale, and libswscale.a needs libavutil.a after it, and libm: both go at
 # the end of every link line (CMAKE_<LANG>_STANDARD_LIBRARIES; without it the link misses
-# av_csp_* in libswscale's format.o)
-FFLIBS="$DEPS/lib/libavutil.a -lm -pthread"
+# av_csp_* in libswscale's format.o). The va-shim after both (libavcodec.a and libavutil.a call
+# the va* functions; FindFFmpeg takes no Libs.private), the dlopen it calls is glibc's own.
+# On the GPU (WITH_FFMPEG_HWACCEL): FFmpeg's hardware decoders, VA-API and NVDEC (above), each
+# tried when FreeRDP's decoder order asks for it, software decoding where they cannot
+FFLIBS="$DEPS/lib/libavutil.a $DEPS/lib/libvashim.a -lm -pthread"
+# QUIC: FreeRDP's link line names libngtcp2_crypto_ossl.a after libssl.a, so without link-time
+# optimisation (LTO=off) its SSL_set_quic_tls_* stay undefined; OpenSSL once more at the end
+[ -z "$QUIC" ] || FFLIBS+=" $DEPS/lib/libssl.a $DEPS/lib/libcrypto.a"
 # Camera redirection (MS-RDPECAM): the rdpecam client channel with its V4L2 backend (only the
 # kernel's videodev2.h), without libusb (WITH_RDPECAM_UVC_H264=OFF: no libusb-1.0.so to need;
 # the formats V4L2 lists, MJPG and H.264 included, are passed through as they are). The movie
@@ -551,7 +621,7 @@ configure "$WORK/build/freerdp" env PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig" \
     -DWITH_SERVER=OFF -DWITH_SAMPLE=OFF \
     -DWITH_PULSE=ON -DWITH_ALSA=OFF -DWITH_OSS=OFF -DWITH_CUPS=OFF -DWITH_PCSC=OFF \
     -DWITH_KRB5=OFF -DWITH_FUSE=ON -DWITH_SWSCALE=OFF \
-    -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON -DWITH_DSP_FFMPEG=OFF -DWITH_FFMPEG_HWACCEL=OFF \
+    -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON -DWITH_DSP_FFMPEG=OFF -DWITH_FFMPEG_HWACCEL=ON \
     -DWITH_GFX_AZURE=ON -DWITH_GFX_H264_DEFAULT=OFF \
     -DWITH_OPENH264=OFF -DWITH_GFX_AV1=ON -DWITH_DAV1D=ON -DWITH_AV1_VAAPI=ON -DWITH_OPUS=ON \
     -DWITH_GFX_AV2=ON -DWITH_AVM=ON \
@@ -576,7 +646,7 @@ grep -q -e "AV1 decoder: VA-API first" -e "configuration kept" "$WORK/log/freerd
 # warns about an option it does not know, so the cache must have it)
 for found in "AVCODEC_LIBRARIES:FILEPATH=$DEPS/lib/libavcodec.a" "AVUTIL_LIBRARIES:FILEPATH=$DEPS/lib/libavutil.a" \
     "SWSCALE_LIBRARIES:FILEPATH=$DEPS/lib/libswscale.a" "WITH_GFX_AZURE:BOOL=ON" "WITH_VIDEO_FFMPEG:BOOL=ON" \
-    "WITH_GFX_H264_DEFAULT:BOOL=OFF"; do
+    "WITH_GFX_H264_DEFAULT:BOOL=OFF" "WITH_FFMPEG_HWACCEL:BOOL=ON"; do
     grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
         { echo "freerdp: no $found in its CMake cache (log/freerdp.log)" >&2; exit 1; }
 done
@@ -618,6 +688,16 @@ for lib in avcodec avutil swscale; do
     grep -a -q -F "lib$lib license: LGPL version 2.1 or later" "$DEPS/lib/lib$lib.a" ||
         { echo "ffmpeg: lib$lib.a does not say LGPL 2.1" >&2; exit 1; }
 done
+# FFmpeg's GPU decoders are in the client (each hwaccel's name, linked through its decoder's
+# hardware configurations), and libva, libcuda and libnvcuvid are loaded at run time, not linked
+for hw in h264_vaapi hevc_vaapi h264_nvdec hevc_nvdec; do
+    grep -a -q -x -F "$hw" <(strings -n 8 "$PKG/bin/sdl-freerdp") ||
+        { echo "ffmpeg: no $hw hwaccel in sdl-freerdp" >&2; exit 1; }
+done
+if readelf -d "$PKG/bin/sdl-freerdp" | grep -E '\(NEEDED\).*\[(libva|libva-drm|libcuda|libnvcuvid)\.so'; then
+    echo "freerdp: sdl-freerdp links libva or NVIDIA's libraries (loaded at run time only)" >&2
+    exit 1
+fi
 licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson libfuse \
     libusb
 # its LICENSE points at this file, which licenses() does not match
@@ -626,6 +706,15 @@ cp "$WORK/src/libfuse/LGPL2.txt" "$PKG/licenses/libfuse/"
 # source tree are left out (licenses() would take every COPYING*), none of that code is in
 mkdir -p "$PKG/licenses/ffmpeg"
 cp "$WORK/src/ffmpeg/LICENSE.md" "$WORK/src/ffmpeg/COPYING.LGPLv2.1" "$PKG/licenses/ffmpeg/"
+# nv-codec-headers has no licence file: the MIT notice heads each header (its loader is compiled
+# into FFmpeg), each header's own notice, as it is
+mkdir -p "$PKG/licenses/nv-codec-headers"
+for h in "$WORK"/src/nv-codec-headers/include/ffnvcodec/*.h; do
+    echo "== include/ffnvcodec/$(basename "$h")"
+    sed -n '1,/\*\//p' "$h"
+    echo
+done > "$PKG/licenses/nv-codec-headers/LICENSE"
+grep -q 'Permission is hereby granted, free of charge' "$PKG/licenses/nv-codec-headers/LICENSE"
 # shellcheck source=build/launcher.sh
 . "$KIT/build/launcher.sh"
 add_launcher "$PKG" linux "$ARCH"
@@ -640,14 +729,18 @@ check_launcher "$PKG"
     manifest_kit_line
     manifest_upstream_line
     echo "sources (sources.lock):"
-    for name in freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson libfuse ffmpeg; do
+    for name in freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson libfuse ffmpeg \
+        nv-codec-headers; do
         printf '  %-9s %-8s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
     done
     echo "ffmpeg configuration: $(sed -n 's/^#define FFMPEG_CONFIGURATION "\(.*\)"$/\1/p' "$WORK/build/ffmpeg/config.h")"
+    echo "libva: loaded at run time through the kit's build/linux/va-shim/va-shim.c, not linked"
     echo "$LAUNCHER_MANIFEST"
     echo
     "$PKG/bin/sdl-freerdp" /buildconfig 2> /dev/null | tr ' ' '\n' | grep -E '^WITH_' | sort
 } > "$PKG/MANIFEST"
+grep -q -x -F "WITH_FFMPEG_HWACCEL=ON" "$PKG/MANIFEST" ||
+    { echo "freerdp: /buildconfig does not say WITH_FFMPEG_HWACCEL=ON" >&2; exit 1; }
 "$KIT/build/check-portable.sh" "$PKG/bin/sdl-freerdp"
 # a local build is compressed quickly: 0.5 s instead of 9 s, 10 % larger
 XZ_OPT=${OVERRIDES:+-1} tar -C "$WORK/pkg" -cJf "$OUT/$NAME.tar.xz" "$NAME"
