@@ -166,7 +166,17 @@ try {
     `pictures ${st.RDPGFX_CODECID_AV1_PICTURES}, failed ${st.RDPGFX_CODECID_AV1_FAILED}, no picture ${st.RDPGFX_CODECID_AV1_NO_PICTURE}`);
   check("the decoder reads the stream as 4:2:0 (RDPGFX_CODECID_AV1_CHROMA 420)", st.RDPGFX_CODECID_AV1_CHROMA === 420, `chroma ${st.RDPGFX_CODECID_AV1_CHROMA}`);
   check("the confirmed caps are FRDP_1 (AV1, not AV2)", page.caps === 0x00010000, `caps 0x${(page.caps ?? 0).toString(16)}`);
-  const row = (page.rows.find((r) => r[0] === "AV1 decoder") || [])[1] || "";
+  let row = (page.rows.find((r) => r[0] === "AV1 decoder") || [])[1] || "";
+  // KNOWN since FreeRDP 20261204.3 (c967a1870): FreeRDP names a WebCodecs decoder only at DEBUG
+  // (av1.c, "the browser does not say"), so Info's "AV1 decoder" row stays "–" while WebCodecs
+  // decodes; the page's "Live" row ("AV1 4:2:0 8-bit: libaom (software) » WebCodecs (software)")
+  // still names it, and is read then (backlog: the row filled again, by FreeRDP or the page)
+  const liveRow = (page.rows.find((r) => r[0] === "Live") || [])[1] || "";
+  const liveDecoder = /^AV1\b/.test(liveRow) ? (liveRow.split(/\s*[»→]\s*/)[1] || "") : "";
+  if ((!row || /^[–-]$/.test(row)) && liveDecoder) {
+    info(`KNOWN: Info's "AV1 decoder" row is "${row}" (FreeRDP names WebCodecs only at DEBUG); the Live row's decoder is read: "${liveDecoder}"`);
+    row = liveDecoder;
+  }
   const live = (page.webcodecs || []).filter((d) => d.state === "configured");
   const path = /^WebCodecs/.test(row) && live.length ? "WebCodecs" : /dav1d/.test(row) && !live.length ? "dav1d" : null;
   check("the page names its AV1 decoder, and the WebCodecs glue agrees", !!path,
