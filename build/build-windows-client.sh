@@ -159,8 +159,12 @@ if [ -n "${HOST:-}" ]; then
     PATCH_SET=host
     FFMPEG_PC=(libavcodec)
 else
+    # the GPU decodes H.264 and HEVC first (FreeRDP's decoder order, Boss Cong 2026-12-04:
+    # D3D11VA, then D3D12VA, then Media Foundation): both hwaccels for both codecs. D3D12VA
+    # loads d3d12.dll at run time; nothing GPL or nonfree
     FFMPEG_WHAT=(--enable-swscale --enable-decoder=hevc,h264 --enable-parser=hevc,h264
-                 --enable-d3d11va --enable-hwaccel=hevc_d3d11va,hevc_d3d11va2)
+                 --enable-d3d11va --enable-d3d12va
+                 --enable-hwaccel=hevc_d3d11va,hevc_d3d11va2,h264_d3d11va,h264_d3d11va2,hevc_d3d12va,h264_d3d12va)
     FFMPEG_PC=(libavcodec libswscale)
 fi
 if ! built ffmpeg; then
@@ -214,7 +218,9 @@ if [ -z "${HOST:-}" ]; then
     # first alone it hands back D3D11 frames it can't allocate and every HEVC picture fails on
     # a GPU (CI runners have none, so only this check sees it). Checked on a kept build too:
     # the build stamp doesn't follow configure's options
-    for hw in HEVC_D3D11VA HEVC_D3D11VA2; do
+    # The same for H.264, and for D3D12VA (FreeRDP's second hardware decoder; FFmpeg's
+    # configure drops one whose headers llvm-mingw lacks without an error)
+    for hw in HEVC_D3D11VA HEVC_D3D11VA2 H264_D3D11VA H264_D3D11VA2 HEVC_D3D12VA H264_D3D12VA; do
         grep -q "^#define CONFIG_${hw}_HWACCEL 1" "$WORK/build/ffmpeg/config_components.h" ||
             { echo "ffmpeg: built without the ${hw,,} hwaccel (remove $WORK/stamp/ffmpeg)" >&2; exit 1; }
     done
@@ -529,7 +535,7 @@ add_launcher "$PKG" windows "$ARCH"
     for name in freerdp sdl3 sdl3_ttf freetype "$WIN_TLS" ${QUIC:+ngtcp2} opus dav1d avm ffmpeg zlib jansson libusb llvm_mingw; do
         printf '  %-10s %-8s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
     done
-    echo "ffmpeg: LGPL 2.1, the hevc and h264 decoders and parsers, libavcodec libavutil libswscale"
+    echo "ffmpeg: LGPL 2.1, the hevc and h264 decoders and parsers (D3D11VA and D3D12VA hwaccels), libavcodec libavutil libswscale"
     echo "$LAUNCHER_MANIFEST"
     override_manifest
     [ "${DEV[0]:-}" != -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF ] || echo "LTO off (local build)"
