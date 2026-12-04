@@ -13,6 +13,14 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-03
 
+- **FreeRDP 20261203.12: honest QUIC fallback words; the demos' FFmpeg pinned** (the product owner's check of the QUIC
+  release, F2). release-20261203.12 = integration-all-next119 = release-20261203.11 + 1 (7f6b3b41b): "over TCP: QUIC
+  got no answer … (if this was the first connection since the server started, the next one can use QUIC; otherwise the
+  server doesn't offer it here)"; it used to promise QUIC next time even against Windows, a firewall or a server
+  without QUIC. `build/ci-ffmpeg.sh` takes BtbN's dated autobuild-2026-12-03-12-48 (FFmpeg n8.1.4) by name and
+  SHA-256, and BtbN's rolling "latest" only if that one is gone: "latest" answered 404 while BtbN rebuilt it, in three
+  rounds today (the client-uvx demo, round 9).
+
 - **FreeRDP 20261203.11: HEVC on the GPU through VA-API on Linux** (freerdp-comp-hevc-g5; Boss Cong's go, after "the NUC
   has VA-API, why no hardware acceleration?"). release-20261203.11 = integration-all-next118 = release-20261203.10 + 1
   (2b794e48d): the Linux shadow server encodes HEVC 4:2:0 8-bit with VA-API, ahead of x265/Kvazaar, through the AV1
