@@ -1664,9 +1664,11 @@ if [ "$MODE" = gnome ]; then
     as "pkill -x foot"
     check "sesman udp: the session manager still runs" '[ "$(systemctl show freerdp-shadow-sesman -p ActiveState --value)" = active ]'
 
-    # RDP over QUIC through the session manager (--quic, FreeRDP release-20261203.8): the user's
-    # shadow server listens for QUIC itself, on the session manager's --bind addresses (here
-    # 127.0.0.1:3387/udp), once a TCP connection has started it. A client given /quic and a TCP port
+    # RDP over QUIC through the session manager (--quic, FreeRDP release-20261205.6: one port): with
+    # --udp the session manager owns the UDP ports, its own (3388) and 3387 for a client's bare /quic,
+    # sorts each new sender by its first datagram and relays QUIC to the user's shadow server, which
+    # is started with /quic:sesman and holds no QUIC port of its own (release-20261203.8 to .4: the
+    # shadow server listened on 127.0.0.1:3387 itself). A client given /quic and a TCP port
     # nothing listens on (3399) can only run over QUIC; the static build reads no session manager
     # preamble from it (it has no socket)
     check "quic: the session manager offers --quic, the client /quic" \
@@ -1674,20 +1676,23 @@ if [ "$MODE" = gnome ]; then
     sed -i "s|bin/freerdp-shadow-sesman |bin/freerdp-shadow-sesman --quic |" /etc/systemd/system/freerdp-shadow-sesman.service
     as "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
     { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
-    for _ in $(seq 30); do sesman | grep -q "QUIC: each user's shadow server" && break; sleep 1; done
-    check "quic: the session manager passes UDP 3387 on its --bind address, 127.0.0.1" \
-        'sesman | grep -q "QUIC: each user.s shadow server also listens on UDP 3387 on 127.0.0.1 "' \
-        "$(sesman | grep -o "QUIC: each user.s shadow server .*" | tail -1)"
+    for _ in $(seq 30); do sesman | grep -q "QUIC: on UDP" && break; sleep 1; done
+    check "quic: the session manager relays QUIC on its UDP port 3388 and on 3387" \
+        'sesman | grep -q "QUIC: on UDP 3388 (and 3387, a client.s default), relayed to the first user.s shadow server"' \
+        "$(sesman | grep -o "QUIC: .*" | tail -1)"
     as "nohup foot sh -c '$CLOCK' > /tmp/foot-clock.log 2>&1 &"
     sbefore=$(sesman_shadow | wc -l)
     # the first connection, over TCP, starts the shadow server
     connect sesman-quic-first /gfx:AV2:off
     sleep 25
     kill $CPID 2> /dev/null; sleep 2
-    check "quic: the shadow server was started with /quic:3387 /quic-address:127.0.0.1" \
-        'tr "\0" " " < /proc/$(shadow_pid)/cmdline | grep -q -- "/quic:3387 /quic-address:127.0.0.1"' "pid $(shadow_pid)"
-    check "quic: it holds 127.0.0.1:3387/udp, nothing on another address" \
-        '[ "$(udp_sockets "$(shadow_pid)")" = "0100007F:0D3B" ]' "$(udp_sockets "$(shadow_pid)" | tr '\n' ' ')"
+    check "quic: the shadow server was started with /quic:sesman, no /quic-address" \
+        'tr "\0" " " < /proc/$(shadow_pid)/cmdline | grep -q -- "/quic:sesman" && ! tr "\0" " " < /proc/$(shadow_pid)/cmdline | grep -q -- "/quic-address"' \
+        "pid $(shadow_pid): $(tr "\0" " " < /proc/$(shadow_pid)/cmdline 2> /dev/null | grep -o -- "/quic[^ ]*" | tr '\n' ' ')"
+    SESMAN_PID=$(systemctl show freerdp-shadow-sesman -p MainPID --value)
+    check "quic: the session manager holds 127.0.0.1:3387/udp and 3388/udp, the shadow server neither" \
+        'udp_sockets "$SESMAN_PID" | grep -q -x "0100007F:0D3B" && udp_sockets "$SESMAN_PID" | grep -q -x "0100007F:0D3C" && ! udp_sockets "$(shadow_pid)" | grep -q -E ":0D3[BC]$"' \
+        "sesman: $(udp_sockets "$SESMAN_PID" | tr '\n' ' '); shadow: $(udp_sockets "$(shadow_pid)" | tr '\n' ' ')"
     PORT_=3399 connect sesman-quic /gfx:AV2:off /quic:3387
     sleep 25
     n1=$(frames sesman-quic AV1)
