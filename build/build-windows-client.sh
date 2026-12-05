@@ -469,10 +469,16 @@ if [ -n "${HOST:-}" ]; then
     /llvm-mingw/bin/llvm-strip --strip-debug "$PKG/freerdp-shadow-camera-source.dll"
     CHECK_WINDOWS_ALSO=mfplat "$KIT/build/check-windows.sh" "$PKG/freerdp-shadow-camera-source.dll"
     # the GPU's HEVC encoders are in the server: D3D12 Video Encode first (4:2:0 and 4:4:4: its log
-    # lines name the form, FreeRDP b0aa82f9d), then Media Foundation (4:2:0)
+    # lines name the form, FreeRDP b0aa82f9d), then Media Foundation (4:2:0; since FreeRDP 03a5cf66e
+    # its lines name the form too, as it also makes H.264: "Media Foundation hardware", before
+    # Microsoft's software H.264 encoder)
     grep -a -q -F "HEVC %s encoder: D3D12VA %s (hardware)" "$PKG/freerdp-shadow-cli.exe" &&
-        grep -a -q -F "HEVC 4:2:0 encoder: Media Foundation" "$PKG/freerdp-shadow-cli.exe" ||
+        { grep -a -q -F "HEVC 4:2:0 encoder: Media Foundation" "$PKG/freerdp-shadow-cli.exe" ||
+            grep -a -q -F "%s encoder: Media Foundation %s (hardware)" "$PKG/freerdp-shadow-cli.exe"; } ||
         { echo "HOST=1: no D3D12VA / Media Foundation HEVC encoder in freerdp-shadow-cli.exe" >&2; exit 1; }
+    if grep -a -q -F "FREERDP_H264_MF" "$PKG/freerdp-shadow-cli.exe"; then
+        echo "HOST=1: H.264 on the GPU through Media Foundation: in freerdp-shadow-cli.exe"
+    fi
     licenses "$PKG/licenses" freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar zlib jansson llvm_mingw
     # FFmpeg's LGPL texts only: its tarball also carries the GPL ones, for code not built here
     mkdir -p "$PKG/licenses/ffmpeg"
