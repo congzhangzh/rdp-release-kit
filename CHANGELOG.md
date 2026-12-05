@@ -23,7 +23,8 @@ toolchain) gets an entry here in the same commit.
   with `POSIX_SPAWN_SETEXEC` and `responsibility_spawnattrs_setdisclaim`, so the client replaces it (same pid, pipes,
   process group, exit code: what RDP Kit Client relies on) and is its own responsible process. The shim execs it;
   `FREERDP_NO_DISCLAIM=1` keeps the old way. `test/mac-client-shim.sh` checks the responsible pid (was INFO only).
-  README camera words: still the old ones until the product owner's ×4 arrive (⚠️ they say "Terminal's").
+  README camera line: the product owner's new words ×4 (rdp-product-plan drafts/readme-mac-camera.v3.md, through
+  `build/macos/make-strings.py`): macOS asks whether FreeRDP may use the camera, however it was started.
 
 ## 2026-12-04
 

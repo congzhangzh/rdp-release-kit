@@ -1,4 +1,4 @@
-Camera (macOS): started from Terminal or RDP Kit Client, macOS asks for Terminal's camera permission; started from Finder or with `open FreeRDP.app`, it asks for FreeRDP's own. Allowing Terminal lets any program you run in Terminal use the camera.
-摄像头（macOS）：从“终端”或 RDP Kit Client 启动时，macOS 请求的是“终端”的摄像头权限；从“访达”或用 `open FreeRDP.app` 启动时，请求的是 FreeRDP 自己的权限。允许“终端”后，在终端里运行的任何程序都能使用摄像头。
-カメラ（macOS）：ターミナルまたはRDP Kit Clientから起動すると、macOSは「ターミナル」のカメラ許可を求めます。Finderまたは `open FreeRDP.app` で起動すると、FreeRDP自身の許可を求めます。「ターミナル」に許可すると、ターミナルで実行するすべてのプログラムがカメラを使えるようになります。
-Caméra (macOS) : lancé depuis le Terminal ou RDP Kit Client, macOS demande l'autorisation caméra du Terminal ; lancé depuis le Finder ou avec `open FreeRDP.app`, il demande celle de FreeRDP. Autoriser le Terminal permet à tout programme lancé dans le Terminal d'utiliser la caméra.
+Camera (macOS): the first time a session shares the camera, macOS asks whether FreeRDP may use it, however FreeRDP was started (Terminal, RDP Kit Client or Finder). You can change the answer later in System Settings > Privacy & Security > Camera.
+摄像头（macOS）：会话第一次共享摄像头时，macOS 会询问是否允许 FreeRDP 使用它，无论 FreeRDP 是怎样启动的（终端、RDP Kit Client 或访达）。之后可以在“系统设置 > 隐私与安全性 > 摄像头”中更改。
+カメラ（macOS）：セッションで初めてカメラを共有するとき、FreeRDPの起動方法（ターミナル、RDP Kit Client、Finder）にかかわらず、macOSがFreeRDPにカメラの使用を許可するか尋ねます。あとから「システム設定 > プライバシーとセキュリティ > カメラ」で変更できます。
+Caméra (macOS) : la première fois qu'une session partage la caméra, macOS demande si FreeRDP peut l'utiliser, quelle que soit la façon dont FreeRDP a été lancé (Terminal, RDP Kit Client ou Finder). Vous pouvez changer la réponse plus tard dans Réglages Système > Confidentialité et sécurité > Caméra.
