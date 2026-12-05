@@ -11,6 +11,18 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-05
+
+- **macOS client: FreeRDP.app answers for its own camera and microphone** (his bug: "the camera redirect from mac to
+  linux never work"). macOS asks the *responsible* process for a privacy permission, and a program started by
+  fork/exec inherits its starter's: through `bin/sdl-freerdp`, the client was judged by Terminal's (or a CI agent's,
+  round 47450366555: "responsible path = /opt/hca/hosted-compute-agent") Info.plist, entitlements and grants, never
+  by FreeRDP.app's. New `FreeRDP.app/Contents/MacOS/freerdp-disclaim` (`build/macos/freerdp-disclaim.c`): posix_spawn
+  with `POSIX_SPAWN_SETEXEC` and `responsibility_spawnattrs_setdisclaim`, so the client replaces it (same pid, pipes,
+  process group, exit code: what RDP Kit Client relies on) and is its own responsible process. The shim execs it;
+  `FREERDP_NO_DISCLAIM=1` keeps the old way. `test/mac-client-shim.sh` checks the responsible pid (was INFO only).
+  README camera words: still the old ones until the product owner's ×4 arrive (⚠️ they say "Terminal's").
+
 ## 2026-12-04
 
 - **FreeRDP 20261204.4 = 20261204.3 + one test fix** (round 47382150912 stopped on two checks, both from the new decoder

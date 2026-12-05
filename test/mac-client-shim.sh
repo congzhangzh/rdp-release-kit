@@ -10,8 +10,9 @@
 # - a bad option: the client's own non-zero exit code comes through
 # - exec, not a child: the pid the caller started is the client's (what rdp-kit-client kills)
 # - through a symlink to the shim (a PATH folder): the same as above
-# - the process that macOS holds responsible (TCC asks for its permission): printed, INFO only;
-#   from a shell it is the shell's (Terminal's, for a user), as the README says
+# - the process that macOS holds responsible (TCC asks for its permission): the client itself
+#   through the shim (FreeRDP.app/Contents/MacOS/freerdp-disclaim), whoever started it; without
+#   the helper (FREERDP_NO_DISCLAIM=1) the starter's, as before (INFO: the control)
 # Bash 3.2 is enough.
 set -u
 PKG=$(cd "$1" && pwd); OUT=$2
@@ -58,11 +59,25 @@ check "exec: pid $pid is the client itself, not a shell" "$ok" "$comm"
 # the log is this user's file, on purpose
 # shellcheck disable=SC2024
 sudo launchctl procinfo "$pid" > "$OUT/procinfo.txt" 2>&1 || true
-echo "INFO  responsible process (TCC): $(grep -i -m2 'responsible' "$OUT/procinfo.txt" | tr -s ' \t\n' ' ')"
+responsible() { sed -n 's/^responsible pid = \([0-9]*\).*/\1/p' "$1" | head -1; }
+rpid=$(responsible "$OUT/procinfo.txt")
+[ "$rpid" = "$pid" ] && ok=1 || ok=0
+check "TCC: the client is its own responsible process (FreeRDP.app's camera prompt)" "$ok" \
+    "$(grep -i -m2 'responsible p' "$OUT/procinfo.txt" | tr -s ' \t\n' ' ')"
 kill -TERM "$pid" 2> /dev/null
 for _ in 1 2 3 4 5; do kill -0 "$pid" 2> /dev/null || break; sleep 1; done
 kill -0 "$pid" 2> /dev/null && ok=0 || ok=1
 check "a SIGTERM to that pid ends the client (what rdp-kit-client sends)" "$ok"
+kill -KILL "$pid" 2> /dev/null; wait "$pid" 2> /dev/null
+
+# the control: FREERDP_NO_DISCLAIM=1 runs the client as before the helper (the starter answers)
+FREERDP_NO_DISCLAIM=1 "$SHIM" /v:192.0.2.1 /cert:ignore /timeout:30000 > "$OUT/exec-nodisclaim.out" 2>&1 &
+pid=$!
+sleep 3
+# shellcheck disable=SC2024
+sudo launchctl procinfo "$pid" > "$OUT/procinfo-nodisclaim.txt" 2>&1 || true
+echo "INFO  control, FREERDP_NO_DISCLAIM=1: pid $pid, responsible pid $(responsible "$OUT/procinfo-nodisclaim.txt")" \
+    "($(grep -i -m1 'responsible path' "$OUT/procinfo-nodisclaim.txt" | tr -s ' \t\n' ' '))"
 kill -KILL "$pid" 2> /dev/null; wait "$pid" 2> /dev/null
 
 # through a symlink, as a PATH folder may hold it

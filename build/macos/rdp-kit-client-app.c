@@ -7,9 +7,9 @@
  *
  * <archive> is the folder that holds the app. A compiled program, not a script, so that the app's
  * main executable is Mach-O code with the hardened runtime and a notarized signature, and so that
- * this process, inside the bundle, is what macOS holds responsible for what it starts: the camera
- * and microphone prompts of the FreeRDP client started from the window name RDP Kit Client and
- * show this app's usage strings.
+ * this process, inside the bundle, is what macOS holds responsible for what it starts. The FreeRDP
+ * client is the exception: bin/sdl-freerdp runs it through FreeRDP.app's freerdp-disclaim, so its
+ * camera and microphone prompts are FreeRDP's own (build/macos/freerdp-disclaim.c).
  *
  *  - Python is started with posix_spawn and waited for, never exec'd: after an exec this
  *    process would be python3, outside the bundle, and the responsibility with it.

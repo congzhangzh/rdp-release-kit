@@ -7,8 +7,9 @@
 # (/microphone), which the hardened runtime refuses without them; no provisioning profile needed.
 */FreeRDP.app client.entitlements
 #
-# RDP Kit Client.app (build/launcher.sh add_launcher_app): the process macOS holds responsible for
-# the client it starts, so it carries the same two (the map splits on whitespace: ? is the space)
+# RDP Kit Client.app (build/launcher.sh add_launcher_app): carries the same two (the map splits on
+# whitespace: ? is the space). Since freerdp-disclaim the client it starts answers for itself
+# (FreeRDP.app's prompt), so these are no longer what the camera depends on; kept, harmless
 */RDP?Kit?Client.app client.entitlements
 #
 # None on purpose (B5a, 2026-11-28):

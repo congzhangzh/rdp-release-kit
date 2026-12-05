@@ -514,9 +514,10 @@ mkdir -p "$PKG/bin" "$PKG/licenses"
 # NSCameraUsageDescription (AVFoundation refuses to ask without it) and its words in four
 # languages (Resources/<lang>.lproj/InfoPlist.strings, UTF-8), which only a bundle carries.
 # bin/sdl-freerdp stays the command: a shell script that execs the app's binary (same pid,
-# output, exit code), so every command line that ran it before still works. Started from
-# Terminal or rdp-kit-client, macOS asks for Terminal's camera permission; from Finder or with
-# open FreeRDP.app, for FreeRDP's own (the README says so)
+# output, exit code), so every command line that ran it before still works. It execs through
+# FreeRDP.app/Contents/MacOS/freerdp-disclaim (build/macos/freerdp-disclaim.c), which makes
+# FreeRDP.app answer for itself: macOS asks for FreeRDP's camera permission however the client
+# was started (Terminal, rdp-kit-client, Finder), not for the program that started it
 APP=$PKG/FreeRDP.app
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$STAGE/opt/freerdp/bin/sdl-freerdp" "$APP/Contents/MacOS/"
@@ -526,11 +527,16 @@ cp -R "$KIT/build/macos/client-lproj/"*.lproj "$APP/Contents/Resources/"
 for f in "$APP/Contents/Info.plist" "$APP"/Contents/Resources/*.lproj/InfoPlist.strings; do plutil -lint "$f"; done
 python3 -I "$KIT/build/macos/check-bundle-strings.py" "$EXPECTED_STRINGS" client "$APP"
 install -m 755 "$KIT/build/macos/client-shim.sh" "$PKG/bin/sdl-freerdp"
+"$CC" -arch "$ARCH" -mmacosx-version-min="$MACOS_MIN" -O2 -Wall -Wextra -Werror \
+    -o "$APP/Contents/MacOS/freerdp-disclaim" "$KIT/build/macos/freerdp-disclaim.c"
+"$KIT/build/check-macos.sh" "$APP/Contents/MacOS/freerdp-disclaim" "$MACOS_MIN"
 # strip invalidates the linker's ad-hoc signature, without which Apple
 # Silicon does not start the binary: sign it again (ad hoc, no identity), as
 # the app, whose seal covers its Info.plist and strings, with the camera's
 # and the microphone's entitlements (enforced once the hardened runtime is on)
 strip -S "$APP/Contents/MacOS/sdl-freerdp"
+# the helper first (no entitlements: it only replaces itself with sdl-freerdp), the app's seal after
+codesign --force --sign - --identifier "$CLIENT_ID.disclaim" "$APP/Contents/MacOS/freerdp-disclaim"
 codesign --force --sign - --identifier "$CLIENT_ID" --entitlements "$KIT/build/macos/client.entitlements" "$APP"
 codesign --verify --strict --deep "$APP"
 # USB redirection is in the client (urbdrc's log tag)
