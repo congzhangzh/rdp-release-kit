@@ -1664,11 +1664,12 @@ if [ "$MODE" = gnome ]; then
     as "pkill -x foot"
     check "sesman udp: the session manager still runs" '[ "$(systemctl show freerdp-shadow-sesman -p ActiveState --value)" = active ]'
 
-    # RDP over QUIC through the session manager (--quic, FreeRDP release-20261205.6: one port): with
-    # --udp the session manager owns the UDP ports, its own (3388) and 3387 for a client's bare /quic,
-    # sorts each new sender by its first datagram and relays QUIC to the user's shadow server, which
-    # is started with /quic:sesman and holds no QUIC port of its own (release-20261203.8 to .4: the
-    # shadow server listened on 127.0.0.1:3387 itself). A client given /quic and a TCP port
+    # RDP over QUIC through the session manager (--quic, one port only since the release after
+    # 20261205.6, which still answered 3387 too): with --udp the session manager owns its UDP port
+    # (3388) and nothing else, sorts each new sender by its first datagram and relays QUIC to the
+    # user's shadow server, which is started with /quic:sesman and holds no QUIC port of its own
+    # (release-20261203.8 to .4: the shadow server listened on 127.0.0.1:3387 itself). A client's
+    # bare /quic dials the connection's own port. A client given /quic:3388 and a TCP port
     # nothing listens on (3399) can only run over QUIC; the static build reads no session manager
     # preamble from it (it has no socket)
     check "quic: the session manager offers --quic, the client /quic" \
@@ -1677,8 +1678,8 @@ if [ "$MODE" = gnome ]; then
     as "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
     { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
     for _ in $(seq 30); do sesman | grep -q "QUIC: on UDP" && break; sleep 1; done
-    check "quic: the session manager relays QUIC on its UDP port 3388 and on 3387" \
-        'sesman | grep -q "QUIC: on UDP 3388 (and 3387, a client.s default), relayed to the first user.s shadow server"' \
+    check "quic: the session manager relays QUIC on its UDP port 3388, no other" \
+        'sesman | grep -q "QUIC: on UDP 3388, relayed to the first user.s shadow server" && ! sesman | grep -q "3387"' \
         "$(sesman | grep -o "QUIC: .*" | tail -1)"
     as "nohup foot sh -c '$CLOCK' > /tmp/foot-clock.log 2>&1 &"
     sbefore=$(sesman_shadow | wc -l)
@@ -1690,10 +1691,10 @@ if [ "$MODE" = gnome ]; then
         'tr "\0" " " < /proc/$(shadow_pid)/cmdline | grep -q -- "/quic:sesman" && ! tr "\0" " " < /proc/$(shadow_pid)/cmdline | grep -q -- "/quic-address"' \
         "pid $(shadow_pid): $(tr "\0" " " < /proc/$(shadow_pid)/cmdline 2> /dev/null | grep -o -- "/quic[^ ]*" | tr '\n' ' ')"
     SESMAN_PID=$(systemctl show freerdp-shadow-sesman -p MainPID --value)
-    check "quic: the session manager holds 127.0.0.1:3387/udp and 3388/udp, the shadow server neither" \
-        'udp_sockets "$SESMAN_PID" | grep -q -x "0100007F:0D3B" && udp_sockets "$SESMAN_PID" | grep -q -x "0100007F:0D3C" && ! udp_sockets "$(shadow_pid)" | grep -q -E ":0D3[BC]$"' \
+    check "quic: the session manager holds 127.0.0.1:3388/udp and not 3387, the shadow server neither" \
+        '! udp_sockets "$SESMAN_PID" | grep -q -x "0100007F:0D3B" && udp_sockets "$SESMAN_PID" | grep -q -x "0100007F:0D3C" && ! udp_sockets "$(shadow_pid)" | grep -q -E ":0D3[BC]$"' \
         "sesman: $(udp_sockets "$SESMAN_PID" | tr '\n' ' '); shadow: $(udp_sockets "$(shadow_pid)" | tr '\n' ' ')"
-    PORT_=3399 connect sesman-quic /gfx:AV2:off /quic:3387
+    PORT_=3399 connect sesman-quic /gfx:AV2:off /quic:3388
     sleep 25
     n1=$(frames sesman-quic AV1)
     sleep 10
@@ -1703,26 +1704,26 @@ if [ "$MODE" = gnome ]; then
         "$(since_sh | grep -c "is activated") logins since"
     check "quic: the session holds on QUIC alone, at least 20 frames in AV1 and more than 5 in the last 10 s" \
         'kill -0 $CPID && [ "${n1:-0}" -ge 20 ] && [ $((n2 - n1)) -gt 5 ]' "$n1 then $n2; $(codecs sesman-quic)"
-    record "quic: the client's line: $(grep -o "QUIC connection to [^:]*:3387.*" "$OUT/sesman-quic.wlog" 2> /dev/null | head -1)"
+    record "quic: the client's line: $(grep -o "QUIC connection to [^:]*:3388.*" "$OUT/sesman-quic.wlog" 2> /dev/null | head -1)"
     kill $CPID 2> /dev/null; sleep 2
-    # DROP (the product owner's check): UDP to and from 3387 dropped (tc on lo), TCP untouched. A
-    # client asking for QUIC waits at most 5 s for an answer (transport.c: MIN(timeout, 5000)), no
-    # ICMP coming back to cut it short; it says so with the seconds it waited (FreeRDP .9's line,
-    # never a silent fallback) and connects over TCP
+    # DROP (the product owner's check): UDP to and from 3388 dropped (tc on lo), TCP untouched. A
+    # client asking for QUIC (bare /quic: the connection's own port, 3388) waits at most 5 s for an
+    # answer (transport.c: MIN(timeout, 5000)), no ICMP coming back to cut it short; it says so with
+    # the seconds it waited (FreeRDP .9's line, never a silent fallback) and connects over TCP
     dropped=0
     if tc qdisc add dev lo root handle 1: prio 2> "$OUT/tc-quic.log" &&
         tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip protocol 17 0xff \
-            match ip dport 3387 0xffff action drop 2>> "$OUT/tc-quic.log" &&
+            match ip dport 3388 0xffff action drop 2>> "$OUT/tc-quic.log" &&
         tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip protocol 17 0xff \
-            match ip sport 3387 0xffff action drop 2>> "$OUT/tc-quic.log"; then
+            match ip sport 3388 0xffff action drop 2>> "$OUT/tc-quic.log"; then
         dropped=1
     fi
-    connect sesman-quic-drop /gfx:AV2:off /quic:3387
+    connect sesman-quic-drop /gfx:AV2:off /quic
     sleep 25
     n1=$(frames sesman-quic-drop AV1)
-    took=$(grep -o "over TCP: QUIC got no answer at 127.0.0.1:3387 in [0-9.]* s" "$OUT/sesman-quic-drop.wlog" 2> /dev/null |
+    took=$(grep -o "over TCP: QUIC got no answer at 127.0.0.1:3388 in [0-9.]* s" "$OUT/sesman-quic-drop.wlog" 2> /dev/null |
         head -1 | awk '{ print $(NF - 1) }')
-    check "quic dropped: UDP 3387 dropped both ways; the client says QUIC got no answer in 4.5-6 s (the 5 s cap) and goes on over TCP" \
+    check "quic dropped: UDP 3388 dropped both ways (TCP 3388 not); bare /quic tries 3388; the client says QUIC got no answer in 4.5-6 s (the 5 s cap) and goes on over TCP" \
         '[ "$dropped" = 1 ] && [ -n "$took" ] && awk -v t="$took" "BEGIN { exit !(t >= 4.5 && t <= 6.0) }"' \
         "took ${took:-?} s; $(tr '\n' ' ' < "$OUT/tc-quic.log")"
     check "quic dropped: the session holds over TCP, at least 20 frames in AV1" 'kill -0 $CPID && [ "${n1:-0}" -ge 20 ]' \
