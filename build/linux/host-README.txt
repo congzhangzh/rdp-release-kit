@@ -65,9 +65,10 @@ AV2 is on: the clients that offer it (the kit's FreeRDP clients and FreeRDP Web)
 the others AV1; AV2 costs this computer more processor time (libavm, AV2's reference
 encoder). AV1 only: in the unit's ExecStart, change /gfx-av2 to /gfx-av2:off (AV2 is
 on by default since FreeRDP 20261110.3), then
-systemctl --user daemon-reload && systemctl --user restart freerdp-shadow. There is no H.264
-encoder in it: a client without AV1 or AV2 (Windows' own Remote Desktop client, most
-others) gets RemoteFX or the older bitmap codecs.
+systemctl --user daemon-reload && systemctl --user restart freerdp-shadow. H.264 (4:2:0)
+comes from a graphics card through VA-API (libva, loaded when present); without one there is
+no H.264 encoder in it: a client without AV1 or AV2 (Windows' own Remote Desktop client, most
+others) then gets RemoteFX or the older bitmap codecs.
 
 It listens on 3388, the kit's shadow port on every OS: 3389 stays free for the system's own
 RDP servers (GNOME's Remote Desktop or Desktop Sharing, gnome-remote-desktop; xrdp). The

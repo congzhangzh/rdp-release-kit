@@ -208,7 +208,7 @@ Only the devices listed in `FREERDP_SHADOW_USB_ALLOW` are taken (each `vid:pid`,
 | `sdl-freerdp.exe`, the same client for Windows, with RDP Kit Client and its Python | preview, the same | Windows 10 and 11, x86_64 and ARM64 |
 | `sdl-freerdp`, the same client for macOS, with RDP Kit Client and its Python | preview, the same | macOS 12 and newer, Apple Silicon (arm64); Intel Macs no longer (the last: release 20261122.6) |
 | FreeRDP web client (WebAssembly) with the [freerdp-web](https://github.com/congzhangzh/freerdp-web) page | preview: FreeRDP master + open pull requests (see the pins below) | a current browser (tested: Chrome); served from GitHub Pages |
-| FreeRDP's shadow server (`freerdp-shadow-cli`), with `freerdp-shadow-service` on Windows, the session manager or a systemd user unit on Linux, a LaunchDaemon with its agent, or a LaunchAgent app, on macOS: AV1 (GPU or libaom), AV2, H.264 on Windows and macOS, sound | preview, the same FreeRDP | Windows 10 and 11 x86_64 and ARM64; Linux x86_64 / aarch64 with glibc ≥ 2.34 (GNOME, or any X11 desktop); macOS on Apple Silicon |
+| FreeRDP's shadow server (`freerdp-shadow-cli`), with `freerdp-shadow-service` on Windows, the session manager or a systemd user unit on Linux, a LaunchDaemon with its agent, or a LaunchAgent app, on macOS: AV1 (GPU or libaom), AV2, H.264 on Windows and macOS, and on Linux from a graphics card with VA-API, sound | preview, the same FreeRDP | Windows 10 and 11 x86_64 and ARM64; Linux x86_64 / aarch64 with glibc ≥ 2.34 (GNOME, or any X11 desktop); macOS on Apple Silicon |
 | xrdp + xorgxrdp native packages (.deb / .rpm) | stable | x86_64 and ARM64: Debian testing, 13, 12; Ubuntu 26.10, 26.04, 24.04; Fedora 45, 44, 43 |
 
 ### What does not run, and why
