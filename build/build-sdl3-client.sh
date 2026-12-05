@@ -100,6 +100,33 @@ if ! built libfuse; then
     stamp libfuse
 fi
 
+# libva for FFmpeg's VA-API code (the client's decoders, the host's H.264 encoder), loaded at run
+# time: build/linux/va-shim/va-shim.c defines the
+# va* functions FFmpeg calls and forwards them to libva.so.2 and libva-drm.so.2 through dlopen,
+# so the client still starts where libva is not installed (no libva in its NEEDED). Its
+# libva.pc and libva-drm.pc in $DEPS come first in PKG_CONFIG_PATH: FFmpeg's configure links its
+# checks against the shim, never the image's libva.so (the build stops otherwise, below); the
+# headers are the image's (libva-devel). Rebuilt when the file or the compiler changes
+VASHIM_ID="$(sha256sum < "$KIT/build/linux/va-shim/va-shim.c" | cut -c1-16) $(toolchain_id)"
+if [ "$(cat "$WORK/stamp/va-shim" 2> /dev/null)" != "$VASHIM_ID" ]; then
+    echo "== va-shim"
+    mkdir -p "$WORK/build/va-shim" "$DEPS/lib/pkgconfig"
+    # shellcheck disable=SC2086 # CFLAGS: several options
+    "${CC:-cc}" $CFLAGS -Wall -Wextra -Werror -c "$KIT/build/linux/va-shim/va-shim.c" \
+        -o "$WORK/build/va-shim/va-shim.o"
+    rm -f "$DEPS/lib/libvashim.a"
+    ar rcs "$DEPS/lib/libvashim.a" "$WORK/build/va-shim/va-shim.o"
+    VA_API=$(sed -n 's/^#define VA_VERSION_S *"\(.*\)"$/\1/p' /usr/include/va/va_version.h)
+    # the .pc's own ${libdir}, not the shell's
+    # shellcheck disable=SC2016
+    printf '%s\n' "libdir=$DEPS/lib" '' 'Name: libva' \
+        'Description: libva loaded at run time (the kit'"'"'s va-shim)' "Version: $VA_API" \
+        'Libs: -L${libdir} -l:libvashim.a' 'Libs.private: -ldl' 'Cflags:' > "$DEPS/lib/pkgconfig/libva.pc"
+    printf '%s\n' 'Name: libva-drm' 'Description: libva-drm loaded at run time (the kit'"'"'s va-shim)' \
+        "Version: $VA_API" 'Requires: libva' 'Libs:' 'Cflags:' > "$DEPS/lib/pkgconfig/libva-drm.pc"
+    echo "$VASHIM_ID" > "$WORK/stamp/va-shim"
+fi
+
 # --- HOST=1: the shadow server, its package; then done
 if [ -n "${HOST:-}" ]; then
     # libaom, the AV1 encoder (its decoder stays: FreeRDP's av1.c includes
@@ -138,8 +165,23 @@ if [ -n "${HOST:-}" ]; then
     # client's camera (MS-RDPECAM) written to a v4l2loopback device. It decodes H.264 with
     # FreeRDP's H.264 decoder and MJPG with freerdp_video_sample_convert, both through a static
     # FFmpeg of its own, with the client's guards: LGPL 2.1, the h264 and mjpeg decoders and the
-    # h264 parser alone, no encoder (so the host still offers no H.264: freerdp_codec_supported()
-    # probes the encoder at run time), avcodec, avutil and swscale, no programs
+    # h264 parser, avcodec, avutil and swscale, no programs. Its one encoder is h264_vaapi, H.264
+    # on the GPU (PO, rdp-product-plan BACKLOG 54cfbda): VA-API through the kit's va-shim (above),
+    # so the host starts without libva and then offers no H.264, as before; no software H.264
+    # encoder (OpenH264 stays off), and FreeRDP offers H.264 only when its start-up probe opened
+    # the GPU's encoder (freerdp_codec_supported(), then the quality floor). A WORK whose FFmpeg
+    # was built with other options (the stamp knows the source only) builds it again
+    # shellcheck disable=SC2054 # the commas are configure's
+    HOST_FFOPTS=(--enable-static --disable-shared --enable-pic
+        --disable-gpl --disable-nonfree --disable-version3
+        --disable-autodetect --enable-pthreads --disable-everything
+        --disable-programs --disable-doc --disable-network
+        --disable-avformat --disable-avdevice --disable-avfilter --disable-swresample
+        --enable-avcodec --enable-avutil --enable-swscale
+        --enable-decoder=h264,mjpeg --enable-parser=h264
+        --enable-vaapi --enable-encoder=h264_vaapi)
+    HOST_FFOPTS_ID=$(printf '%s\n' "${HOST_FFOPTS[@]}" | sha256sum | cut -c1-16)
+    [ "$(cat "$WORK/stamp/ffmpeg.options" 2> /dev/null)" = "$HOST_FFOPTS_ID" ] || rm -f "$WORK/stamp/ffmpeg"
     if ! built ffmpeg; then
         src=$(unpack ffmpeg)
         rm -rf "$WORK/build/ffmpeg"
@@ -147,13 +189,7 @@ if [ -n "${HOST:-}" ]; then
         FFCC=()
         [ ${#LAUNCHER[@]} = 0 ] || FFCC=(--cc="ccache ${CC:-gcc}")
         (cd "$WORK/build/ffmpeg" && "$src/configure" --prefix="$DEPS" --libdir="$DEPS/lib" "${FFCC[@]}" \
-            --enable-static --disable-shared --enable-pic \
-            --disable-gpl --disable-nonfree --disable-version3 \
-            --disable-autodetect --enable-pthreads --disable-everything \
-            --disable-programs --disable-doc --disable-network \
-            --disable-avformat --disable-avdevice --disable-avfilter --disable-swresample \
-            --enable-avcodec --enable-avutil --enable-swscale \
-            --enable-decoder=h264,mjpeg --enable-parser=h264) > "$WORK/log/ffmpeg.log" 2>&1
+            "${HOST_FFOPTS[@]}") > "$WORK/log/ffmpeg.log" 2>&1
         ffcheck() {  # ffcheck <what> <ERE that a line of configure's summary must match>
             grep -q -E "$2" "$WORK/log/ffmpeg.log" ||
                 { echo "ffmpeg: configure does not say $1 (log/ffmpeg.log)" >&2; exit 1; }
@@ -169,17 +205,28 @@ if [ -n "${HOST:-}" ]; then
             { echo "ffmpeg: decoders: '$(ffsection decoders)', not h264 and mjpeg alone (log/ffmpeg.log)" >&2; exit 1; }
         [ "$(ffsection parsers)" = "h264" ] ||
             { echo "ffmpeg: parsers: '$(ffsection parsers)', not h264 alone (log/ffmpeg.log)" >&2; exit 1; }
-        [ -z "$(ffsection encoders)" ] || { echo "ffmpeg: encoders enabled: $(ffsection encoders)" >&2; exit 1; }
-        echo "== ffmpeg (camera): LGPL 2.1, decoders $(ffsection decoders), parsers $(ffsection parsers)"
+        [ "$(ffsection encoders)" = "h264_vaapi" ] ||
+            { echo "ffmpeg: encoders: '$(ffsection encoders)', not h264_vaapi alone (log/ffmpeg.log)" >&2; exit 1; }
+        [ "$(sed -n '/^External libraries providing hardware acceleration:$/,/^$/p' "$WORK/log/ffmpeg.log" | sed 1d | xargs)" = "vaapi" ] ||
+            { echo "ffmpeg: hardware acceleration is not VA-API alone (log/ffmpeg.log)" >&2; exit 1; }
+        # VA-API through the shim, as the client: configure's libva checks linked
+        # $DEPS/lib/libvashim.a, and the libraries FFmpeg records name no libva.so
+        if ! grep -q -F -e "-l:libvashim.a" "$WORK/build/ffmpeg/ffbuild/config.mak" ||
+            grep -E '^EXTRALIBS.*-lva(-drm)?( |$)' "$WORK/build/ffmpeg/ffbuild/config.mak"; then
+            echo "ffmpeg: its VA-API libraries are not the kit's va-shim (ffbuild/config.mak)" >&2
+            exit 1
+        fi
+        echo "== ffmpeg (camera, H.264 on the GPU): LGPL 2.1, decoders $(ffsection decoders), parsers $(ffsection parsers), encoders $(ffsection encoders), VA-API through the va-shim"
         make -C "$WORK/build/ffmpeg" -j"$JOBS" install >> "$WORK/log/ffmpeg.log" 2>&1
         stamp ffmpeg
+        echo "$HOST_FFOPTS_ID" > "$WORK/stamp/ffmpeg.options"
     fi
     # as the client: libavutil.a after libswscale.a, and libm, at the end of every link line
-    FFLIBS="$DEPS/lib/libavutil.a -lm -pthread"
+    FFLIBS="$DEPS/lib/libavutil.a $DEPS/lib/libvashim.a -ldl -lm -pthread"
     CAMERA_OPTS=(-DCMAKE_C_STANDARD_LIBRARIES="$FFLIBS" -DCMAKE_CXX_STANDARD_LIBRARIES="$FFLIBS"
         -DWITH_SHADOW_CAMERA=ON -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_SERVER=ON
         -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON -DWITH_SWSCALE=ON -DWITH_SWSCALE_LOADING=OFF
-        -DWITH_DSP_FFMPEG=OFF -DWITH_FFMPEG_HWACCEL=OFF)
+        -DWITH_DSP_FFMPEG=OFF -DWITH_FFMPEG_HWACCEL=ON)
 
     FREERDP=freerdp_linux_host
     host_source "$FREERDP"
@@ -266,6 +313,9 @@ if [ -n "${HOST:-}" ]; then
         grep -q -x -F "$found" "$WORK/build/$FREERDP/CMakeCache.txt" ||
             { echo "HOST=1: no $found in the CMake cache, no camera (log/freerdp.log)" >&2; exit 1; }
     done
+    # H.264 on the GPU: FreeRDP's VA-API H.264 encoder through FFmpeg's h264_vaapi
+    grep -q -x -F "WITH_FFMPEG_HWACCEL:BOOL=ON" "$WORK/build/$FREERDP/CMakeCache.txt" ||
+        { echo "HOST=1: no WITH_FFMPEG_HWACCEL:BOOL=ON in the CMake cache, no H.264 on the GPU (log/freerdp.log)" >&2; exit 1; }
     # KDE Plasma: the KWin subsystem is in, with its clipboard (ext-data-control-v1 found)
     # sway: the wlroots subsystem is in (its wlr and virtual-keyboard protocol files are FreeRDP's
     # own, vendored; ext-image-copy-capture comes from the wayland-protocols pin)
@@ -456,32 +506,6 @@ if ! built nv-codec-headers; then
     src=$(unpack nv-codec-headers)
     make -C "$src" PREFIX="$DEPS" install > "$WORK/log/nv-codec-headers.log" 2>&1
     stamp nv-codec-headers
-fi
-
-# libva for FFmpeg's VA-API code, loaded at run time: build/linux/va-shim/va-shim.c defines the
-# va* functions FFmpeg calls and forwards them to libva.so.2 and libva-drm.so.2 through dlopen,
-# so the client still starts where libva is not installed (no libva in its NEEDED). Its
-# libva.pc and libva-drm.pc in $DEPS come first in PKG_CONFIG_PATH: FFmpeg's configure links its
-# checks against the shim, never the image's libva.so (the build stops otherwise, below); the
-# headers are the image's (libva-devel). Rebuilt when the file or the compiler changes
-VASHIM_ID="$(sha256sum < "$KIT/build/linux/va-shim/va-shim.c" | cut -c1-16) $(toolchain_id)"
-if [ "$(cat "$WORK/stamp/va-shim" 2> /dev/null)" != "$VASHIM_ID" ]; then
-    echo "== va-shim"
-    mkdir -p "$WORK/build/va-shim" "$DEPS/lib/pkgconfig"
-    # shellcheck disable=SC2086 # CFLAGS: several options
-    "${CC:-cc}" $CFLAGS -Wall -Wextra -Werror -c "$KIT/build/linux/va-shim/va-shim.c" \
-        -o "$WORK/build/va-shim/va-shim.o"
-    rm -f "$DEPS/lib/libvashim.a"
-    ar rcs "$DEPS/lib/libvashim.a" "$WORK/build/va-shim/va-shim.o"
-    VA_API=$(sed -n 's/^#define VA_VERSION_S *"\(.*\)"$/\1/p' /usr/include/va/va_version.h)
-    # the .pc's own ${libdir}, not the shell's
-    # shellcheck disable=SC2016
-    printf '%s\n' "libdir=$DEPS/lib" '' 'Name: libva' \
-        'Description: libva loaded at run time (the kit'"'"'s va-shim)' "Version: $VA_API" \
-        'Libs: -L${libdir} -l:libvashim.a' 'Libs.private: -ldl' 'Cflags:' > "$DEPS/lib/pkgconfig/libva.pc"
-    printf '%s\n' 'Name: libva-drm' 'Description: libva-drm loaded at run time (the kit'"'"'s va-shim)' \
-        "Version: $VA_API" 'Requires: libva' 'Libs:' 'Cflags:' > "$DEPS/lib/pkgconfig/libva-drm.pc"
-    echo "$VASHIM_ID" > "$WORK/stamp/va-shim"
 fi
 
 # FFmpeg, the client's HEVC decoder (/gfx:HEVC asks for it, AV1 stays the default), its H.264
