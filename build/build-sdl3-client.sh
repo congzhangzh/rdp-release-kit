@@ -304,7 +304,11 @@ if [ -n "${HOST:-}" ]; then
         { echo "HOST=1: PAM not found (log/freerdp.log)" >&2; exit 1; }
     grep -q -E "^PNG_LIBRARY[A-Z_]*:FILEPATH=$DEPS/" "$WORK/build/$FREERDP/CMakeCache.txt" ||
         { echo "HOST=1: not our static libpng (log/freerdp.log)" >&2; exit 1; }
-    cmake --build "$WORK/build/$FREERDP" >> "$WORK/log/freerdp.log" 2>&1
+    # the same pkg-config view as the configure: a CMakeLists change (a local SRC_freerdp) makes
+    # ninja re-run CMake from this call's environment, and without it the host's own libraries
+    # (wayland-client) would be found and the NEEDED check below would fail
+    env PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig" \
+        cmake --build "$WORK/build/$FREERDP" >> "$WORK/log/freerdp.log" 2>&1
     DESTDIR=$STAGE cmake --install "$WORK/build/$FREERDP" >> "$WORK/log/freerdp.log" 2>&1
     ccache_stats
 
@@ -662,7 +666,10 @@ for found in "CHANNEL_URBDRC_CLIENT:BOOL=ON" "LIBUSB_1_LIBRARY:FILEPATH=$DEPS/li
     grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
         { echo "freerdp: no $found in its CMake cache, no USB (log/freerdp.log)" >&2; exit 1; }
 done
-cmake --build "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1
+# the same pkg-config view as the configure (/deps only): ninja re-runs CMake from this call's
+# environment after a CMakeLists change in a local SRC_freerdp, and would find the host's
+# wayland-client without it
+env PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig" cmake --build "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1
 DESTDIR=$STAGE cmake --install "$WORK/build/freerdp" >> "$WORK/log/freerdp.log" 2>&1
 ccache_stats
 
