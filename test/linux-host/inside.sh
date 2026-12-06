@@ -446,6 +446,9 @@ strict_server() {
 # its own at start (codec x chroma x bit depth, never on a client's path) and tells a client with
 # /astats the list (ASTATS_PDU_ABILITIES); the client logs "server can: ..." once per list. A server
 # older than the probe (no "abilities probed" line) is recorded, not failed
+# Since FreeRDP 20261206.6 each form has a hardware and a software round, one line each on the server
+# ("  HEVC 4:4:4 10-bit, software: Kvazaar"); the client's list keeps "<form>: Kvazaar (software)" for a round
+# that has a backend, and "<form>: hardware: no — <why>" for one that hasn't
 abilities_told() {
     strict_server abilities :2 /gfx-hevc:i444
     PORT_=3390 connect abilities /astats /gfx:HEVC:i444
@@ -459,8 +462,8 @@ abilities_told() {
         line=$(grep -ohE "server can: .*" "$OUT/abilities.wlog" 2> /dev/null | head -1)
         record "abilities: $probed"
         check "abilities: the server lists HEVC 4:4:4 10-bit from Kvazaar, offered" \
-            'grep "abilities probed" "$OUT/abilities-server.log" | grep -q -F "HEVC 4:4:4 10-bit: Kvazaar (software)"' \
-            "$(grep -ohE 'abilities probed.*' "$OUT/abilities-server.log" | head -1)"
+            'grep -q -F "HEVC 4:4:4 10-bit, software: Kvazaar" "$OUT/abilities-server.log"' \
+            "$(grep -ohE 'HEVC 4:4:4 10-bit, software: .*' "$OUT/abilities-server.log" | head -1)"
         check "abilities: the client logs the server's list once" '[ "$can" = 1 ]' "$can lines"
         check "abilities: the client's list has HEVC 4:4:4 10-bit from Kvazaar" \
             'printf "%s" "$line" | grep -q -F "HEVC 4:4:4 10-bit: Kvazaar (software)"' "$line"
