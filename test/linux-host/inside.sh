@@ -753,8 +753,11 @@ codec_strict() {
     PORT_=3390 connect strict-trip /gfx:HEVC:i444
     ends 30
     check "strict-trip: the client ends by itself with exit code 162 (strict codec)" '[ "$RC_" = 162 ]' "exit $RC_"
-    check "strict-trip: it says the server can't send HEVC 4:4:4" \
-        'grep -q "This server can.t send HEVC 4:4:4 (it offers .*HEVC 4:2:0" "$OUT/strict-trip.wlog"'
+    # since FreeRDP 20261205.10 the server refuses a form it can't send (never lowers it), so the client
+    # names the form it asked for; why is in the server's log
+    check "strict-trip: it says the server can't send HEVC 4:4:4, and the server's log says why" \
+        'grep -q "This server can.t send HEVC 4:4:4, which you asked for with /gfx, so it refused the session" "$OUT/strict-trip.wlog" &&
+         grep -q "the client named HEVC 4:4:4, this server can.t send 4:4:4" "$OUT/strict-trip-server.log"'
     # the old off switch turns no fallback back on: the same end, and a warning
     PORT_=3390 connect strict-off /gfx:HEVC:i444 -gfx-codec-strict
     ends 30
@@ -788,8 +791,9 @@ codec_strict() {
     PORT_=3390 connect depth-trip /gfx:HEVC:i444:10
     ends 30
     check "depth-trip: the client ends by itself with exit code 162 (strict codec)" '[ "$RC_" = 162 ]' "exit $RC_"
-    check "depth-trip: it says the server allows at most 8-bit HEVC" \
-        'grep -q "The server allows at most 8-bit HEVC, but you asked for 10-bit (HEVC:i444:10)" "$OUT/depth-trip.wlog"'
+    check "depth-trip: it says the server can't send HEVC 4:4:4 10-bit, and the server's log says it is set to 8-bit" \
+        'grep -q "This server can.t send HEVC 4:4:4 10-bit, which you asked for with /gfx, so it refused the session" "$OUT/depth-trip.wlog" &&
+         grep -q "the client named 10-bit HEVC, this server is set to 8-bit HEVC" "$OUT/depth-trip-server.log"'
     kill "$STRICT_PID" 2> /dev/null; sleep 2
 }
 # gfx_control <name> <display> <server options> <client /gfx>: the same measure for another codec on the
@@ -1305,15 +1309,19 @@ hevc_wayland() {
     PORT_=3390 connect wl-strict-trip /gfx:HEVC:i444
     ends 30
     check "wl-strict-trip: 4:4:4 asked of a 4:2:0 server, the client ends with exit code 162" '[ "$RC_" = 162 ]' "exit $RC_"
-    check "wl-strict-trip: it says the server can't send HEVC 4:4:4" \
-        'grep -q "This server can.t send HEVC 4:4:4 (it offers .*HEVC 4:2:0" "$OUT/wl-strict-trip.wlog"'
+    # since FreeRDP 20261205.10 the server refuses a form it can't send (never lowers it), so the client
+    # names the form it asked for; why is in the server's log
+    check "wl-strict-trip: it says the server can't send HEVC 4:4:4, and the server's log says why" \
+        'grep -q "This server can.t send HEVC 4:4:4, which you asked for with /gfx, so it refused the session" "$OUT/wl-strict-trip.wlog" &&
+         grep -q "the client named HEVC 4:4:4, this server can.t send 4:4:4" "$OUT/wl-strict-trip-server.log"'
     kill "$WL_PID" 2> /dev/null; sleep 2
     wl_server wl-depth-trip /gfx-hevc:i444 /codec:hevc:bit-depth:8
     PORT_=3390 connect wl-depth-trip /gfx:HEVC:i444:10
     ends 30
     check "wl-depth-trip: 10-bit asked of an 8-bit server, the client ends with exit code 162" '[ "$RC_" = 162 ]' "exit $RC_"
-    check "wl-depth-trip: it says the server allows at most 8-bit HEVC" \
-        'grep -q "The server allows at most 8-bit HEVC, but you asked for 10-bit (HEVC:i444:10)" "$OUT/wl-depth-trip.wlog"'
+    check "wl-depth-trip: it says the server can't send HEVC 4:4:4 10-bit, and the server's log says it is set to 8-bit" \
+        'grep -q "This server can.t send HEVC 4:4:4 10-bit, which you asked for with /gfx, so it refused the session" "$OUT/wl-depth-trip.wlog" &&
+         grep -q "the client named 10-bit HEVC, this server is set to 8-bit HEVC" "$OUT/wl-depth-trip-server.log"'
     kill "$WL_PID" 2> /dev/null; sleep 2
     as "pkill -x foot"
     as "systemctl --user start freerdp-shadow.service" >> "$OUT/units.log" 2>&1
