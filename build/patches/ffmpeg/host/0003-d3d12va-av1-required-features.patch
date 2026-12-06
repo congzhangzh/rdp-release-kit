@@ -1,0 +1,178 @@
+Subject: [PATCH] avcodec/d3d12va_encode_av1: ask for the driver's required
+ features and write what it chose into the headers
+
+Kit note: a patch of ours, for FFmpeg 8.1.3 (sources.lock), carried for the
+Windows host build only (build/patches/ffmpeg/host/), so the Windows shadow
+server encodes AV1 on an NVIDIA RTX GPU through D3D12 Video Encode. Without
+it an RTX 5070 Laptop GPU refuses the encoder: "Driver does not support
+requested features. ValidationFlags: 0x10 - Codec configuration not
+supported", and once past that every stream decodes to garbage. Proof on
+that GPU (2026-12-06): the driver requires LOOP_RESTORATION_FILTER,
+CDEF_FILTERING and AUTO_SEGMENTATION, FFmpeg asked for the first two only;
+with this patch 8 streams (desktop, scroll, noise, mixed content; CBR 4
+Mbit/s and CQP qindex 120; 1080p, 60 frames each) decode 480 of 480 frames
+with dav1d and libaom alike, no error, the same picture from both.
+Segmentation: the driver chose none in these streams, so the copy below is
+written to the specification and not yet seen in use: the encoder
+logs, once, the first frame a driver segments.
+Not changed: FFmpeg turns LOOP_RESTORATION_FILTER on in the driver but sets
+enable_loop_filter where enable_restoration is meant, and never fills
+FrameRestorationConfig, so restoration stays off: a quality cost, no fault.
+Upstream only by Boss Cong's own hand. Drop it when FFmpeg has its own.
+
+- Ask for D3D12_VIDEO_ENCODER_AV1_CODEC_CONFIGURATION_SUPPORT's
+  RequiredFeatureFlags as well as the supported features FFmpeg chooses.
+- With AUTO_SEGMENTATION the driver chooses each frame's segmentation and
+  reports it in the post-encode values (SegmentationConfig, no flag for
+  it). FFmpeg writes the frame header itself and wrote no segmentation: copy
+  it, or a decoder reads the segment ids as other syntax. With primary_ref_
+  frame NONE the update flags take their inferred values (AV1 5.9.14).
+- Set D3D12_VIDEO_ENCODER_AV1_PICTURE_CONTROL_FLAG_ENABLE_FRAME_SEGMENTATION_
+  AUTO on every frame when the sequence has AUTO_SEGMENTATION: without it
+  EncodeFrame fails (the D3D12 debug layer: "ENABLE_FRAME_SEGMENTATION_AUTO
+  is required in RequiredFeatureFlags but not set").
+- Use a transform mode the driver allows for the frame type
+  (SupportedTxModes): an RTX 5070 allows TX_MODE_SELECT only, FFmpeg asked
+  TX_MODE_LARGEST for key frames and wrote it in the header, so every key
+  frame decoded to garbage from its first block ("Failed to decode tile
+  data").
+- Write the primary reference frame and the compound prediction mode the
+  driver reports (POST_ENCODE_VALUES_FLAG_PRIMARY_REF_FRAME and
+  _COMPOUND_PREDICTION_MODE) into the frame header: FFmpeg wrote its own,
+  and on an RTX 5070 every frame from the first with two different
+  references on failed to decode.
+- Disable the frame-end CDF update on inter frames, in the request and in
+  the header: an RTX 5070 does not do it, and with the header saying it
+  did, every frame that took its CDFs from an inter frame failed to decode.
+---
+--- a/libavcodec/d3d12va_encode_av1.c
++++ b/libavcodec/d3d12va_encode_av1.c
+@@ -103,6 +103,9 @@
+     CodedBitstreamFragment      current_obu;
+     D3D12_VIDEO_ENCODER_AV1_POST_ENCODE_VALUES_FLAGS post_encode_values_flag;
+     AVFifo             *picture_header_list;
++    int                 auto_segmentation;
++    int                 segmentation_seen;
++    D3D12_VIDEO_ENCODER_AV1_TX_MODE_FLAGS tx_modes[4]; // allowed, per frame type
+ } D3D12VAEncodeAV1Context;
+ 
+ typedef struct D3D12VAEncodeAV1Level {
+@@ -276,6 +279,62 @@
+         fh->delta_q_res = post_encode_values->QuantizationDelta.DeltaQRes;
+     }
+ 
++    // The driver reports the primary reference frame (whose CDFs it started
++    // from) and whether it used compound prediction: the header must say the
++    // same, or a decoder reads the tile data with other probabilities or
++    // without the compound syntax (an RTX 5070: every frame after the first
++    // with two different references failed to decode).
++    if (priv->post_encode_values_flag & D3D12_VIDEO_ENCODER_AV1_POST_ENCODE_VALUES_FLAG_PRIMARY_REF_FRAME)
++        fh->primary_ref_frame = post_encode_values->PrimaryRefFrame;
++    if ((priv->post_encode_values_flag & D3D12_VIDEO_ENCODER_AV1_POST_ENCODE_VALUES_FLAG_COMPOUND_PREDICTION_MODE) &&
++        fh->frame_type != AV1_FRAME_KEY && fh->frame_type != AV1_FRAME_INTRA_ONLY)
++        fh->reference_select = post_encode_values->CompoundPredictionType ==
++                               D3D12_VIDEO_ENCODER_AV1_COMP_PREDICTION_TYPE_COMPOUND_REFERENCE;
++
++    // With AUTO_SEGMENTATION the driver chooses the segmentation of each frame
++    // and reports it here (there is no post-encode flag for it): the frame
++    // header must carry it, or a decoder reads the segment ids as other syntax.
++    if (priv->auto_segmentation) {
++        const D3D12_VIDEO_ENCODER_AV1_SEGMENTATION_CONFIG *seg = &post_encode_values->SegmentationConfig;
++
++        memset(fh->feature_enabled, 0, sizeof(fh->feature_enabled));
++        memset(fh->feature_value, 0, sizeof(fh->feature_value));
++        fh->segmentation_enabled = seg->NumSegments > 0;
++        if (fh->segmentation_enabled && !priv->segmentation_seen) {
++            // once per encoder: the copy below was first written without a
++            // driver that segmented, so make its first use visible
++            priv->segmentation_seen = 1;
++            av_log(avctx, AV_LOG_INFO, "The driver segments this stream (from order hint %d, "
++                   "%"PRIu64" segments): its segmentation is written into the frame headers.\n",
++                   fh->order_hint, seg->NumSegments);
++        }
++        if (fh->segmentation_enabled) {
++            if (fh->primary_ref_frame == AV1_PRIMARY_REF_NONE) {
++                // inferred values (AV1 5.9.14), never coded
++                fh->segmentation_update_map      = 1;
++                fh->segmentation_temporal_update = 0;
++                fh->segmentation_update_data     = 1;
++            } else {
++                fh->segmentation_update_map      = !!seg->UpdateMap;
++                fh->segmentation_temporal_update = fh->segmentation_update_map && seg->TemporalUpdate;
++                fh->segmentation_update_data     = !!seg->UpdateData;
++            }
++            for (int i = 0; i < FFMIN(seg->NumSegments, AV1_MAX_SEGMENTS); i++) {
++                for (int j = 0; j < AV1_SEG_LVL_MAX; j++) {
++                    // EnabledFeatures holds D3D12_VIDEO_ENCODER_AV1_SEGMENTATION_MODE_FLAG
++                    // bits: bit 0 is DISABLED, AV1 feature j is bit j + 1
++                    fh->feature_enabled[i][j] = (seg->SegmentsData[i].EnabledFeatures >> (j + 1)) & 1;
++                    if (fh->feature_enabled[i][j])
++                        fh->feature_value[i][j] = seg->SegmentsData[i].FeatureValue[j];
++                }
++            }
++        } else {
++            fh->segmentation_update_map      = 0;
++            fh->segmentation_temporal_update = 0;
++            fh->segmentation_update_data     = 0;
++        }
++    }
++
+     if (priv->post_encode_values_flag & D3D12_VIDEO_ENCODER_AV1_POST_ENCODE_VALUES_FLAG_REFERENCE_INDICES) {
+         for (int i = 0; i < AV1_REFS_PER_FRAME; i++) {
+             fh->ref_frame_idx[i] = post_encode_values->ReferenceIndices[i];
+@@ -741,6 +800,16 @@
+         priv->unit_opts.enable_interintra_compound = 1;
+     }
+ 
++    // A driver may require tools this list does not ask for: without them it
++    // refuses the configuration (ValidationFlags 0x10, "Codec configuration not
++    // supported"); an RTX 5070 requires AUTO_SEGMENTATION.
++    if (av1_caps.RequiredFeatureFlags & ~config->FeatureFlags)
++        av_log(avctx, AV_LOG_VERBOSE, "The driver requires AV1 features %#x.\n",
++               av1_caps.RequiredFeatureFlags & ~config->FeatureFlags);
++    config->FeatureFlags |= av1_caps.RequiredFeatureFlags;
++    priv->auto_segmentation = !!(config->FeatureFlags & D3D12_VIDEO_ENCODER_AV1_FEATURE_FLAG_AUTO_SEGMENTATION);
++    memcpy(priv->tx_modes, av1_caps.SupportedTxModes, sizeof(priv->tx_modes));
++
+     return 0;
+ }
+ 
+@@ -985,6 +1054,17 @@
+     if (fh->frame_type == AV1_FRAME_KEY || fh->error_resilient_mode)
+         fh->primary_ref_frame = AV1_PRIMARY_REF_NONE;
+ 
++    // The driver codes the transform mode it is given, and only those it
++    // supports: an RTX 5070 allows TX_MODE_SELECT alone for every frame type,
++    // and a key frame written as TX_MODE_LARGEST over its SELECT tile data
++    // decodes to garbage from the first block on.
++    if (fh->frame_type < FF_ARRAY_ELEMS(priv->tx_modes)) {
++        const UINT allowed = priv->tx_modes[fh->frame_type];
++        if (allowed && !(allowed & (1u << fh->tx_mode)))
++            fh->tx_mode = (allowed & D3D12_VIDEO_ENCODER_AV1_TX_MODE_FLAG_SELECT)  ? AV1_TX_MODE_SELECT :
++                          (allowed & D3D12_VIDEO_ENCODER_AV1_TX_MODE_FLAG_LARGEST) ? AV1_TX_MODE_LARGEST :
++                                                                                    AV1_ONLY_4X4;
++    }
+     d3d12va_pic->pic_ctl.pAV1PicData->FrameType = fh->frame_type;
+     d3d12va_pic->pic_ctl.pAV1PicData->TxMode = fh->tx_mode;
+     d3d12va_pic->pic_ctl.pAV1PicData->RefreshFrameFlags = fh->refresh_frame_flags;
+@@ -995,6 +1075,20 @@
+     d3d12va_pic->pic_ctl.pAV1PicData->PrimaryRefFrame = fh->primary_ref_frame;
+     if (fh->error_resilient_mode)
+         d3d12va_pic->pic_ctl.pAV1PicData->Flags |= D3D12_VIDEO_ENCODER_AV1_PICTURE_CONTROL_FLAG_ENABLE_ERROR_RESILIENT_MODE;
++    // a sequence configured with AUTO_SEGMENTATION needs it on every frame, or
++    // EncodeFrame fails ("ENABLE_FRAME_SEGMENTATION_AUTO is required in
++    // RequiredFeatureFlags but not set", the D3D12 debug layer on an RTX 5070)
++    if (priv->auto_segmentation)
++        d3d12va_pic->pic_ctl.pAV1PicData->Flags |= D3D12_VIDEO_ENCODER_AV1_PICTURE_CONTROL_FLAG_ENABLE_FRAME_SEGMENTATION_AUTO;
++    // An RTX 5070 does not update the CDFs at the end of an inter frame: with
++    // disable_frame_end_update_cdf = 0 in the header a decoder kept other CDFs
++    // than the encoder, and every frame that took its CDFs from an inter frame
++    // failed to decode ("Failed to decode tile data"); with 1, 480 of 480 frames
++    // decode with dav1d and libaom alike. Ask every driver for it and say so.
++    if (fh->frame_type == AV1_FRAME_INTER || fh->frame_type == AV1_FRAME_SWITCH) {
++        fh->disable_frame_end_update_cdf = 1;
++        d3d12va_pic->pic_ctl.pAV1PicData->Flags |= D3D12_VIDEO_ENCODER_AV1_PICTURE_CONTROL_FLAG_DISABLE_FRAME_END_UPDATE_CDF;
++    }
+ 
+     if (pic->type == FF_HW_PICTURE_TYPE_IDR)
+     {
