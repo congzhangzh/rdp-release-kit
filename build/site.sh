@@ -46,6 +46,16 @@ page=$(sed -n 's/^page: freerdp-web \([0-9a-f]\{40\}\).*/\1/p' "$SITE/MANIFEST")
 touch "$SITE/.nojekyll"
 echo "$TAG" > "$SITE/RELEASE"
 [ ! -f "$DL/install.json" ] || cp "$DL/install.json" "$SITE/"
+# One version on every page script and stylesheet (freerdp-web's stamp-version.sh at the page's own
+# commit, from page 20261207.1 on): a browser never runs a cached app.js of one release with the
+# client of another (the clipboard's "_emscripten_stack_get_current is not a function", 2026-12-07).
+# An older page has no such script: its files stay unstamped, as before.
+if gh api -H "Accept: application/vnd.github.raw" \
+        "repos/congzhangzh/freerdp-web/contents/stamp-version.sh?ref=$page" > "$DL/stamp-version.sh" 2> /dev/null; then
+    bash "$DL/stamp-version.sh" "$SITE" "$TAG" >&2
+else
+    echo "site.sh: page ${page:0:12} has no stamp-version.sh: its scripts are not stamped" >&2
+fi
 
 python3 - "$DL" "$SITE/demo" "$KIT/build/site-anchors.json" << 'EOF'
 import json, os, shutil, sys

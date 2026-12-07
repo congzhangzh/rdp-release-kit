@@ -13,6 +13,21 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-07
 
+- **The web client checks the server's certificate, and full screen belongs to the page** (freerdp-web 20261207.1;
+  Boss Cong: "1 2 3 please"). The page no longer passes `/cert:ignore`: a server's certificate is trusted on first
+  use and a changed one is refused before any login (`/cert:tofu,deny`); the page says what changed (both SHA-256
+  fingerprints) and "Trust the new certificate" pins the new one; a host may carry its own pin (Advanced). A /cert:
+  option in Extra still wins. Proven with a TLS-intercepting proxy between the gateway and a kit host: the old
+  page sent the password through it, the new one stops with 0 bytes after TLS. Also: Chrome's Local Network
+  Access question is named before a WebTransport connection to a private address (and waited for); one ready
+  link (`#wt=…&hashes=…&pin=…`, in the URL fragment, never sent to a server) sets a host up; the clipboard goes
+  into the client only while a session runs in a ready runtime; a hint when an RDP port (3389, 3388) is typed as
+  the gateway; Alt+Shift+Enter and FreeRDP's full-screen hotkey are taken by the page, so the client's own soft
+  full screen (a partial picture) never starts. `build/site.sh` runs the page's `stamp-version.sh`: every script
+  and stylesheet of the site loads with `?v=<kit release>`, so a browser never mixes a cached script of one
+  release with the client of another (the clipboard's "_emscripten_stack_get_current is not a function"). The
+  white full screen in Chrome on a Mac is not reproduced yet: its proof waits for the Mac.
+
 - **A USB stick from the client opens without the admin password, and a microphone no longer holds up USB** (FreeRDP release-20261207.1; Boss Cong: "tag .6, go .7 batch, start the USB member"). With `--enable-usb`, the session manager records which user each client USB port belongs to, and the server's polkit rule lets that user, and only that user, mount, eject and power off the stick without the admin password; other users and the computer's own disks still ask, and uninstalling removes the rule. When the password would still be asked (the rule is not installed, or the system asks anyway), the client's stats panel shows one notice under USB, with the install command when the rule is missing. On Fedora with SELinux enforcing, the stick still asks for the password; a policy module comes later. The client's channels: every queued message leaves each time the client wakes (it was one), and returning a buffer to its pool no longer moves the whole list, so a fast channel such as a microphone no longer starves the USB device channel (100 000 messages: 55 ms). Checked: the real polkit daemon on Debian 13 and Fedora 45 (14 of 14 each), the session manager's tests also under AddressSanitizer, the new channel-queue and buffer-pool tests (each fails without its fix), the merged tree's 257 tests, then this round. Not yet on a real GNOME desktop: that proof runs on the released build.
 
 ## 2026-12-06
