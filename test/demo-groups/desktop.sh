@@ -64,26 +64,44 @@ prepare() {
 }
 USB_NOTE="A note on the laptop's USB stick, read on the remote desktop."
 # usb_stick on|off: the laptop's USB stick on the runner (CI only: kernel modules), the kernel's
-# dummy_hcd with g_mass_storage on a small FAT image holding USB_NOTE: 0525:a4a5, label LAPTOP
+# g_mass_storage on a small FAT image holding USB_NOTE: 0525:a4a5, label LAPTOP. Its controller: dummy_hcd
+# where the kernel has it; else usbip-vudc joined to this machine's vhci-hcd (vudc-loop.py): GitHub's
+# runner kernel (Azure) has no dummy_hcd. Every step's output in <out>/usb/stick.log
 usb_stick() {
-    if [ "$1" = off ]; then sudo rmmod g_mass_storage dummy_hcd 2> /dev/null; return 0; fi
-    command -v mkfs.vfat > /dev/null && command -v mcopy > /dev/null ||
-        sudo apt-get install -y -q dosfstools mtools > /dev/null 2>&1
-    sudo modprobe dummy_hcd 2> /dev/null ||
-        { sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" > /dev/null 2>&1 && sudo modprobe dummy_hcd; } ||
-        return 1
-    local img=$OUT/usb/stick.img
+    local log=$OUT/usb/stick.log img=$OUT/usb/stick.img d
+    if [ "$1" = off ]; then
+        [ -s "$OUT/usb/vhci-port" ] && sudo python3 -I "$HERE/vudc-loop.py" detach "$(cat "$OUT/usb/vhci-port")" >> "$log" 2>&1
+        sleep 1
+        sudo rmmod g_mass_storage >> "$log" 2>&1
+        sudo rmmod dummy_hcd usbip-vudc >> "$log" 2>&1
+        return 0
+    fi
+    : > "$log"
+    { command -v mkfs.vfat > /dev/null && command -v mcopy > /dev/null; } ||
+        { sudo apt-get update -q && sudo apt-get install -y -q dosfstools mtools; } >> "$log" 2>&1 || return 1
     rm -f "$img"
-    truncate -s 64M "$img" && mkfs.vfat -n LAPTOP "$img" > /dev/null &&
-        printf '%s\n' "$USB_NOTE" > "$OUT/usb/usb-note.txt" && mcopy -i "$img" "$OUT/usb/usb-note.txt" ::/ || return 1
-    sudo modprobe g_mass_storage file="$img" removable=1 || return 1
-    local d
+    { truncate -s 64M "$img" && mkfs.vfat -n LAPTOP "$img" && printf '%s\n' "$USB_NOTE" > "$OUT/usb/usb-note.txt" &&
+        mcopy -i "$img" "$OUT/usb/usb-note.txt" ::/; } >> "$log" 2>&1 || { echo "the stick's image failed" >> "$log"; return 1; }
+    local via=dummy_hcd
+    if ! sudo modprobe dummy_hcd >> "$log" 2>&1; then
+        via=usbip-vudc
+        sudo modprobe usbip-vudc >> "$log" 2>&1 && sudo modprobe vhci-hcd >> "$log" 2>&1 || return 1
+    fi
+    echo "controller: $via; UDCs: $(ls /sys/class/udc 2> /dev/null | tr '\n' ' ')" >> "$log"
+    sudo modprobe g_mass_storage file="$img" removable=1 >> "$log" 2>&1 || return 1
+    if [ $via = usbip-vudc ]; then
+        sudo python3 -I "$HERE/vudc-loop.py" attach > "$OUT/usb/vudc-loop.out" 2>> "$log" || { cat "$OUT/usb/vudc-loop.out" >> "$log"; return 1; }
+        cat "$OUT/usb/vudc-loop.out" >> "$log"
+        tail -1 "$OUT/usb/vudc-loop.out" > "$OUT/usb/vhci-port"
+    fi
     for _ in $(seq 20); do
         for d in /sys/bus/usb/devices/*; do
-            [ "$(cat "$d/idVendor" 2> /dev/null):$(cat "$d/idProduct" 2> /dev/null)" = 0525:a4a5 ] && return 0
+            [ "$(cat "$d/idVendor" 2> /dev/null):$(cat "$d/idProduct" 2> /dev/null)" = 0525:a4a5 ] &&
+                { echo "0525:a4a5 at $d" >> "$log"; return 0; }
         done
         sleep 0.5
     done
+    { echo "0525:a4a5 never listed"; sudo dmesg | tail -30; } >> "$log" 2>&1
     return 1
 }
 # server_step <entry> <dir>: once the client is connected (inside.sh's client-ready), the remote's
@@ -191,7 +209,7 @@ for entry in "$@"; do
     case $entry in
         camera) devopts=(--device /dev/video40) ;;
         usb)
-            usb_stick on || { echo "FAIL  usb: no USB stick on this runner (dummy_hcd, g_mass_storage)" | tee -a "$OUT/result.txt"; status=1; continue; }
+            usb_stick on || { echo "FAIL  usb: no USB stick on this runner (g_mass_storage; $(tail -3 "$OUT/usb/stick.log" | tr '\n' ' '))" | tee -a "$OUT/result.txt"; usb_stick off; status=1; continue; }
             devopts=(--privileged -v /dev/bus/usb:/dev/bus/usb)
             ;;
     esac

@@ -42,11 +42,17 @@ case $ENTRY in
 esac
 case $ENTRY in
 *-camera)
-    # v4l2loopback: /dev/video41 "FreeRDP Camera", the server's camera (test/linux-camera/module.sh)
+    # v4l2loopback: /dev/video41 "FreeRDP Camera", the server's camera (test/linux-camera/module.sh); its
+    # v4l2-ctl is v4l-utils, not on the runner (the camera jobs install it in test/linux-camera/runner-setup.sh)
+    command -v v4l2-ctl > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends v4l-utils; } \
+        > "$OUT/apt-v4l-utils.log" 2>&1 || { echo "FAIL  v4l-utils (apt: $OUT/apt-v4l-utils.log)" | tee "$OUT/checks.txt"; exit 1; }
     "$KIT/test/linux-camera/module.sh" kernel "$OUT/module" || { echo "FAIL  v4l2loopback" | tee "$OUT/checks.txt"; exit 1; } ;;
+*-usb)
+    # vhci-hcd before the bed: the server plugs its copy of the client's device in there, and bed.sh up lets the
+    # server's user write its attach file only if it exists by then (desktop-usb had none)
+    sudo modprobe vhci-hcd || { echo "FAIL  vhci-hcd" | tee "$OUT/checks.txt"; exit 1; } ;;&
 web-usb)
     # the test device the browser lends: usbip-device.py's vendor-class 1d6b:0104 on vhci-hcd (as test/usb-web)
-    sudo modprobe vhci-hcd
     KIT_USB_VENDOR=1 python3 -I "$KIT/test/usb-host/usbip-device.py" serve "$OUT/usbip-device.log" &
     PIDS+=($!)
     for _ in $(seq 1 20); do (exec 3<> /dev/tcp/127.0.0.1/3240) 2> /dev/null && break; sleep 0.5; done
