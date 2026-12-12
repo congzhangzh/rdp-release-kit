@@ -13,6 +13,19 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-12
 
+- **QUIC on the first connect, a plain notice when it isn't, and xrdp optional** (FreeRDP release-20261212.4,
+  freerdp-web 20261212.2; Boss Cong: "ok, keep the chosen fix, go go go"). The session manager starts the shadow server
+  of each user on its pre-start list who has a desktop running (`--prestart-file`, written by rdp-kit-server), after a
+  boot, a crash or an install, so the first connect finds QUIC ready; the user name still travels only inside the
+  encrypted channel, after the client has checked the server. A QUIC server whose certificate differs from the saved
+  one sends the client to TCP, which checks the same saved certificate, with a notice and never a prompt; a new
+  certificate is saved only after the logon. The QUIC holder sends another user's client to TCP before any password,
+  with "Connected over TCP, not QUIC: QUIC on this machine is served by another user's desktop". The web page's Get a
+  client says it reaches FreeRDP's server by WebTransport on port 3388, the gateway being for xrdp only. A failed xrdp
+  build no longer stops the release or the site (Boss Cong: "xrdp is optional, shadow server and sesman first"): the
+  notes point to the last release whose xrdp packages work. The demo groups' bed runs on the CI runner (AppArmor
+  unconfined, as the kit's other systemd containers there).
+
 - **xrdp is optional for the release** (Boss Cong: "xrdp is optional, shadow server and sesman first"). A failed
   xrdp build no longer stops the rolling release or the site: every other job must still pass, the release goes out
   without the xrdp packages (one line in its notes in place of "Install xrdp", the xrdp part of its `install.json`
