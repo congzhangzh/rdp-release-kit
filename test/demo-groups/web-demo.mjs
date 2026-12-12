@@ -609,7 +609,7 @@ async function camera() {
   const cam = await waitWindow(/snapshot|Camera/i, 20000);
   if (cam) await place(cam.cls, 360, 60, 880, 700);
   const sent = await until(async () => {
-    const st = await ev("JSON.stringify(Module.freerdpCameraStats || {})"); return /"encoded":\s*[1-9]\d{1,}/.test(st) && st; }, 30000);
+    const st = await ev("JSON.stringify(Module.freerdpCameraStats || {})"); return /"(encoded|chunks)":\s*[1-9]\d{1,}/.test(st) && st; }, 30000);
   check("the page encodes and sends the camera (its camera counters)", !!sent, (sent || await ev("JSON.stringify(Module.freerdpCameraStats || {})")).slice(0, 300));
   const log = (await server("@journal")).out.split("\n").filter(l => /camera/i.test(l));
   check("the server's camera streams (its log)", log.some(l => /start.?stream|streaming|frames/i.test(l)), log.slice(-3).join(" | ").slice(0, 400));

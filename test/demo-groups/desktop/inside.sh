@@ -89,6 +89,7 @@ connect() {
         [ "$(last '.counters.RDPGFX_FRAMES_DECODED // 0')" -gt 0 ] 2> /dev/null && return 0
         sleep 0.5
     done
+    cp /tmp/wlog/*.log "$OUT/client-$part.log" 2> /dev/null   # (a client that died keeps its log)
     fail "$part: no picture in 30 s ($(cat /tmp/wlog/*.log 2> /dev/null | grep -E 'ERROR' | tail -3 | tr '\n' ' '))"
     return 1
 }
@@ -329,7 +330,14 @@ camera() {
 usb() {
     # the laptop's USB stick (on the runner: usbip-stick.py on vhci-hcd, 0525:a4a5), redirected:
     # the remote plugs it in (vhci-hcd), GNOME mounts it and opens it in Files, no password
-    connect usb /usb:id:0525:a4a5 || finish
+    # by its address (bus:device, hex), not /usb:id: here the remote's copy of the stick is a USB device of
+    # this same kernel, 0525:a4a5 too, and /usb:id adds every device with that id as it appears (kit run
+    # 48984407366: a loop); this container has no node for that copy, and the client, failing to open it,
+    # aborted (run 48985200296). Between two computers, as people use it, /usb:id meets only their stick
+    local node bus dev
+    node=$(cat "$OUT/stick-node" 2> /dev/null)
+    bus=$((10#$(basename "$(dirname "$node")"))) dev=$((10#$(basename "$node")))
+    connect usb "/usb:addr:$(printf '%x:%x' "$bus" "$dev")" || finish
     server_step usb || { disconnect; finish; }
     sleep 6
     shot usb

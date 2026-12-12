@@ -11,7 +11,7 @@ Why not the kernel's gadget: GitHub's runner kernel (Azure) has no dummy_hcd, an
 usbip-vudc stopped answering once the client redirected it (kit run 48981937261: the redirect's SET_INTERFACE
 went unanswered, then every request timed out, "usb 1-2: can't set config #1, error -110"), while the kit's
 userspace USB/IP device (test/usb-host/usbip-device.py, HID) passes the same redirect. This is that device's
-pattern with mass storage: VID:PID 0525:a4a5 (the client's /usb:id and the server's allow list), one
+pattern with mass storage: VID:PID 0525:a4a5 (the server's allow list), one
 interface of class 8 (mass storage), subclass 6 (SCSI), protocol 0x50 (bulk-only transport), bulk IN 0x81 and
 bulk OUT 0x02, and the SCSI commands Linux's usb-storage and sd send, on <image> (a FAT file system). Every
 control request and every SCSI command is logged.
