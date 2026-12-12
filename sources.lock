@@ -307,14 +307,12 @@ pipewire_xrdp 0.2    git+https://github.com/neutrinolabs/pipewire-module-xrdp.gi
 # libei, which dropped scroll steps under a wheel notch (patches/mutter/0003-0005,
 # merge request !5431), built by build/build-mutter.sh
 mutter      51.0-1.fc45 https://kojipkgs.fedoraproject.org/packages/mutter/51.0/1.fc45/src/mutter-51.0-1.fc45.src.rpm 731dc261e2aa0b79fc2236f1fd03731e84048a09edcb6dda22e2aad89294f6e5
-# Windows and web clients: LibreSSL by OpenBSD's published SHA256 (FreeRDP's
-# own scripts/mingw.sh still pins 4.3.3; 4.4.0 removes a weak CA root and
-# fixes the build with llvm-mingw's own endian.h); the llvm-mingw toolchain publishes no checksums, so its hash is
-# the one of the copy downloaded on 2026-10-21 (trust on first use; it
-# equals the digest GitHub shows for the release asset)
-# LibreSSL for the Windows and web clients (OpenSSL elsewhere), with the kit's
-# patch build/patches/libressl/0001-tls13-send-psk-kex-modes.patch
-libressl    4.4.1    https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-4.4.1.tar.gz                         290cdf1b53c086255dc302f118b98602a444e9ae6d11e9bfdd8c9b1b60aa3a22
+# The llvm-mingw toolchain publishes no checksums, so its hash is the one of
+# the copy downloaded on 2026-10-21 (trust on first use; it equals the digest
+# GitHub shows for the release asset). No LibreSSL since 2026-12-12: every
+# product has OpenSSL (Windows since 2026-11-30, the web client since
+# 2026-12-12); its last pin was 4.4.1 with the kit's patch
+# build/patches/libressl/0001-tls13-send-psk-kex-modes.patch, kept for a switch back
 llvm_mingw  20261020 https://github.com/mstorsjo/llvm-mingw/releases/download/20261020/llvm-mingw-20261020-ucrt-ubuntu-22.04-x86_64.tar.xz 55064b60b991a1e1e8090b8c2f84e82b22cfe5903d12c159d65064cf5e8ae335
 # The connection window shipped with the Linux, Windows and macOS clients:
 # RDP Kit Client (rdp-kit-client, Tkinter; freerdp-tk until 2026-11-28) by

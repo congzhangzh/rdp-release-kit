@@ -54,7 +54,25 @@ wasm_dep() {
 }
 
 wasm_dep zlib -DZLIB_BUILD_TESTING=OFF -DZLIB_BUILD_SHARED=OFF
-wasm_dep libressl -DLIBRESSL_APPS=OFF -DLIBRESSL_TESTS=OFF
+# OpenSSL 3.5, static, as in the desktop clients (LibreSSL until 2026-12-12): FreeRDP builds RDP's
+# UDP (WITH_RDPEUDP, below) with OpenSSL only. WebAssembly is ILP32, so the generic 32-bit target
+# (32-bit bignum words), no assembly. no-async: its fibres need makecontext(), which Emscripten
+# lacks; no-dso, no-module: nothing is loaded at run time, the legacy provider (MD4, RC4, which
+# WinPR asks for by name) is built into libcrypto; no-secure-memory: no mlock() in a browser;
+# no thread pool: libcrypto starts no threads of its own. Random numbers come from
+# /dev/urandom, which Emscripten serves from crypto.getRandomValues(). It replaces LibreSSL's
+# libcrypto.a, libssl.a and openssl/*.h in $DEPS: LibreSSL's stamp goes, so a switch back builds
+# that one again over it
+rm -f "$WORK/stamp/libressl"
+if ! built openssl; then
+    src=$(unpack openssl)
+    (cd "$src" && CC=emcc AR=emar RANLIB=emranlib \
+         ./Configure linux-generic32 no-asm no-shared no-dso no-module no-async no-afalgeng \
+             no-secure-memory no-thread-pool no-default-thread-pool no-tests no-docs no-apps \
+             --prefix="$DEPS" --libdir=lib --openssldir=/etc/ssl &&
+         make -j"$JOBS" build_libs && make install_sw) > "$WORK/log/openssl.log" 2>&1
+    stamp openssl
+fi
 wasm_dep opus -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -DOPUS_DISABLE_INTRINSICS=ON
 wasm_dep jansson -DJANSSON_BUILD_DOCS=OFF -DJANSSON_WITHOUT_TESTS=ON -DJANSSON_EXAMPLES=OFF
 wasm_dep freetype -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON \
@@ -160,7 +178,9 @@ freerdp_tree() {
     configure "$dir" \
         emcmake cmake -G Ninja -S "$src" -B "$dir" -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PREFIX_PATH="$DEPS" -DCMAKE_FIND_ROOT_PATH="$DEPS" -DBUILD_SHARED_LIBS=OFF \
-        -DOPENSSL_ROOT_DIR="$DEPS" -DWITH_LIBRESSL=ON \
+        -DOPENSSL_ROOT_DIR="$DEPS" -DOPENSSL_USE_STATIC_LIBS=ON -DWITH_LIBRESSL=OFF \
+        -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_RC4=ON \
+        -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_DEFAULT=OFF -DWITH_RDPEUDP_SERVER=OFF \
         -DWITH_CLIENT_SDL=ON -DWITH_CLIENT_SDL3=ON -DWITH_CLIENT_SDL2=OFF \
         -DWITH_SDL_LINK_SHARED=OFF -DWITH_SDL_IMAGE_DIALOGS=OFF \
         -DWITHOUT_WINPR_3x_DEPRECATED=ON -DWITHOUT_FREERDP_3x_DEPRECATED=ON \
@@ -177,12 +197,13 @@ freerdp_tree() {
 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sMAXIMUM_MEMORY=1073741824 \
 -sSTACK_SIZE=1048576 -sPTHREAD_POOL_SIZE=32 -sWEBSOCKET_SUBPROTOCOL=binary \
 -sENVIRONMENT=web,worker -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 -sFORCE_FILESYSTEM=1 \
--sMODULARIZE=1 -sEXPORT_NAME=createFreeRDP \
+-sMODULARIZE=1 -sEXPORT_NAME=createFreeRDP --post-js=$KIT/build/wasm/sockfs-datagram.js \
 -sEXPORTED_RUNTIME_METHODS=callMain,FS,ENV,ccall,HEAPU8 -sEXPORTED_FUNCTIONS=_main,_malloc,_free" \
         "${dev[@]}" >> "$log" 2>&1
     grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$log"
     # the channels in the CMake cache (CMake only warns about an option it does not know)
-    local want=("CHANNEL_RDPECAM:BOOL=ON" "CHANNEL_RDPECAM_CLIENT:BOOL=ON")
+    local want=("CHANNEL_RDPECAM:BOOL=ON" "CHANNEL_RDPECAM_CLIENT:BOOL=ON"
+                "WITH_RDPEUDP:BOOL=ON" "WITH_RDPEUDP_DEFAULT:BOOL=OFF" "WITH_LIBRESSL:BOOL=OFF")
     [ "$usb" = off ] ||
         want+=("CHANNEL_URBDRC_CLIENT:BOOL=ON" "LIBUSB_1_LIBRARY:FILEPATH=$DEPS/lib/libusb-1.0.a")
     for found in "${want[@]}"; do
@@ -195,6 +216,11 @@ freerdp_tree() {
     # CHANNEL_RDPECAM_CLIENT"): this needs fork feature-camera-web (b4f178a86) in the pinned FreeRDP
     grep -q -F "_cam_web_start" "$dir/client/SDL/SDL3/sdl-freerdp.js" ||
         { echo "freerdp: the client has no browser camera (_cam_web_start), log/$2.log" >&2; exit 1; }
+    # RDP's UDP in the client, and the page's way to carry it (build/wasm/sockfs-datagram.js)
+    grep -a -q -F "RDP-UDP connected" "$dir/client/SDL/SDL3/sdl-freerdp.wasm" ||
+        { echo "freerdp: no RDP-UDP in sdl-freerdp.wasm (log/$2.log)" >&2; exit 1; }
+    grep -q -F "freerdpSockfsPeer" "$dir/client/SDL/SDL3/sdl-freerdp.js" ||
+        { echo "freerdp: the client has no datagram hook (sockfs-datagram.js), log/$2.log" >&2; exit 1; }
     if [ "$usb" = on ]; then
         grep -a -q -F "com.freerdp.channels.urbdrc.client" "$dir/client/SDL/SDL3/sdl-freerdp.wasm" ||
             { echo "freerdp: no urbdrc channel in sdl-freerdp.wasm (log/$2.log)" >&2; exit 1; }
@@ -247,7 +273,7 @@ cp "$WORK/client/sdl-freerdp.js" "$WORK/client/sdl-freerdp.wasm" "$OUT/web/"
 mkdir -p "$OUT/web/jspi"
 cp "$WORK/client/jspi/sdl-freerdp.js" "$WORK/client/jspi/sdl-freerdp.wasm" "$OUT/web/jspi/"
 # libusb is in the JSPI client (LGPL 2.1, static), so its licence and its line go with it
-WEB_SOURCES=(freerdp sdl3_wasm sdl3_ttf freetype libressl opus dav1d avm zlib jansson)
+WEB_SOURCES=(freerdp sdl3_wasm sdl3_ttf freetype openssl opus dav1d avm zlib jansson)
 [ "$WEB_USB" = off ] || WEB_SOURCES+=(libusb)
 licenses "$OUT/web/licenses" "${WEB_SOURCES[@]}"
 {

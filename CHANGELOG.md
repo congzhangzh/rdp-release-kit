@@ -13,6 +13,21 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-12
 
+- **The web client speaks RDP's UDP, for the installed web app** (the owner's yes, "installed app, yes",
+  for the demo entry "web iwa native tcp udp"). The web client moves from LibreSSL to OpenSSL 3.5.10,
+  as the Windows client did on 2026-11-30, because FreeRDP builds RDP-UDP (MS-RDPEUDP, MS-RDPEMT) with
+  OpenSSL only: `WITH_RDPEUDP=ON`, `WITH_RDPEUDP_DEFAULT=OFF`, so the client tries UDP only when the
+  page passes `/multitransport:udp`. `build/wasm/sockfs-datagram.js` (linked with `--post-js`) lets the
+  page carry it. Emscripten opens a UDP socket as a WebSocket, exactly as a TCP one, so while it builds
+  a socket's peer it names the kind in `globalThis.freerdpSockfsPeer`, and the installed app's page opens
+  a Direct Sockets UDP socket for it. A UDP socket gets a peer only when the page sets
+  `websocket: { udp: true }`; otherwise it fails at once and the session stays on TCP, so a browser tab
+  never sends datagrams through its gateway. The client says it has UDP as
+  `Module.freerdpTransports.rdpeudp`. Emscripten reports a UDP socket as always readable, so FreeRDP's UDP
+  thread would never wait; the file makes it readable only with a datagram queued. LibreSSL leaves
+  `sources.lock`, since no product uses it now. Sizes (gzip): the Asyncify client 4.78 → 5.71 MB, the
+  JSPI client 3.77 → 4.37 MB.
+
 - **QUIC on the first connect, a plain notice when it isn't, and xrdp optional** (FreeRDP release-20261212.4,
   freerdp-web 20261212.2; Boss Cong: "ok, keep the chosen fix, go go go"). The session manager starts the shadow server
   of each user on its pre-start list who has a desktop running (`--prestart-file`, written by rdp-kit-server), after a

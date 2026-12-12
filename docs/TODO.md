@@ -36,8 +36,10 @@ says who owns it, what it waits on, and where it lives.
   GetAsyncKeyState(VK_LWIN) in the console session is read, with host `.6` against `.8`.
 - **TLS 1.3 to Windows' own Remote Desktop with LibreSSL**: its ClientHello leaves out
   `psk_key_exchange_modes`, and Schannel aborts. Reported as libressl/portable#1452 (a
-  report, no code). The kit patches LibreSSL (`build/patches/libressl/`); drop the patch
-  once LibreSSL ships a fix. FreeRDP#13944 (the TLS 1.2 retry) is closed.
+  report, no code). No product uses LibreSSL any more (Windows since 2026-11-30, the web
+  client since 2026-12-12: OpenSSL sends the extension); the patch
+  (`build/patches/libressl/`) stays only for a switch back. FreeRDP#13944 (the TLS 1.2 retry)
+  is closed.
 - **The Windows demos still pass `/tls:enforce:1.2`** to Windows' own Remote Desktop. With
   the patch proven (TLS 1.3 SUCCESS against Server 2025), drop it from both demos
   (`test/wasm-demo.mjs`, `test/client-demo/hook/drive.py`).

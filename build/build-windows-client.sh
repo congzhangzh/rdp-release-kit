@@ -29,6 +29,7 @@ STAGE=$WORK/stage
 # TLS for both Windows builds, the client and the host, on both architectures: OpenSSL, which
 # RDP's UDP needs (FreeRDP builds WITH_RDPEUDP with OpenSSL only). This one line set to libressl
 # builds both with LibreSSL again, as before 2026-11-30, with UDP off; the checks follow it
+# (sources.lock has no libressl line since 2026-12-12: restore its 4.4.1 line from git first)
 WIN_TLS=openssl
 
 # a stock image: the tools are not in it yet (build/builder.sh)
