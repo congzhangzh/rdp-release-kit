@@ -88,11 +88,19 @@ usb_stick() {
     { truncate -s 64M "$img" && mkfs.vfat -n LAPTOP "$img" && printf '%s\n' "$USB_NOTE" > "$OUT/usb/usb-note.txt" &&
         mcopy -i "$img" "$OUT/usb/usb-note.txt" ::/; } >> "$log" 2>&1 || { echo "the stick's image failed" >> "$log"; return 1; }
     if ! sudo modprobe dummy_hcd >> "$log" 2>&1; then
-        # the source of the running kernel's version (7.0.0-1020-azure: v7.0)
+        # the source of the running kernel's version (7.0.0-1020-azure: v7.0), pinned by its sha256: code built
+        # and loaded into the kernel is only the file we read (a new runner kernel: add its version's line)
+        local version sum
+        version=$(uname -r | cut -d. -f1-2)
+        case $version in
+            7.0) sum=1bd7e705c0dc2c1881ea4eaaf644428db73e0df0e4e0df18f18e63b0660586c9 ;;
+            *) echo "dummy_hcd: no pinned source for kernel $version (add its sha256 here)" >> "$log"; return 1 ;;
+        esac
         build=$(mktemp -d "${RUNNER_TEMP:-/tmp}/dummy_hcd.XXXXXX")
         { echo "== dummy_hcd built for $(uname -r) (lockdown: $(cat /sys/kernel/security/lockdown 2> /dev/null))"
             curl -fsSL -o "$build/dummy_hcd.c" \
-                "https://raw.githubusercontent.com/torvalds/linux/v$(uname -r | cut -d. -f1-2)/drivers/usb/gadget/udc/dummy_hcd.c" &&
+                "https://raw.githubusercontent.com/torvalds/linux/v$version/drivers/usb/gadget/udc/dummy_hcd.c" &&
+            { echo "$sum  $build/dummy_hcd.c" | sha256sum -c - || { echo "dummy_hcd.c: not the pinned source"; false; }; } &&
             printf 'obj-m := dummy_hcd.o\n' > "$build/Makefile" &&
             make -s -C "/lib/modules/$(uname -r)/build" M="$build" modules &&
             sudo modprobe udc-core && sudo insmod "$build/dummy_hcd.ko"; } >> "$log" 2>&1 ||
