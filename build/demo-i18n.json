@@ -125,6 +125,51 @@
    "zh": "网页，AV1 和 AV2，4:2:0 与 4:4:4",
    "ja": "Web ページ、AV1 と AV2、4:2:0 と 4:4:4",
    "fr": "Page web, AV1 et AV2, 4:2:0 et 4:4:4"
+  },
+  "Desktop app over TCP": {
+   "zh": "桌面应用，经 TCP",
+   "ja": "デスクトップアプリ（TCP）",
+   "fr": "L'application de bureau en TCP"
+  },
+  "Desktop app over TCP + UDP": {
+   "zh": "桌面应用，经 TCP + UDP",
+   "ja": "デスクトップアプリ（TCP + UDP）",
+   "fr": "L'application de bureau en TCP + UDP"
+  },
+  "Desktop app over QUIC": {
+   "zh": "桌面应用，经 QUIC",
+   "ja": "デスクトップアプリ（QUIC）",
+   "fr": "L'application de bureau en QUIC"
+  },
+  "The laptop's camera on the remote desktop": {
+   "zh": "笔记本的摄像头，用在远程桌面上",
+   "ja": "ノート PC のカメラをリモートデスクトップで",
+   "fr": "La caméra du portable sur le bureau distant"
+  },
+  "A USB stick, opened in Files": {
+   "zh": "U 盘，在“文件”中打开",
+   "ja": "USB メモリを「ファイル」で開く",
+   "fr": "Une clé USB, ouverte dans Fichiers"
+  },
+  "Text and pictures, both ways": {
+   "zh": "文字和图片，双向复制",
+   "ja": "テキストと画像を双方向に",
+   "fr": "Texte et images, dans les deux sens"
+  },
+  "Files, both ways": {
+   "zh": "文件，双向复制",
+   "ja": "ファイルを双方向に",
+   "fr": "Des fichiers, dans les deux sens"
+  },
+  "The desktop app's stats panel": {
+   "zh": "桌面应用的统计面板",
+   "ja": "デスクトップアプリの統計パネル",
+   "fr": "Le panneau de statistiques de l'application de bureau"
+  },
+  "HEVC, AV1 and AV2 in 4:2:0 and 4:4:4": {
+   "zh": "HEVC、AV1、AV2，4:2:0 与 4:4:4",
+   "ja": "HEVC・AV1・AV2 を 4:2:0 と 4:4:4 で",
+   "fr": "HEVC, AV1 et AV2 en 4:2:0 et 4:4:4"
   }
  },
  "captions": {
@@ -232,6 +277,51 @@
    "zh": "同一段运动画面的四种格式，每种都用“额外选项”指定，并由统计面板标明：AV1 4:2:0 和 4:4:4，由页面自带的 dav1d 解码（如同没有 WebCodecs 的浏览器）；AV2 4:2:0 和 4:4:4，由页面自带的 libavm 解码，全部为软件解码；服务器用 libaom 和 libavm 编码。网页上的 HEVC 依赖浏览器（WebCodecs，需要硬件解码器）：这里不展示，录制的机器没有。",
    "ja": "同じ動く映像を 4 つの形式で示します。それぞれ追加オプションで指定し、統計パネルが名前を示します。AV1 4:2:0 と 4:4:4 はページ自身の dav1d が（WebCodecs のないブラウザーと同じように）、AV2 4:2:0 と 4:4:4 はページ自身の libavm がデコードし、すべてソフトウェアです。サーバーは libaom と libavm でエンコードします。Web の HEVC はブラウザー任せ（WebCodecs、ハードウェア デコーダーが必要）なので、録画したマシンにはなく、ここでは示しません。",
    "fr": "La même image animée sous quatre formes, chacune demandée par les options supplémentaires et nommée par le panneau de statistiques : AV1 4:2:0 et 4:4:4, décodées par le dav1d de la page elle-même (comme dans un navigateur sans WebCodecs), et AV2 4:2:0 et 4:4:4, décodées par le libavm de la page, le tout en logiciel ; le serveur encode avec libaom et libavm. Le HEVC sur le web dépend du navigateur (WebCodecs, avec un décodeur matériel) : pas montré ici, la machine d’enregistrement n’en a pas."
+  },
+  "The kit's desktop app joins the FreeRDP Shadow server on GNOME over plain TCP; its overlay names the transport.": {
+   "zh": "套件的桌面应用经普通 TCP 连接 GNOME 上的 FreeRDP Shadow 服务器；叠加面板标出所用的传输。",
+   "ja": "キットのデスクトップアプリが GNOME 上の FreeRDP Shadow サーバーに素の TCP で接続します。オーバーレイにトランスポートが表示されます。",
+   "fr": "L'application de bureau du kit rejoint le serveur FreeRDP Shadow sous GNOME en TCP simple ; son panneau nomme le transport."
+  },
+  "The picture rides the RDP-UDP tunnel beside TCP; the overlay names it.": {
+   "zh": "画面走 TCP 旁边的 RDP-UDP 隧道；叠加面板标出它。",
+   "ja": "映像は TCP と並ぶ RDP-UDP トンネルで届きます。オーバーレイに表示されます。",
+   "fr": "L'image passe par le tunnel RDP-UDP, à côté du TCP ; le panneau le nomme."
+  },
+  "One UDP connection, QUIC with BBRv3; the overlay names it.": {
+   "zh": "一条 UDP 连接，QUIC 加 BBRv3；叠加面板标出它。",
+   "ja": "UDP 接続ひとつ、QUIC と BBRv3。オーバーレイに表示されます。",
+   "fr": "Une seule connexion UDP, QUIC avec BBRv3 ; le panneau le nomme."
+  },
+  "The desktop app sends the laptop's camera; Snapshot on the remote desktop shows it as the FreeRDP Camera.": {
+   "zh": "桌面应用把笔记本的摄像头送过去；远程桌面上的 Snapshot 把它显示为 FreeRDP Camera。",
+   "ja": "デスクトップアプリがノート PC のカメラを送り、リモートデスクトップの Snapshot が FreeRDP Camera として映します。",
+   "fr": "L'application de bureau envoie la caméra du portable ; Snapshot, sur le bureau distant, l'affiche comme FreeRDP Camera."
+  },
+  "A USB stick on the laptop appears on the remote desktop and opens in Files, no password asked.": {
+   "zh": "笔记本上的 U 盘出现在远程桌面上，在“文件”中打开，无需密码。",
+   "ja": "ノート PC の USB メモリがリモートデスクトップに現れ、パスワードなしで「ファイル」で開きます。",
+   "fr": "Une clé USB du portable apparaît sur le bureau distant et s'ouvre dans Fichiers, sans mot de passe."
+  },
+  "Copy on the laptop, paste on the remote desktop, and back: a line of text and a picture each way.": {
+   "zh": "在笔记本上复制，在远程桌面上粘贴，再反过来：每个方向各一行文字、一张图片。",
+   "ja": "ノート PC でコピーしてリモートデスクトップに貼り付け、その逆も。各方向にテキスト 1 行と画像 1 枚。",
+   "fr": "Copier sur le portable, coller sur le bureau distant, et l'inverse : une ligne de texte et une image dans chaque sens."
+  },
+  "Copy a file in Files on the remote desktop, paste it on the laptop, and back; each opens on the other side.": {
+   "zh": "在远程桌面的“文件”中复制一个文件，粘贴到笔记本上，再反过来；每个文件都在另一端打开。",
+   "ja": "リモートデスクトップの「ファイル」でコピーしてノート PC に貼り付け、その逆も。それぞれ相手側で開きます。",
+   "fr": "Copier un fichier dans Fichiers sur le bureau distant, le coller sur le portable, et l'inverse ; chacun s'ouvre de l'autre côté."
+  },
+  "What this client and the server can do, and live numbers: transport, codec, frames, times.": {
+   "zh": "本客户端和服务器各能做什么，以及实时数字：传输、编码、帧数、耗时。",
+   "ja": "このクライアントとサーバーにできること、そしてライブの数値：トランスポート、コーデック、フレーム、時間。",
+   "fr": "Ce que ce client et le serveur savent faire, et les chiffres en direct : transport, codec, images, temps."
+  },
+  "Six forms, each asked for strictly and encoded in software on the server; the overlay names each.": {
+   "zh": "六种形式，每种都严格指定，由服务器以软件编码；叠加面板逐一标出。",
+   "ja": "6 つの形式をそれぞれ厳密に指定し、サーバーがソフトウェアでエンコードします。オーバーレイが各形式を示します。",
+   "fr": "Six formes, chacune demandée strictement et encodée en logiciel par le serveur ; le panneau nomme chacune."
   }
  }
 }

@@ -64,5 +64,32 @@
   ],
   "web-codecs": [
     "web-codecs"
+  ],
+  "desktop-tcp": [
+    "desktop-tcp"
+  ],
+  "desktop-udp": [
+    "desktop-udp"
+  ],
+  "desktop-quic": [
+    "desktop-quic"
+  ],
+  "desktop-camera": [
+    "desktop-camera"
+  ],
+  "desktop-usb": [
+    "desktop-usb"
+  ],
+  "desktop-clip-text": [
+    "desktop-clip-text"
+  ],
+  "desktop-clip-files": [
+    "desktop-clip-files"
+  ],
+  "desktop-stats": [
+    "desktop-stats"
+  ],
+  "desktop-codecs": [
+    "desktop-codecs"
   ]
 }

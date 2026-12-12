@@ -75,8 +75,9 @@ desktop-*) timeout --kill-after=30 20m "$HERE/desktop.sh" "$(realpath "${CLIENT_
 esac > "$OUT/visit.log" 2>&1
 status=$?
 "$HERE/bed.sh" down "$OUT/bed" > "$OUT/bed-down.log" 2>&1
-# the checks: web-demo.sh's run/checks.txt, desktop.sh's run/<entry>/result.txt
-cat "$OUT/run/checks.txt" "$OUT/run/$NAME/result.txt" > "$OUT/checks.txt" 2> /dev/null
+# the checks: web-demo.sh's run/checks.txt, desktop.sh's run/result.txt (every line of its entry, a failed
+# scene too, which never reaches run/<entry>/result.txt)
+cat "$OUT/run/checks.txt" "$OUT/run/result.txt" > "$OUT/checks.txt" 2> /dev/null
 cat "$OUT/checks.txt"
 raw=$OUT/run/$NAME.mp4
 if [ "$status" -ne 0 ] || [ ! -s "$raw" ] || grep -q '^FAIL' "$OUT/checks.txt"; then
@@ -85,9 +86,13 @@ if [ "$status" -ne 0 ] || [ ! -s "$raw" ] || grep -q '^FAIL' "$OUT/checks.txt"; 
     exit 1
 fi
 
-# as the site's videos (record-demos.sh): 720p, H.264 CRF 28; no sound in these; the poster is the proof picture
-ffmpeg -v error -y -i "$raw" -vf "scale=1280:720:flags=lanczos,format=yuv420p" -c:v libx264 -crf 28 -preset slow \
-    -profile:v high -an -movflags +faststart "$OUT/$ENTRY.mp4" || exit 1
+# as the site's videos (record-demos.sh): 720p, H.264 CRF 28, no sound; desktop.sh writes it so already (copied,
+# not encoded twice), web-demo.sh's 1080p capture is encoded here; the poster is the proof picture
+case $ENTRY in
+desktop-*) cp "$raw" "$OUT/$ENTRY.mp4" ;;
+*) ffmpeg -v error -y -i "$raw" -vf "scale=1280:720:flags=lanczos,format=yuv420p" -c:v libx264 -crf 28 -preset slow \
+    -profile:v high -an -movflags +faststart "$OUT/$ENTRY.mp4" || exit 1 ;;
+esac
 # desktop.sh's own picture, else the entry's proof picture (groups.json "poster")
 [ ! -s "$OUT/run/$NAME.jpg" ] || cp "$OUT/run/$NAME.jpg" "$OUT/$ENTRY.jpg"
 poster=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["entries"][sys.argv[2]].get("poster", ""))' \

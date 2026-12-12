@@ -91,49 +91,40 @@
    "poster": "codecs-av1-444.png"
   },
   "desktop-tcp": {
-   "title": "",
-   "caption": "",
-   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+   "title": "Desktop app over TCP",
+   "caption": "The kit's desktop app joins the FreeRDP Shadow server on GNOME over plain TCP; its overlay names the transport."
   },
   "desktop-udp": {
-   "title": "",
-   "caption": "",
-   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+   "title": "Desktop app over TCP + UDP",
+   "caption": "The picture rides the RDP-UDP tunnel beside TCP; the overlay names it."
   },
   "desktop-quic": {
-   "title": "",
-   "caption": "",
-   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+   "title": "Desktop app over QUIC",
+   "caption": "One UDP connection, QUIC with BBRv3; the overlay names it."
   },
   "desktop-camera": {
-   "title": "",
-   "caption": "",
-   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+   "title": "The laptop's camera on the remote desktop",
+   "caption": "The desktop app sends the laptop's camera; Snapshot on the remote desktop shows it as the FreeRDP Camera."
   },
   "desktop-usb": {
-   "title": "",
-   "caption": "",
-   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+   "title": "A USB stick, opened in Files",
+   "caption": "A USB stick on the laptop appears on the remote desktop and opens in Files, no password asked."
   },
   "desktop-clip-text": {
-   "title": "",
-   "caption": "",
-   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+   "title": "Text and pictures, both ways",
+   "caption": "Copy on the laptop, paste on the remote desktop, and back: a line of text and a picture each way."
   },
   "desktop-clip-files": {
-   "title": "",
-   "caption": "",
-   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+   "title": "Files, both ways",
+   "caption": "Copy a file in Files on the remote desktop, paste it on the laptop, and back; each opens on the other side."
   },
   "desktop-stats": {
-   "title": "",
-   "caption": "",
-   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+   "title": "The desktop app's stats panel",
+   "caption": "What this client and the server can do, and live numbers: transport, codec, frames, times."
   },
   "desktop-codecs": {
-   "title": "",
-   "caption": "",
-   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+   "title": "HEVC, AV1 and AV2 in 4:2:0 and 4:4:4",
+   "caption": "Six forms, each asked for strictly and encoded in software on the server; the overlay names each."
   }
  }
 }
