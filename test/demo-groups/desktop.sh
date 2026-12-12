@@ -63,45 +63,37 @@ prepare() {
     done
 }
 USB_NOTE="A note on the laptop's USB stick, read on the remote desktop."
-# usb_stick on|off: the laptop's USB stick on the runner (CI only: kernel modules), the kernel's
-# g_mass_storage on a small FAT image holding USB_NOTE: 0525:a4a5, label LAPTOP. Its controller: dummy_hcd
-# where the kernel has it; else usbip-vudc joined to this machine's vhci-hcd (vudc-loop.py): GitHub's
-# runner kernel (Azure) has no dummy_hcd. Every step's output in <out>/usb/stick.log
+# usb_stick on|off: the laptop's USB stick on the runner (CI only: vhci-hcd, the host kernel's), a USB
+# mass-storage device in userspace (usbip-stick.py: 0525:a4a5, a FAT image labelled LAPTOP holding USB_NOTE)
+# plugged into this machine's vhci-hcd. Not the kernel's g_mass_storage: the runner kernel has no dummy_hcd,
+# and on usbip-vudc the gadget stopped answering once redirected (kit run 48981937261). Its log, every
+# control request and SCSI command: <out>/usb/stick-device.log; the steps: <out>/usb/stick.log
 usb_stick() {
     local log=$OUT/usb/stick.log img=$OUT/usb/stick.img d
     if [ "$1" = off ]; then
-        [ -s "$OUT/usb/vhci-port" ] && sudo python3 -I "$HERE/vudc-loop.py" detach "$(cat "$OUT/usb/vhci-port")" >> "$log" 2>&1
-        sleep 1
-        sudo rmmod g_mass_storage >> "$log" 2>&1
-        sudo rmmod dummy_hcd usbip-vudc >> "$log" 2>&1
+        [ -s "$OUT/usb/vhci-port" ] && sudo env GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" python3 -I "$HERE/usbip-stick.py" detach "$(cat "$OUT/usb/vhci-port")" >> "$log" 2>&1
+        [ -s "$OUT/usb/stick.pid" ] && sudo kill "$(cat "$OUT/usb/stick.pid")" >> "$log" 2>&1
         return 0
     fi
     : > "$log"
     { command -v mkfs.vfat > /dev/null && command -v mcopy > /dev/null; } ||
         { sudo apt-get update -q && sudo apt-get install -y -q dosfstools mtools; } >> "$log" 2>&1 || return 1
-    rm -f "$img"
+    rm -f "$img" "$OUT/usb/vhci-port"
     { truncate -s 64M "$img" && mkfs.vfat -n LAPTOP "$img" && printf '%s\n' "$USB_NOTE" > "$OUT/usb/usb-note.txt" &&
         mcopy -i "$img" "$OUT/usb/usb-note.txt" ::/; } >> "$log" 2>&1 || { echo "the stick's image failed" >> "$log"; return 1; }
-    local via=dummy_hcd
-    if ! sudo modprobe dummy_hcd >> "$log" 2>&1; then
-        via=usbip-vudc
-        sudo modprobe usbip-vudc >> "$log" 2>&1 && sudo modprobe vhci-hcd >> "$log" 2>&1 || return 1
-    fi
-    echo "controller: $via; UDCs: $(ls /sys/class/udc 2> /dev/null | tr '\n' ' ')" >> "$log"
-    sudo modprobe g_mass_storage file="$img" removable=1 >> "$log" 2>&1 || return 1
-    if [ $via = usbip-vudc ]; then
-        sudo python3 -I "$HERE/vudc-loop.py" attach > "$OUT/usb/vudc-loop.out" 2>> "$log" || { cat "$OUT/usb/vudc-loop.out" >> "$log"; return 1; }
-        cat "$OUT/usb/vudc-loop.out" >> "$log"
-        tail -1 "$OUT/usb/vudc-loop.out" > "$OUT/usb/vhci-port"
-    fi
-    for _ in $(seq 20); do
+    sudo modprobe vhci-hcd >> "$log" 2>&1 || return 1
+    # root (vhci-hcd's attach file), in the background for the whole entry; its pid for usb_stick off
+    # (sudo drops the environment: GITHUB_ACTIONS passed on, the script runs on a CI runner only)
+    sudo env GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" bash -c 'echo $$ > "$1"; exec python3 -I "$2" run "$3" "$4" "$5"' _ "$OUT/usb/stick.pid" "$HERE/usbip-stick.py" \
+        "$img" "$OUT/usb/stick-device.log" "$OUT/usb/vhci-port" >> "$log" 2>&1 &
+    for _ in $(seq 40); do
         for d in /sys/bus/usb/devices/*; do
             [ "$(cat "$d/idVendor" 2> /dev/null):$(cat "$d/idProduct" 2> /dev/null)" = 0525:a4a5 ] &&
-                { echo "0525:a4a5 at $d" >> "$log"; return 0; }
+                { echo "0525:a4a5 at $d (vhci-hcd port $(cat "$OUT/usb/vhci-port" 2> /dev/null))" >> "$log"; return 0; }
         done
         sleep 0.5
     done
-    { echo "0525:a4a5 never listed"; sudo dmesg | tail -30; } >> "$log" 2>&1
+    { echo "0525:a4a5 never listed"; tail -5 "$OUT/usb/stick-device.log"; sudo dmesg | tail -20; } >> "$log" 2>&1
     return 1
 }
 # server_step <entry> <dir>: once the client is connected (inside.sh's client-ready), the remote's
