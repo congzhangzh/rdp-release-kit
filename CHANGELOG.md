@@ -11,6 +11,19 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-12
+
+- **One address for FreeRDP's server in the web client, and the codec list does what you tick** (freerdp-web
+  20261212.1, rdp-kit-client 20261212.1, FreeRDP release-20261212.1; Boss Cong's faults of 2026-12-12, "go and
+  release, please"). The page's first field is now **Server** (host:3388, by WebTransport: its one port carries TCP,
+  UDP and QUIC); the WebSocket gateway moved into Advanced as the xrdp path, and a server's certificate is kept under
+  its own address (old saved hosts move over without a false "certificate changed"). In RDP Kit Client a codec row no
+  longer jumps when you tick or untick it, and a re-ticked H.265 comes back 4:2:0. Both send only the ticked codecs, in
+  order, never `:off` (a `/gfx` list has meant exactly the codecs it names since FreeRDP 20261120.2; FreeRDP's tests now
+  pin the clients' strings); with none ticked they say so and do not connect. The shadow server's stats socket now
+  names each channel's bytes (rx/tx) and QUIC's unacknowledged bytes, so a stalled session shows which channel fills
+  the link. The QUIC stall over a slow path is not fixed in this release: it goes to the next batch.
+
 ## 2026-12-07
 
 - **The web client checks the server's certificate, and full screen belongs to the page** (freerdp-web 20261207.1;
