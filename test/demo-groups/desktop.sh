@@ -112,7 +112,14 @@ server_step() {
     [ -e "$d/client-ready" ] || return 0
     case $entry in
         camera)
-            # Snapshot, opened once the client's camera is the remote's FreeRDP Camera
+            # Snapshot, opened once the client's camera is the remote's FreeRDP Camera. With exclusive_caps
+            # the FreeRDP Camera offers capture only once the server writes to it, and PipeWire takes a camera
+            # from udev's ID_V4L_CAPABILITIES, set when udev last looked: a change event, so it looks again
+            sleep 2
+            $PODMAN exec "$BED" bash -c 'udevadm trigger --action=change /sys/class/video4linux/video41 && udevadm settle -t 10;
+                udevadm info -q property /dev/video41 | grep -E "ID_V4L|DEVNAME"' > "$d/camera-server.log" 2>&1
+            sleep 2
+            bed "wpctl status 2> /dev/null | sed -n '/^Video/,/^Settings/p'" >> "$d/camera-server.log" 2>&1
             bed "systemctl --user reset-failed demo-snapshot 2> /dev/null; systemd-run --user --unit=demo-snapshot snapshot" \
                 > /dev/null 2>&1
             sleep 6
@@ -121,14 +128,27 @@ server_step() {
                 > /dev/null
             ;;
         usb)
-            # GNOME mounts the stick and opens it in Files by itself (automount-open)
-            local m=
-            for _ in $(seq 60); do
+            # GNOME mounts the stick and opens it in Files by itself (automount-open); if its automount does
+            # not (a headless shell has no seat), the user mounts it with udisksctl, as Files would, and opens it
+            local m= by=GNOME dev
+            for _ in $(seq 40); do
                 m=$(bed "ls -d /run/media/tester/LAPTOP 2> /dev/null")
                 [ -n "$m" ] && break
                 sleep 0.5
             done
-            echo "mount: ${m:-none}" > "$d/server-wait"
+            if [ -z "$m" ]; then
+                by=udisksctl
+                dev=$(bed "lsblk -rno PATH,LABEL | awk '\$2 == \"LAPTOP\" { print \$1 }' | tail -1" 2> /dev/null)
+                { echo "== no automount; the stick: ${dev:-none}"; bed "lsblk -o PATH,LABEL,TRAN,SIZE"
+                  [ -n "$dev" ] && bed "udevadm info -q path $dev; udisksctl mount -b $dev && systemd-run --user --unit=demo-files-usb nautilus /run/media/tester/LAPTOP"
+                } > "$d/usb-server.log" 2>&1
+                for _ in $(seq 20); do
+                    m=$(bed "ls -d /run/media/tester/LAPTOP 2> /dev/null")
+                    [ -n "$m" ] && break
+                    sleep 0.5
+                done
+            fi
+            echo "mount: ${m:-none} (by $by)" > "$d/server-wait"
             sleep 3
             bedjs "global.get_window_actors().forEach(a => { const w = a.meta_window; \
                 if (w.get_title() === 'LAPTOP') w.move_resize_frame(true, 330, 150, 940, 560); }); 'placed'" > /dev/null

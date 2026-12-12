@@ -92,12 +92,18 @@ up() {
         [[ $($PODMAN exec "$NAME" systemctl is-system-running 2> /dev/null) =~ running|degraded ]] && break
         sleep 1
     done
-    $PODMAN exec "$NAME" bash -c "echo tester:$PW | chpasswd && loginctl enable-linger tester" || die "no user"
+    # devices: the user in the video group before its user manager starts (linger), so the server and
+    # PipeWire open the camera nodes (the host's root:video 0660, passed through as they are)
+    local groups=:
+    [ "$DEVICES" = on ] && groups="usermod -aG video tester"
+    $PODMAN exec "$NAME" bash -c "echo tester:$PW | chpasswd && $groups && loginctl enable-linger tester" || die "no user"
     if [ "$DEVICES" = on ]; then
         # USB from the client: the server's user writes vhci-hcd's attach file (the README's udev
         # rule does it on a user's machine); udev, so udisks sees the stick and GNOME mounts it
-        $PODMAN exec "$NAME" bash -c 'V=/sys/devices/platform/vhci_hcd.0; [ -d $V ] && chmod 666 $V/attach $V/detach;
-            systemctl start systemd-udevd' > "$out/devices.log" 2>&1 || true
+        $PODMAN exec "$NAME" bash -c 'V=/sys/devices/platform/vhci_hcd.0
+            if [ -d $V ]; then chmod 666 $V/attach $V/detach && echo "vhci-hcd: attach open to the user"; else echo "no vhci-hcd"; fi
+            systemctl start systemd-udevd && udevadm trigger --subsystem-match=video4linux --action=add && udevadm settle -t 10
+            ls -l /dev/video* 2> /dev/null; id tester' > "$out/devices.log" 2>&1 || true
     fi
     for _ in $(seq 60); do $PODMAN exec "$NAME" test -S $RUN/bus && break; sleep 1; done
     as "systemctl --user start pipewire.socket pipewire.service wireplumber.service" > "$out/units.log" 2>&1
