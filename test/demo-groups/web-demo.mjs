@@ -251,9 +251,11 @@ async function connectIWA() {
   await clickOn("#advancedPanel > summary");
   await typeForm();
   if (!await connect()) return end(1);
-  await caption("Connected: the app's own TCP connection to port 3388");
+  await caption("Connected: the app's own connection to port 3388, TCP and RDP-UDP");
   await sleep(3000);
-  const ok = await proveTransport(/^direct TCP \(IWA\)/, /WebSocket|WebTransport/, "direct TCP (IWA)");
+  // the app's own sockets (Direct Sockets): TCP, and RDP-UDP beside it (FreeRDP 20261212.6's web client; kit run
+  // 48990784648 showed it, the check still asked for "direct TCP (IWA)")
+  const ok = await proveTransport(/^TCP \+ RDP-UDP \(installed app, Direct Sockets\)/, /WebSocket|WebTransport/, "TCP + RDP-UDP (installed app, Direct Sockets)");
   await disconnect();
   return end(ok && !failed ? 0 : 1);
 }
