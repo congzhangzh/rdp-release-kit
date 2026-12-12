@@ -14,9 +14,9 @@
 #                                        /home/tester) in the GNOME session (its bus, Wayland)
 #   bed.sh journal                       the server's lines so far (journalctl --user -u freerdp-shadow)
 #   bed.sh eval '<js>'                   GNOME Shell's Eval (window places, the overview), for the drivers
-#   bed.sh camera                        (devices on) the FreeRDP Camera made visible to PipeWire once the
-#                                        server writes it: udev looks again, WirePlumber enumerates again;
-#                                        prints what they see, exit 1 if PipeWire has no FreeRDP Camera
+#   bed.sh camera                        (devices on) waits for PipeWire to list the FreeRDP Camera (up
+#                                        primed it, as rdp-kit-server does); prints what udev and PipeWire
+#                                        see, and WirePlumber's last lines when it is missing (exit 1)
 #   bed.sh scene                         the same moving content for every entry, (re)started: Big
 #                                        Buck Bunny looping in mpv (test/demo-assets.sh's clip, no
 #                                        sound) and a text in Text Editor beside it, GNOME's
@@ -103,13 +103,32 @@ up() {
     if [ "$DEVICES" = on ]; then
         # USB from the client: the server's user writes vhci-hcd's attach file (the README's udev
         # rule does it on a user's machine); udev, so udisks sees the stick and GNOME mounts it
+        # the camera as rdp-kit-server install --enable-camera sets it up on a user's machine, with that
+        # tool's own code (the newest release on PyPI, pure Python): "FreeRDP Camera" primed (camera_prime:
+        # a camera from the start, not only once the server writes), and WirePlumber's drop-in (its camera
+        # monitor without a seat: an RDP session has none; formats read anew). udev looks after the priming:
+        # the bed's own udevd stands for the boot's coldplug, so PipeWire's camera monitor finds a camera
+        local whl=$out/rdp-kit-server.whl url
+        url=$(curl -fsS https://pypi.org/pypi/rdp-kit-server/json | python3 -I -c 'import json, sys
+print([u["url"] for u in json.load(sys.stdin)["urls"] if u["filename"].endswith("-py3-none-any.whl")][0])') &&
+            curl -fsS -o "$whl" "$url" && $PODMAN cp "$whl" "$NAME:/tmp/rdp-kit-server.whl" && echo "rdp-kit-server: ${url##*/}" > "$out/devices.log"
         $PODMAN exec "$NAME" bash -c 'V=/sys/devices/platform/vhci_hcd.0
             if [ -d $V ]; then chmod 666 $V/attach $V/detach && echo "vhci-hcd: attach open to the user"; else echo "no vhci-hcd"; fi
+            [ -c /dev/video41 ] && python3 -I -c "import sys; sys.path.insert(0, \"/tmp/rdp-kit-server.whl\")
+from rdp_kit_server import camera, camera_prime
+camera.WP_DROPIN.parent.mkdir(parents=True, exist_ok=True); camera.WP_DROPIN.write_text(camera.WP_TEXT, encoding=\"utf-8\")
+print(\"wireplumber:\", camera.WP_DROPIN)
+try: print(\"prime:\", camera_prime.prime(\"/dev/video41\", *camera.PRIME_SIZE))
+except OSError as e: print(\"prime failed:\", e)"
             systemctl start systemd-udevd && udevadm trigger --subsystem-match=video4linux --action=add && udevadm settle -t 10
-            ls -l /dev/video* 2> /dev/null; id tester' > "$out/devices.log" 2>&1 || true
+            udevadm info -q property /dev/video41 2> /dev/null | grep -E "ID_V4L_(PRODUCT|CAPABILITIES)"
+            ls -l /dev/video* 2> /dev/null; id tester' >> "$out/devices.log" 2>&1 || true
     fi
     for _ in $(seq 60); do $PODMAN exec "$NAME" test -S $RUN/bus && break; sleep 1; done
     as "systemctl --user start pipewire.socket pipewire.service wireplumber.service" > "$out/units.log" 2>&1
+    # the camera's WirePlumber drop-in takes effect at its next start: install --enable-camera restarts
+    # people's WirePlumber the same way (rdp_kit_server.camera.restart_wireplumbers)
+    [ "$DEVICES" = on ] && as "systemctl --user restart wireplumber.service" >> "$out/units.log" 2>&1
     # the desktop: no lock, no blank screen, no animations (a recording shows the work, not a fade)
     as "gsettings set org.gnome.desktop.session idle-delay 0; gsettings set org.gnome.desktop.screensaver lock-enabled false; \
         gsettings set org.gnome.desktop.interface enable-animations false; \
@@ -208,15 +227,9 @@ scene() {
     echo "== bed $NAME: scene playing (mpv + Text Editor), overview ${v:-?}"
 }
 
-# camera: with exclusive_caps the FreeRDP Camera (/dev/video41) offers capture only once the server writes
-# to it. udev records a device's capabilities (ID_V4L_CAPABILITIES) when it looks at it, and WirePlumber
-# takes its cameras from udev when it starts: at the bed's start both saw an output device. A change event
-# makes udev look again; WirePlumber, restarted, enumerates again (kit run 48981114894: udev said :capture:
-# after the change, PipeWire still had no camera)
+# camera: the check before an app opens the camera; it changes nothing (the product's setup is up's)
 camera() {
-    $PODMAN exec "$NAME" bash -c 'udevadm trigger --action=change /sys/class/video4linux/video41 && udevadm settle -t 10;
-        udevadm info -q property /dev/video41 | grep -E "ID_V4L|DEVNAME"' 2>&1
-    as "systemctl --user restart wireplumber" 2>&1
+    $PODMAN exec "$NAME" bash -c 'udevadm info -q property /dev/video41 | grep -E "ID_V4L|DEVNAME"' 2>&1
     local v found=0
     for _ in $(seq 20); do
         v=$(as "wpctl status 2> /dev/null | sed -n '/^Video/,/^Settings/p'" 2> /dev/null)
