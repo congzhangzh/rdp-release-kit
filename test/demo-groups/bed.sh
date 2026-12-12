@@ -60,6 +60,13 @@ die() { echo "bed.sh: $*" >&2; exit 1; }
 
 up() {
     local archive out
+    # devices on passes this machine's /dev, privileged, and opens vhci-hcd's attach file to everyone: the host
+    # kernel's devices, shared with its desktop. A CI runner only (on a developer's machine whose user may write
+    # vhci-hcd's attach, a test USB device reached the desktop on 2026-12-12)
+    if [ "$DEVICES" = on ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
+        local attach=/sys/devices/platform/vhci_hcd.0/attach
+        die "DEMO_DEVICES=on is for a CI runner only (GITHUB_ACTIONS): it hands the host's /dev and USB to the bed$([ -w $attach ] && echo "; and here $USER may write $attach")"
+    fi
     archive=$(realpath "${1:?bed.sh up <host archive> [out dir]}") || exit 1
     out=${2:-$KIT/dist/demo-groups/bed}
     mkdir -p "$out"
