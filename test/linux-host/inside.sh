@@ -1133,7 +1133,12 @@ monitors_sway() {
     monitors_outlive "$log" "$wl" "$rt"
     pkill -x sway 2> /dev/null
     # recorded only: a client's scale, GNOME's monitor at 2 (2560x1600: 2 is among GNOME's scales;
-    # at 1280x800 its nearest was 1.67, run 46390047381)
+    # at 1280x800 its nearest was 1.67, run 46390047381). A new server first: the one above still
+    # has the three monitors of the reconnects, and a client that connects with fewer keeps the
+    # session's (FreeRDP release-20261212.5: windows keep their monitors), so this one-screen
+    # client would see those three scaled, not a monitor of its own (run 48990784648)
+    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    sleep 2
     before=$($log | wc -l)
     USER_=other PASS_=other-pw connect scale /gfx:AV2:off /size:2560x1600 /scale-desktop:200
     for _ in $(seq 30); do $log | tail -n +"$((before + 1))" | grep -q "GNOME's layout: the client's scales\|scales refused" && break; sleep 1; done
