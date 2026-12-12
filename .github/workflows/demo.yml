@@ -32,10 +32,16 @@ on:
         description: the groups' entries, a JSON list (empty = all)
         type: string
         default: ''
+      # a build not released yet (a kit round that stopped before its release): -f files_from_run=<kit run id>
+      files_from_run:
+        description: with groups_only, take the host, client and page from this kit run's artifacts, not the newest release
+        type: string
+        default: ''
   push:
     branches: [demo-ci]
 permissions:
   contents: read
+  actions: read
 
 jobs:
   record:
@@ -251,11 +257,19 @@ jobs:
         with:
           name: sdl3-freerdp-ubuntu-24.04
           path: dist/native
-      - name: The newest release's files (no kit run)
+      - name: The newest release's files, or a kit run's (no kit run calling)
         if: inputs.kit_sha == ''
         env:
           GH_TOKEN: ${{ github.token }}
+          FILES_FROM_RUN: ${{ inputs.files_from_run }}
         run: |
+          if [ -n "$FILES_FROM_RUN" ]; then
+            gh run download "$FILES_FROM_RUN" -R "$GITHUB_REPOSITORY" -n freerdp-host-linux-x86_64 -D dist/host
+            gh run download "$FILES_FROM_RUN" -R "$GITHUB_REPOSITORY" -n sdl3-freerdp-ubuntu-24.04 -D dist/native
+            gh run download "$FILES_FROM_RUN" -R "$GITHUB_REPOSITORY" -n freerdp-web -D dist/web
+            ls -l dist/host dist/native dist/web
+            exit 0
+          fi
           tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)
           gh release download "$tag" -R "$GITHUB_REPOSITORY" -D dist/host -p 'freerdp-host-*-linux-x86_64.tar.xz'
           gh release download "$tag" -R "$GITHUB_REPOSITORY" -D dist/native -p 'sdl3-freerdp-*-linux-x86_64.tar.xz'
