@@ -1,0 +1,191 @@
+#!/bin/bash
+# The demo groups' one server (demo-groups.v5: How it connects, Devices, Clipboard, Codecs and
+# stats): the kit's FreeRDP shadow server on GNOME Shell headless, Wayland, on port 3388, in a
+# throwaway container of its own (test/demo-groups/Dockerfile, systemd as PID 1, its own user
+# manager, its own /dev). Nothing is published on the host: a client container joins its network
+# namespace (podman run --network container:<BED_NAME>-server), where the server is 127.0.0.1:3388
+# on TCP, RDP-UDP (+multitransport), QUIC (/quic) and WebTransport (/quic-web), one port for all.
+#
+#   bed.sh up <host archive> [out dir]   build the images, start GNOME and the server; the
+#                                        server's lines go to <out dir>/server.log at down
+#   bed.sh down [out dir]                the server's journal and the session's logs to <out dir>,
+#                                        then the container removed
+#   bed.sh as '<command>'                runs a command as the desktop's user (tester, home
+#                                        /home/tester) in the GNOME session (its bus, Wayland)
+#   bed.sh journal                       the server's lines so far (journalctl --user -u freerdp-shadow)
+#   bed.sh eval '<js>'                   GNOME Shell's Eval (window places, the overview), for the drivers
+#   bed.sh scene                         the same moving content for every entry, (re)started: Big
+#                                        Buck Bunny looping in mpv (test/demo-assets.sh's clip, no
+#                                        sound) and a text in Text Editor beside it, GNOME's
+#                                        overview closed (the shell starts in it); DEMO_MEDIA=<dir>
+#                                        another folder with bunny.webm
+#
+# BED_NAME=<prefix> (default demo-bed) names the container, <prefix>-server, so two runs never
+# collide. QUIC_WEB_ORIGIN=<origin>[,<origin>...] the pages that may connect over WebTransport
+# (default http://127.0.0.1:8199,http://localhost:8199). DEMO_DEVICES=on (CI only, never a
+# developer's machine: v4l2loopback and vhci-hcd are the host kernel's, shared with its desktop)
+# passes the host's /dev/video* and the vhci-hcd sysfs into the server for the camera and USB
+# entries; off (the default) runs the server with its camera sink off
+# (FREERDP_SHADOW_CAMERA_SINK=off), and the camera and USB entries cannot run. MONITOR=<WxH> the
+# GNOME screen (default 1600x900). PODMAN=<command> another podman (CI: a rootful one).
+#
+# The user tester's password: kit-test-pw (synthetic, as the test bed's). The WebTransport
+# certificate hashes the server keeps are copied to <out dir>/webtransport-hashes.json at up.
+set -uo pipefail
+KIT=$(cd "$(dirname "$0")/../.." && pwd)
+HERE=$KIT/test/demo-groups
+PODMAN=${PODMAN:-podman}
+NAME=${BED_NAME:-demo-bed}-server
+MONITOR=${MONITOR:-1600x900}
+ORIGINS=${QUIC_WEB_ORIGIN:-http://127.0.0.1:8199,http://localhost:8199}
+DEVICES=${DEMO_DEVICES:-off}
+PW=kit-test-pw
+RUN=/run/user/1000
+
+as() {
+    $PODMAN exec -i "$NAME" su tester -s /bin/bash -c "export XDG_RUNTIME_DIR=$RUN \
+        DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN/bus WAYLAND_DISPLAY=wayland-0 HOME=/home/tester; cd; $*"
+}
+journal() { as "journalctl --user -u freerdp-shadow -o cat --no-pager" 2> /dev/null; }
+die() { echo "bed.sh: $*" >&2; exit 1; }
+
+up() {
+    local archive out
+    archive=$(realpath "${1:?bed.sh up <host archive> [out dir]}") || exit 1
+    out=${2:-$KIT/dist/demo-groups/bed}
+    mkdir -p "$out"
+    out=$(realpath "$out")
+    echo "== bed $NAME: images (test/linux-host, then test/demo-groups)"
+    $PODMAN build -q -t kit-linux-host-test "$KIT/test/linux-host" > "$out/image-build.log" 2>&1 &&
+        $PODMAN build -q -t kit-demo-groups-server --build-arg BASE=localhost/kit-linux-host-test "$HERE" \
+            >> "$out/image-build.log" 2>&1 || { tail -20 "$out/image-build.log"; die "the images did not build"; }
+    local opts=(--systemd=always --hostname demo-server -v "$archive":/host.tar.xz:ro)
+    # the file copies of the clipboard group: FreeRDP's clipboard files go through FUSE
+    [ -c /dev/fuse ] && opts+=(--device /dev/fuse --cap-add SYS_ADMIN)
+    if [ "$DEVICES" = on ]; then
+        local d
+        for d in /dev/video*; do [ -c "$d" ] && opts+=(--device "$d"); done
+        # urbdrc's server side plugs the client's device in through vhci-hcd's sysfs; the host's
+        # /dev (devtmpfs), so a stick plugged in later has its block device here for udisks
+        opts+=(--privileged -v /dev:/dev)
+    fi
+    $PODMAN rm -f "$NAME" > /dev/null 2>&1
+    $PODMAN run -d --name "$NAME" "${opts[@]}" kit-demo-groups-server > /dev/null || die "the container did not start"
+    for _ in $(seq 60); do
+        [[ $($PODMAN exec "$NAME" systemctl is-system-running 2> /dev/null) =~ running|degraded ]] && break
+        sleep 1
+    done
+    $PODMAN exec "$NAME" bash -c "echo tester:$PW | chpasswd && loginctl enable-linger tester" || die "no user"
+    if [ "$DEVICES" = on ]; then
+        # USB from the client: the server's user writes vhci-hcd's attach file (the README's udev
+        # rule does it on a user's machine); udev, so udisks sees the stick and GNOME mounts it
+        $PODMAN exec "$NAME" bash -c 'V=/sys/devices/platform/vhci_hcd.0; [ -d $V ] && chmod 666 $V/attach $V/detach;
+            systemctl start systemd-udevd' > "$out/devices.log" 2>&1 || true
+    fi
+    for _ in $(seq 60); do $PODMAN exec "$NAME" test -S $RUN/bus && break; sleep 1; done
+    as "systemctl --user start pipewire.socket pipewire.service wireplumber.service" > "$out/units.log" 2>&1
+    # the desktop: no lock, no blank screen, no animations (a recording shows the work, not a fade)
+    as "gsettings set org.gnome.desktop.session idle-delay 0; gsettings set org.gnome.desktop.screensaver lock-enabled false; \
+        gsettings set org.gnome.desktop.interface enable-animations false; \
+        gsettings set org.gnome.desktop.interface enable-hot-corners false; \
+        gsettings set org.gnome.desktop.notifications show-banners false" >> "$out/units.log" 2>&1
+    as "systemd-run --user --unit=gnome-shell-demo --setenv=XDG_SESSION_TYPE=wayland \
+        gnome-shell --headless --unsafe-mode --virtual-monitor $MONITOR" >> "$out/units.log" 2>&1
+    local has=0
+    for _ in $(seq 90); do
+        as "gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+            --method org.freedesktop.DBus.NameHasOwner org.gnome.Mutter.RemoteDesktop" 2> /dev/null | grep -q true &&
+            { has=1; break; }
+        sleep 1
+    done
+    [ $has = 1 ] || die "GNOME Shell did not come up (no org.gnome.Mutter.RemoteDesktop)"
+    # the shell holds its first DisplayConfig call for ~20 s after it starts (test/linux-host)
+    for _ in $(seq 60); do
+        local t0 t1
+        t0=$(date +%s%N)
+        as "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
+            --method org.gnome.Mutter.DisplayConfig.GetCurrentState" > /dev/null 2>&1
+        t1=$(date +%s%N)
+        [ $(((t1 - t0) / 1000000)) -lt 1000 ] && break
+    done
+    # the server, installed as its README says, as the package's user unit; the demo's
+    # arguments in a drop-in: every way to connect on 3388, every codec, the stats socket
+    # devices on: the camera sink (the runner's v4l2loopback "FreeRDP Camera") and USB from the
+    # client for the CI's two devices (1d6b:0104 the kit's HID device, 0525:a4a5 the USB stick)
+    local camera="Environment=FREERDP_SHADOW_USB=on FREERDP_SHADOW_USB_ALLOW=1d6b:0104,0525:a4a5"
+    [ "$DEVICES" = on ] || camera="Environment=FREERDP_SHADOW_CAMERA_SINK=off"
+    as "tar -xJf /host.tar.xz -C /tmp && mkdir -p ~/.local/opt ~/.config/systemd/user/freerdp-shadow.service.d \
+        && rm -rf ~/.local/opt/freerdp-host && mv /tmp/freerdp-host-*-linux-* ~/.local/opt/freerdp-host \
+        && cp ~/.local/opt/freerdp-host/freerdp-shadow.service ~/.config/systemd/user/ \
+        && printf '%s\n' '[Service]' 'ExecStart=' \
+            'ExecStart=%h/.local/opt/freerdp-host/bin/freerdp-shadow-cli /bind-address:127.0.0.1 /port:3388 /sec:tls /gfx-av1 /gfx-av2 /gfx-hevc +multitransport /quic /quic-web:$ORIGINS /stats-ipc /gfx-stats-period:5' \
+            '$camera' > ~/.config/systemd/user/freerdp-shadow.service.d/demo.conf \
+        && systemctl --user daemon-reload && systemctl --user enable --now freerdp-shadow.service" \
+        > "$out/install.log" 2>&1 || { cat "$out/install.log"; die "the server did not install"; }
+    # (a whole read, then the match: under pipefail, grep -q stopping early fails the pipe)
+    listening() { [[ $(journal) == *"Listening on"* ]]; }
+    for _ in $(seq 60); do listening && break; sleep 1; done
+    listening || { journal | tail -20; die "the server is not listening"; }
+    as "cat ~/.local/opt/freerdp-host/MANIFEST" > "$out/MANIFEST" 2> /dev/null
+    as "cat ~/.config/freerdp/shadow/webtransport/hashes.json" > "$out/webtransport-hashes.json" 2> /dev/null
+    echo "== bed $NAME up: $(as 'gnome-shell --version' 2> /dev/null), $(head -1 "$out/MANIFEST")"
+    journal | grep -E "Listening on|QUIC|WebTransport|camera|subsystem" | sed -n 1,12p
+}
+
+down() {
+    local out=${1:-$KIT/dist/demo-groups/bed}
+    mkdir -p "$out"
+    journal > "$out/server.log" 2> /dev/null
+    as "journalctl --user -o short-monotonic --no-pager" > "$out/session.log" 2> /dev/null
+    $PODMAN rm -f "$NAME" > /dev/null 2>&1
+    echo "== bed $NAME down (server log: $out/server.log)"
+}
+
+# eval_js <js>: GNOME Shell's Eval (the bed runs the shell with --unsafe-mode); prints (true, '<result>')
+eval_js() {
+    as "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \"$1\""
+}
+scene() {
+    local media=${DEMO_MEDIA:-$("$KIT/test/demo-assets.sh")} tmp
+    tmp=$(mktemp -d)
+    printf '%s\n' "The same desktop in every part: this text, and the video beside it." "" \
+        "Sharp text tells 4:4:4 from 4:2:0: red on blue, blue on red, thin lines." "" \
+        "The quick brown fox jumps over the lazy dog. 0123456789" > "$tmp/sample.txt"
+    $PODMAN cp "$media/bunny.webm" "$NAME:/home/tester/bunny.webm" &&
+        $PODMAN cp "$tmp/sample.txt" "$NAME:/home/tester/sample.txt" &&
+        $PODMAN exec "$NAME" chown tester: /home/tester/bunny.webm /home/tester/sample.txt || die "no media"
+    rm -rf "$tmp"
+    # Text Editor opens only this file (it would bring back the last run's tabs and drafts); a
+    # picture opens in Image Viewer, a text in Text Editor (the test bed has ImageMagick's display)
+    as "gsettings set org.gnome.TextEditor restore-session false; pkill -x gnome-text-editor; rm -rf ~/.local/share/org.gnome.TextEditor ~/.local/state/org.gnome.TextEditor; \
+        xdg-mime default org.gnome.Loupe.desktop image/png image/jpeg; \
+        xdg-mime default org.gnome.TextEditor.desktop text/plain" > /dev/null 2>&1
+    as "systemctl --user stop demo-video demo-text 2> /dev/null; systemctl --user reset-failed demo-video demo-text 2> /dev/null; \
+        systemd-run --user --unit=demo-video mpv --loop=inf --no-audio --no-input-default-bindings --geometry=880x495+60+80 \
+            --title='Big Buck Bunny' ~/bunny.webm; systemd-run --user --unit=demo-text gnome-text-editor ~/sample.txt" \
+        > /dev/null 2>&1
+    sleep 3
+    # the same places every time: the video at the left, the text at the right, both 495 high;
+    # below them the room for Files (the clipboard entries)
+    eval_js "global.get_window_actors().forEach(a => { const w = a.meta_window; const t = w.get_title(); \
+        if (t === 'Big Buck Bunny') w.move_resize_frame(true, 30, 60, 880, 495); \
+        else if (t.includes('Text Editor')) w.move_resize_frame(true, 930, 60, 640, 495); }); 'placed'" > /dev/null
+    local v
+    for _ in $(seq 10); do
+        v=$(eval_js "Main.overview.hide(); Main.overview.visible" 2> /dev/null)
+        [[ $v == *"'false'"* ]] && break
+        sleep 1
+    done
+    as "systemctl --user is-active --quiet demo-video demo-text" || die "the scene did not start"
+    echo "== bed $NAME: scene playing (mpv + Text Editor), overview ${v:-?}"
+}
+
+case ${1:-} in
+    up) shift; up "$@" ;;
+    down) shift; down "$@" ;;
+    as) shift; as "$@" ;;
+    journal) journal ;;
+    scene) scene ;;
+    eval) shift; eval_js "$1" ;;
+    *) sed -n '2,30p' "$0" >&2; exit 2 ;;
+esac
