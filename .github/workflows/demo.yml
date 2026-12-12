@@ -180,11 +180,108 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # His demo groups (the product plan's drafts/demo-groups.v5.md): How it connects, Devices, Clipboard, Codecs
+  # and stats, Linux to Linux, each entry on a runner of its own with one FreeRDP shadow server on GNOME Wayland,
+  # port 3388, from this kit run's host (test/demo-groups/record.sh; the order and words in groups.json). An
+  # entry proves itself (the client's own stats panel, the remote clipboard, the file on its disk) or fails and
+  # drops out: never published under a label it does not prove; the others publish
+  groups:
+    strategy:
+      fail-fast: false
+      matrix:
+        entry: [desktop-tcp, desktop-udp, desktop-quic, web-connect-ws, web-connect-iwa, web-connect-wt,
+                desktop-camera, desktop-usb, web-camera, web-usb,
+                desktop-clip-text, desktop-clip-files, web-clip-text, web-clip-files,
+                desktop-stats, desktop-codecs, web-stats, web-codecs]
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.kit_sha || github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Cache the media the demo plays
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/demo
+          key: demo-media-${{ hashFiles('test/demo-assets.sh') }}
+      # as the record job's: the static FFmpeg, a rootful podman (systemd in the server's container), AppArmor off
+      # (its profiles attach to programs inside the containers too); this runner is thrown away
+      - name: Tools
+        timeout-minutes: 15
+        run: |
+          build/ci-ffmpeg.sh "$HOME/.cache/ci-ffmpeg"
+          echo "$HOME/.cache/ci-ffmpeg/bin" >> "$GITHUB_PATH"
+          printf '#!/bin/sh\nexec sudo podman "$@"\n' | sudo tee /usr/local/bin/podman-root > /dev/null
+          sudo chmod 755 /usr/local/bin/podman-root
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo aa-teardown > /dev/null && echo "AppArmor profiles unloaded"
+          sudo systemctl restart docker
+          podman --version
+      # this kit run's server, page and Linux client (a dispatch or a push to demo-ci: the newest release's)
+      - uses: actions/download-artifact@v8
+        if: inputs.kit_sha != ''
+        with:
+          name: freerdp-host-linux-x86_64
+          path: dist/host
+      - uses: actions/download-artifact@v8
+        if: inputs.kit_sha != ''
+        with:
+          name: freerdp-web
+          path: dist/web
+      - uses: actions/download-artifact@v8
+        if: inputs.kit_sha != '' && startsWith(matrix.entry, 'desktop-')
+        with:
+          name: sdl3-freerdp-ubuntu-24.04
+          path: dist/native
+      - name: The newest release's files (no kit run)
+        if: inputs.kit_sha == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D dist/host -p 'freerdp-host-*-linux-x86_64.tar.xz'
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D dist/native -p 'sdl3-freerdp-*-linux-x86_64.tar.xz'
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D dist/web -p 'freerdp-web-*.zip'
+      - name: Record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIT_COMMIT: ${{ inputs.kit_sha || github.sha }}
+          PODMAN: /usr/local/bin/podman-root
+        run: |
+          host=$(find dist/host -name 'freerdp-host-*-linux-x86_64.tar.xz' | head -1)
+          zip=$(find dist/web -name 'freerdp-web-*.zip' | head -1)
+          client=$(find dist/native -name 'sdl3-freerdp-*-linux-x86_64.tar.xz' 2> /dev/null | head -1)
+          [ -n "$host" ] && [ -n "$zip" ] || { echo "no host archive or page: $host $zip" >&2; exit 1; }
+          mkdir -p dist/page && (cd dist/page && python3 -m zipfile -e "$PWD/../../$zip" .)
+          [ -z "$client" ] || export CLIENT_ARCHIVE=$PWD/$client
+          test/demo-groups/record.sh "${{ matrix.entry }}" "$host" dist/page
+      # the video for publish (demo-*: only when every check passed, record.sh writes demo.json last), the logs apart
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: demo-group-${{ matrix.entry }}
+          path: |
+            dist/demo-groups/${{ matrix.entry }}/demo.json
+            dist/demo-groups/${{ matrix.entry }}/${{ matrix.entry }}.mp4
+            dist/demo-groups/${{ matrix.entry }}/${{ matrix.entry }}.jpg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: groups-log-${{ matrix.entry }}
+          path: dist/demo-groups/${{ matrix.entry }}/
+          retention-days: 7
+          if-no-files-found: ignore
+
   publish:
     # not for a push to demo-ci (an experiment): github.event_name is the
     # kit's own event when the kit calls this workflow
     if: inputs.kit_sha != '' || github.event_name == 'workflow_dispatch'
-    needs: [record, shadow-multimon]
+    needs: [record, shadow-multimon, groups]
     runs-on: ubuntu-24.04
     concurrency: publish-demo-${{ inputs.kit_sha || github.sha }}
     permissions:
@@ -211,6 +308,8 @@ jobs:
           src, out = sys.argv[1], sys.argv[2]
           # by the videos' names (test/record-demos.sh)
           order = ["xrdp-gnome", "xrdp-gnome-screens", "xrdp-kde", "xrdp-original-xfce", "grd-gnome", "shadow-multimon"]
+          # then his demo groups, in their order (test/demo-groups/groups.json): those recorded (demo-group-*)
+          order += [e for g in json.load(open("test/demo-groups/groups.json", encoding="utf-8"))["groups"] for e in g["entries"]]
           # RDP Kit Client's (ids from its old name, freerdp-tk), for the page's Get a client (never the splash)
           client_order = ["freerdp-tk-release", "freerdp-tk-uvx"]
           recorded, videos, clients = {}, {}, {}

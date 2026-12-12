@@ -15,7 +15,8 @@ export async function start(out, { flags = [], port = 9348, label = "", kit = ""
   const profile = mkdtempSync(join(tmpdir(), "web-demo-"));
   const frames = join(out, "demo-frames");
   rmSync(frames, { recursive: true, force: true }); mkdirSync(frames, { recursive: true });
-  const chrome = spawn(process.env.CHROME || "chromium", ["--headless=new", `--remote-debugging-port=${port}`,
+  // DEMO_HEADED=1: a real window on $DISPLAY (an Xvfb of the caller's), for what headless lacks (WebUSB)
+  const chrome = spawn(process.env.CHROME || "chromium", [...(process.env.DEMO_HEADED ? [] : ["--headless=new"]), `--remote-debugging-port=${port}`,
     `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", `--window-size=${W},${H}`,
     "--hide-scrollbars", "--mute-audio", "--enable-unsafe-swiftshader", ...flags, "about:blank"],
     { stdio: ["ignore", "ignore", "pipe"] });

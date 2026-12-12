@@ -37,5 +37,32 @@
   ],
   "windows-shadow-native-client": [
     "windows-native"
+  ],
+  "web-connect-ws": [
+    "web-connect-ws"
+  ],
+  "web-connect-iwa": [
+    "web-connect-iwa"
+  ],
+  "web-connect-wt": [
+    "web-connect-wt"
+  ],
+  "web-camera": [
+    "web-camera"
+  ],
+  "web-usb": [
+    "web-usb"
+  ],
+  "web-clip-text": [
+    "web-clip-text"
+  ],
+  "web-clip-files": [
+    "web-clip-files"
+  ],
+  "web-stats": [
+    "web-stats"
+  ],
+  "web-codecs": [
+    "web-codecs"
   ]
 }

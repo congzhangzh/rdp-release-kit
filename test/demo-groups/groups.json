@@ -1,0 +1,139 @@
+{
+ "_": "The demo groups (Boss Cong's words, the product plan's drafts/demo-groups.v5.md): the page shows them after the shadow server's demos, in this order, each group's desktop client entries first, then the web page's. One FreeRDP shadow server on GNOME Wayland, port 3388 (test/demo-groups/bed.sh), Linux to Linux. test/demo-groups/record.sh records one entry and writes its demo.json piece from here; demo.yml's publish job adds the recorded ones to demo.json in this order. An entry not recorded (it failed, or cannot run on the CI machine) is left out with its note, never published under another label. Titles and captions in the page's other languages: build/demo-i18n.json, keyed by the English text here. Each video's lasting address: build/site-anchors.json.",
+ "groups": [
+  {
+   "id": "connects",
+   "title": "How it connects",
+   "entries": [
+    "desktop-tcp",
+    "desktop-udp",
+    "desktop-quic",
+    "web-connect-ws",
+    "web-connect-iwa",
+    "web-connect-wt"
+   ]
+  },
+  {
+   "id": "devices",
+   "title": "Devices",
+   "entries": [
+    "desktop-camera",
+    "desktop-usb",
+    "web-camera",
+    "web-usb"
+   ]
+  },
+  {
+   "id": "clipboard",
+   "title": "Clipboard",
+   "entries": [
+    "desktop-clip-text",
+    "desktop-clip-files",
+    "web-clip-text",
+    "web-clip-files"
+   ]
+  },
+  {
+   "id": "codecs",
+   "title": "Codecs and stats",
+   "entries": [
+    "desktop-stats",
+    "desktop-codecs",
+    "web-stats",
+    "web-codecs"
+   ]
+  }
+ ],
+ "entries": {
+  "web-connect-ws": {
+   "title": "Web page, WebSocket through a gateway",
+   "caption": "FreeRDP Web in a browser, with websockify beside it as the gateway: the page speaks WebSocket to the gateway, which speaks TCP to the FreeRDP shadow server's port 3388 (GNOME on Wayland). Advanced: Transport WebSocket, the gateway's address. The stats panel's Transport row says it: WebSocket gateway. For a network that lets no UDP through, or a browser without WebTransport.",
+   "poster": "connect-ws-transport.png"
+  },
+  "web-connect-iwa": {
+   "title": "Web page installed as an app, its own TCP",
+   "caption": "FreeRDP Web installed as an app (an Isolated Web App, here in Chromium's developer mode): the app may open a TCP connection itself (Direct Sockets), straight to the FreeRDP shadow server's port 3388, no gateway. Advanced: Direct TCP, then the server; the browser asks once before an app reaches a local address. The stats panel's Transport row says it: direct TCP (IWA).",
+   "poster": "connect-iwa-transport.png"
+  },
+  "web-connect-wt": {
+   "title": "Web page, WebTransport (QUIC)",
+   "caption": "FreeRDP Web opened from the server's ready link (its address, 127.0.0.1:3388, and the certificates to trust): WebTransport, HTTP/3 over QUIC on UDP, straight to the FreeRDP shadow server's port 3388, no gateway. The stats panel's Transport row says it: WebTransport (127.0.0.1:3388, UDP).",
+   "poster": "connect-wt-transport.png"
+  },
+  "web-camera": {
+   "title": "Web page, the browser's camera",
+   "caption": "Session settings: Camera sends the browser's camera to the remote desktop (the browser asks first; here Chromium's own test camera, a moving pattern). The page encodes it in H.264 and the FreeRDP shadow server gives GNOME a camera: Camera (Snapshot) on the remote desktop shows the picture.",
+   "poster": "camera-snapshot.png"
+  },
+  "web-usb": {
+   "title": "Web page, a USB device through the browser (WebUSB)",
+   "caption": "A USB device the browser lets the page use (WebUSB; a visitor picks it in the browser's list, here an admin's policy allows a test device) is lent to the remote desktop: the FreeRDP shadow server plugs in its copy, and lsusb lists it there. WebUSB takes devices of their own class only (a vendor's): a browser never gives a page a USB stick, a keyboard, a camera or a headset.",
+   "poster": "usb-remote.png"
+  },
+  "web-clip-text": {
+   "title": "Web page, clipboard: text and pictures, both ways",
+   "caption": "The clipboard between the browser's computer and the remote desktop (GNOME on Wayland, the FreeRDP shadow server), both ways, once the browser has asked to let the page read it: a line copied on this computer is pasted in Text Editor there; a line copied there arrives here. A picture copied here is pasted in Files there as a new picture file; a screenshot of a window there arrives here as a picture.",
+   "poster": "clip-picture-to-local.png"
+  },
+  "web-clip-files": {
+   "title": "Web page, files both ways",
+   "caption": "Files between the browser's computer and the remote desktop, both ways. A browser sends a file you pick with the toolbar's Files, or drop on the page, not from this computer's own clipboard: pasted in Files on the remote desktop, it opens there with the same bytes. A file copied in Files there comes with the page's Save bar: saved here as a download (Chrome and Edge can also save into a folder you pick), and opened.",
+   "poster": "clip-files-to-local.png"
+  },
+  "web-stats": {
+   "title": "Web page, the stats panel",
+   "caption": "The page's stats panel (Info) on a FreeRDP shadow server session (GNOME on Wayland), a video playing beside a text: the codec and its colour form, the server's encoder and the page's decoder, frames per second and bit rate, the transport (WebTransport, QUIC) and the round trip the server measures.",
+   "poster": "stats-panel.png"
+  },
+  "web-codecs": {
+   "title": "Web page, AV1 and AV2, 4:2:0 and 4:4:4",
+   "caption": "The same moving picture in four forms, each asked with Extra options and named by the stats panel: AV1 4:2:0 and 4:4:4, decoded by the page's own dav1d (as in a browser without WebCodecs), and AV2 4:2:0 and 4:4:4, decoded by the page's own libavm, all in software; the server encodes with libaom and libavm. HEVC on the web is the browser's (WebCodecs, with a hardware decoder): not shown here, the recording machine has none.",
+   "poster": "codecs-av1-444.png"
+  },
+  "desktop-tcp": {
+   "title": "",
+   "caption": "",
+   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+  },
+  "desktop-udp": {
+   "title": "",
+   "caption": "",
+   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+  },
+  "desktop-quic": {
+   "title": "",
+   "caption": "",
+   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+  },
+  "desktop-camera": {
+   "title": "",
+   "caption": "",
+   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+  },
+  "desktop-usb": {
+   "title": "",
+   "caption": "",
+   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+  },
+  "desktop-clip-text": {
+   "title": "",
+   "caption": "",
+   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+  },
+  "desktop-clip-files": {
+   "title": "",
+   "caption": "",
+   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+  },
+  "desktop-stats": {
+   "title": "",
+   "caption": "",
+   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+  },
+  "desktop-codecs": {
+   "title": "",
+   "caption": "",
+   "_": "freerdp-comp-demo-desktop-g1 sends the title and caption"
+  }
+ }
+}

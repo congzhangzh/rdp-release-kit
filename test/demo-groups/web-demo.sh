@@ -28,7 +28,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 BED=${BED:-$HERE/bed.sh}
 PODMAN=${PODMAN:-podman}
 SERVER=${BED_NAME:-demo-bed}-server
-IMAGE=${CLIENT_IMAGE:-demo-web-client}
+# the client image, tagged by its Containerfile: a changed file builds a new one, never reuses a stale image
+IMAGE=${CLIENT_IMAGE:-demo-web-client:$(sha256sum "$HERE/web-client.Containerfile" | cut -c1-12)}
 mkdir -p "$OUT"; OUT=$(realpath "$OUT")
 rm -rf "$OUT/rpc"; mkdir -p "$OUT/rpc"
 $PODMAN container exists "$SERVER" || { echo "web-demo.sh: no server $SERVER (bed.sh up first)" >&2; exit 2; }
@@ -38,16 +39,26 @@ $PODMAN image exists "$IMAGE" ||
 # the server's WebTransport certificate hashes (the whole list the page pins), from the server itself
 $PODMAN exec "$SERVER" cat /home/tester/.config/freerdp/shadow/webtransport/hashes.json > "$OUT/webtransport-hashes.json" 2> /dev/null || true
 opts=()
+# usb: the runner's test device node(s) (CLIENT_DEVICES, record.sh plugs it in), and Chromium's policy that lets
+# the page use it without the chooser (in this client container only; 7531:260 = 1d6b:0104, usbip-device.py's)
 [ -z "${CLIENT_DEVICES:-}" ] || for d in $CLIENT_DEVICES; do opts+=(--device "$d"); done
+if [ "$ENTRY" = usb ]; then
+    mkdir -p "$OUT/policy"
+    echo '{"WebUsbAllowDevicesForUrls": [{"devices": [{"vendor_id": 7531, "product_id": 260}], "urls": ["http://127.0.0.1:8199"]}]}' \
+        > "$OUT/policy/kit-webusb.json"
+    opts+=(-v "$OUT/policy":/etc/chromium/policies/managed:ro)
+fi
 NAME=${SERVER%-server}-web-client
 $PODMAN rm -f "$NAME" > /dev/null 2>&1
 $PODMAN run -d --name "$NAME" --network "container:$SERVER" --user 0 --shm-size=1g "${opts[@]}" \
     -e ENTRY="$ENTRY" -e DEMO_KIT="${DEMO_KIT:-}" -e DEMO_EXTRA="${DEMO_EXTRA:-}" -e DEMO_PARTS="${DEMO_PARTS:-}" \
-    -e DEMO_AV1_DECODER="${DEMO_AV1_DECODER:-}" \
+    -e DEMO_AV1_DECODER="${DEMO_AV1_DECODER:-}" -e DEMO_DEVICES="${DEMO_DEVICES:-off}" \
     -v "$PAGE":/page:ro -v "$HERE":/drv:ro -v "$OUT":/out "$IMAGE" bash -c '
         python3 -m http.server 8199 --bind 127.0.0.1 -d /page > /out/page-server.log 2>&1 &
         [ "$ENTRY" != connect-ws ] || websockify 127.0.0.1:3390 127.0.0.1:3388 > /out/websockify.log 2>&1 &
         [ "$ENTRY" != connect-iwa ] || python3 -m http.server 8080 --bind 127.0.0.1 -d /page > /out/iwa-server.log 2>&1 &
+        # usb: a headed Chromium on its own X server; :74, clear of the server'"'"'s Xwayland (:0, :1) in this namespace
+        if [ "$ENTRY" = usb ]; then Xvfb :74 -nolisten tcp -screen 0 1920x1080x24 > /out/xvfb.log 2>&1 & export DISPLAY=:74; fi
         sleep 1
         node /drv/web-demo.mjs "$ENTRY" /out "/out/$ENTRY.mp4"' > /dev/null || { echo "web-demo.sh: the client did not start" >&2; exit 2; }
 # the server-side requests, until the client is done

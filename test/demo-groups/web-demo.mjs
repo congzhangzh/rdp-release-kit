@@ -55,7 +55,12 @@ if (!LABELS[entry]) { console.error("unknown entry " + entry); process.exit(2); 
 const IWA = entry === "connect-iwa";
 const flags = ["--disable-dev-shm-usage", "--no-sandbox"];   // in a container, as its only user
 if (IWA) flags.push("--enable-features=IsolatedWebApps,IsolatedWebAppDevMode", "--install-isolated-web-app-from-url=http://127.0.0.1:8080/");
+// the camera: Chromium's own test camera (a moving pattern with a clock), so no camera of this machine is ever
+// opened; the browser's question answered yes (a visitor answers it once)
 if (entry === "camera") flags.push("--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream");
+// USB: Chromium headed on its own Xvfb (web-demo.sh starts it for this entry): the existing WebUSB rig
+// (test/usb-web) does not count on headless Chrome's USB
+if (entry === "usb") process.env.DEMO_HEADED = "1";
 const S = await start(out, { flags, label: LABELS[entry], kit: KIT });
 // The codecs' AV1 parts: the page's own decoder, dav1d (demo-groups.v5: "the page's own decoders"), as in a
 // browser without WebCodecs: the client takes WebCodecs for AV1 whenever VideoDecoder exists
@@ -263,9 +268,6 @@ async function moving() {
   await server("pkill -x gnome-text-editor; rm -rf ~/.local/share/org.gnome.TextEditor ~/.local/state/org.gnome.TextEditor; true");
   const r = await server("@scene");
   check("the moving content plays (bed.sh scene)", r.code === 0, r.out.trim().split("\n").pop());
-  // side by side, the same in every entry: the video left, the text right (mpv's --geometry is not kept on Wayland)
-  await place("mpv", 40, 70, 880, 495);
-  await place("org.gnome.TextEditor", 960, 70, 600, 495);
   await sleep(800);
 }
 const rate = async () => { const v = (await info())["Video codecs"] || ""; const m = /(\d+)\/s (\d+) kbit\/s/.exec(v); return m ? { fps: +m[1], kbit: +m[2], v } : { fps: 0, kbit: 0, v }; };
@@ -346,6 +348,9 @@ async function codecs() {
 }
 
 // ---- Clipboard ---------------------------------------------------------------------------------
+// the scene's right column (bed.sh scene: the video at 30,60 880x495, Text Editor at 930,60 640x495), where the
+// entries put the window they work in
+const RIGHT = [930, 60, 640, 495];
 // GNOME Shell's Eval (the bed runs it --unsafe-mode): the windows on the remote desktop, and a layout
 async function shell(js) {
   const r = await server(`gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval '${js}'`);
@@ -443,7 +448,7 @@ async function clipText() {
   const types = await until(async () => { const t = (await server("wl-paste -l 2> /dev/null")).out; return /image\/png/.test(t) && t; }, 15000);
   check("picture, this computer -> the remote desktop: GNOME's clipboard offers image/png (wl-paste -l)", !!types, (types || "").trim().replace(/\n/g, " "));
   await server("mkdir -p ~/Pictures/pasted && rm -f ~/Pictures/pasted/* && (systemd-run --user --unit=demo-files-$RANDOM nautilus --new-window ~/Pictures/pasted > /dev/null 2>&1)");
-  if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", 960, 70, 600, 495);
+  if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", ...RIGHT);
   await sleep(1500);
   const files = await waitWindow(/Nautilus/i);
   if (files) await clickRemote(files.x + files.w / 2 + 120, files.y + files.h - 90);
@@ -454,7 +459,7 @@ async function clipText() {
   check("picture: pasted in Files as a new PNG file, 480 x 270", fsize === "480 x 270", `${pasted || "nothing"}: ${fsize}`);
   if (pasted) await server(`(systemd-run --user --unit=demo-view-$RANDOM loupe ~/Pictures/pasted/*.png > /dev/null 2>&1)`);
   const view = pasted ? await waitWindow(/Loupe|Image Viewer/i, 15000) : null;
-  if (view) await place("org.gnome.Loupe", 960, 70, 600, 495);
+  if (view) await place("org.gnome.Loupe", ...RIGHT);
   await caption("Opened on the remote desktop");
   await sleep(3500);
   await shot(join(out, "clip-picture-to-remote.png"));
@@ -521,7 +526,7 @@ async function clipFiles() {
   const listed = await until(async () => { const t = (await server("wl-paste -l 2> /dev/null")).out; return /uri-list|gnome-copied-files|portal\.files/.test(t) && t; }, 15000);
   check("the file is on GNOME's clipboard (wl-paste -l)", !!listed, (listed || "").trim().replace(/\n/g, " "));
   await server("rm -rf ~/Documents/arrived; mkdir -p ~/Documents/arrived; pkill -x nautilus; (systemd-run --user --unit=demo-files-$RANDOM nautilus --new-window ~/Documents/arrived > /dev/null 2>&1)");
-  if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", 960, 70, 600, 495);
+  if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", ...RIGHT);
   await sleep(1500);
   let fw = await waitWindow(/Nautilus/i);
   if (fw) await clickRemote(fw.x + fw.w / 2 + 120, fw.y + fw.h - 90);
@@ -533,7 +538,7 @@ async function clipFiles() {
     await server(`(systemd-run --user --unit=demo-open-$RANDOM gnome-text-editor --new-window ~/Documents/arrived/${name} > /dev/null 2>&1)`);
     await sleep(2500);
     await shell(`global.get_window_actors().map(a => a.meta_window).filter(w => w.get_title().startsWith("${name}"))
-      .map(w => { w.move_resize_frame(false, 960, 330, 600, 300); w.activate(global.get_current_time()); return 1; }).length`);
+      .map(w => { w.move_resize_frame(false, 930, 330, 640, 300); w.activate(global.get_current_time()); return 1; }).length`);
   }
   await caption("Opened on arrival, in Text Editor on the remote desktop");
   await sleep(4000);
@@ -545,7 +550,7 @@ async function clipFiles() {
   await server(`rm -rf ~/Documents/from-gnome; mkdir -p ~/Documents/from-gnome; echo ${Buffer.from(rtext).toString("base64")} | base64 -d > ~/Documents/from-gnome/${rname}; pkill -x nautilus; (systemd-run --user --unit=demo-files-$RANDOM nautilus --new-window ~/Documents/from-gnome > /dev/null 2>&1)`);
   await closeWindows(`/^${name.replace(/[.]/g, "\\.")}/`);
   check("the remote file is there", (await server(`cat ~/Documents/from-gnome/${rname}`)).out === rtext);
-  if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", 960, 70, 600, 495);
+  if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", ...RIGHT);
   await sleep(1500);
   fw = await waitWindow(/Nautilus/i);
   await local("");
@@ -574,6 +579,73 @@ async function clipFiles() {
   return end(!failed ? 0 : 1);
 }
 
-const ENTRIES = { "clip-files": clipFiles, "clip-text": clipText, "stats": stats, "codecs": codecs, "connect-wt": connectWT, "connect-ws": connectWS, "connect-iwa": connectIWA };
+// ---- Devices (CI only: DEMO_DEVICES=on; the server's camera and USB are the runner kernel's devices) -------
+const devicesOn = () => check("the server has its devices (DEMO_DEVICES=on, a CI runner: never a developer's machine)",
+  process.env.DEMO_DEVICES === "on", process.env.DEMO_DEVICES || "off");
+
+async function camera() {
+  if (!devicesOn()) return end(1);
+  await grant(new URL(PAGE).origin, ["videoCapture"]);
+  if (!await load(wtUrl(""))) return end(1);
+  await S.record();
+  await caption("Session settings: Camera sends this browser's camera to the remote desktop");
+  await clickOn("#sessionPanel > summary");
+  await sleep(800);
+  const can = await waitFor("!document.getElementById('optCamera').disabled", 15000, 300);
+  if (!check("the page offers the camera (a secure page, a client with the camera, H.264 encoding)", !!can,
+    await ev("document.getElementById('optCamera').closest('label')?.title || ''"))) return end(1);
+  if (!await ev("document.getElementById('optCamera').checked")) await clickOn("#optCamera");
+  await sleep(1500);
+  check("Camera is on", await ev("document.getElementById('optCamera').checked"));
+  await clickOn("#sessionPanel > summary");
+  if (!await connect()) return end(1);
+  await caption("On the remote desktop: Camera (Snapshot) opens the camera the browser sends");
+  await server("pkill -x snapshot; (systemd-run --user --unit=demo-cam-$RANDOM snapshot > /dev/null 2>&1)");
+  const cam = await waitWindow(/snapshot|Camera/i, 20000);
+  if (cam) await place(cam.cls, 360, 60, 880, 700);
+  const sent = await until(async () => {
+    const st = await ev("JSON.stringify(Module.freerdpCameraStats || {})"); return /"encoded":\s*[1-9]\d{1,}/.test(st) && st; }, 30000);
+  check("the page encodes and sends the camera (its camera counters)", !!sent, (sent || await ev("JSON.stringify(Module.freerdpCameraStats || {})")).slice(0, 300));
+  const log = (await server("@journal")).out.split("\n").filter(l => /camera/i.test(l));
+  check("the server's camera streams (its log)", log.some(l => /start.?stream|streaming|frames/i.test(l)), log.slice(-3).join(" | ").slice(0, 400));
+  await sleep(6000);
+  await shot(join(out, "camera-snapshot.png"));
+  await sleep(3000);
+  await disconnect();
+  return end(!failed ? 0 : 1);
+}
+
+// WebUSB: a vendor-class test device (usbip-device.py, 1d6b:0104, class 0xff: WebUSB keeps HID, mass storage,
+// video and the other protected classes from pages, and Linux binds no driver to it) that the runner plugs in,
+// lent by the page (the client's urbdrc over libusb's WebUSB backend) to the server, which plugs in its copy
+async function usb() {
+  if (!devicesOn()) return end(1);
+  if (!await load(wtUrl(""))) return end(1);
+  await S.record();
+  await caption("A USB device this browser may use (an admin's policy here; a visitor picks it in the browser's list)");
+  const granted = await until(async () => ev("navigator.usb ? navigator.usb.getDevices().then(d => d.map(x => x.vendorId.toString(16) + ':' + x.productId.toString(16) + ' ' + (x.productName || '')).join(', ')) : ''"), 15000);
+  if (!check("the browser lets the page use the test device (WebUSB)", /1d6b:104/.test(granted || ""), granted || "none")) return end(1);
+  await clickOn("#sessionPanel > summary");
+  await sleep(800);
+  // the page's hook for devices the browser already grants (app.js freerdpUsbShareGranted): as the chooser's pick
+  const shared = await ev("window.freerdpUsbShareGranted ? window.freerdpUsbShareGranted().then(() => document.getElementById('usbList')?.innerText || 'shared') : 'no hook'");
+  check("the page shares the device with the session", !/no hook/.test(shared || ""), shared);
+  await sleep(1500);
+  await clickOn("#sessionPanel > summary");
+  if (!await connect()) return end(1);
+  const before = +(await server("lsusb -d 1d6b:0104 2> /dev/null | wc -l")).out.trim() || 0;
+  const seen = await until(async () => { const r = await server("lsusb -d 1d6b:0104 2> /dev/null"); return r.out.trim().split("\n").filter(Boolean).length >= 2 && r.out.trim(); }, 60000);
+  check("the remote side has the device: a second 1d6b:0104, the server's copy (lsusb)", !!seen, seen || `${before} listed`);
+  await server(`printf '%s\n' "$ lsusb -d 1d6b:0104" "$(lsusb -d 1d6b:0104)" > ~/usb.txt; (systemd-run --user --unit=demo-usb-$RANDOM gnome-text-editor --new-window ~/usb.txt > /dev/null 2>&1)`);
+  await sleep(2500);
+  await shell(`global.get_window_actors().map(a => a.meta_window).filter(w => w.get_title().startsWith("usb.txt")).map(w => { w.move_resize_frame(false, 360, 120, 880, 300); w.activate(global.get_current_time()); return 1; }).length`);
+  await caption("On the remote desktop: the device the browser lent, listed by lsusb");
+  await sleep(5000);
+  await shot(join(out, "usb-remote.png"));
+  await disconnect();
+  return end(!failed ? 0 : 1);
+}
+
+const ENTRIES = { "camera": camera, "usb": usb, "clip-files": clipFiles, "clip-text": clipText, "stats": stats, "codecs": codecs, "connect-wt": connectWT, "connect-ws": connectWS, "connect-iwa": connectIWA };
 if (!ENTRIES[entry]) { check(`the entry ${entry} is written`, false, "not yet"); await end(1); }
 await ENTRIES[entry]();
