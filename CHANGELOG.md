@@ -13,6 +13,19 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-12
 
+- **The demo groups, a microphone that no longer stalls QUIC, and a client crash fixed** (FreeRDP release-20261212.3;
+  Boss Cong: demo groups v5, "go go go, release when ready"). The site's demos come in four groups (How it connects,
+  Devices, Clipboard, Codecs and stats): 9 desktop entries (TCP, QUIC, TCP + UDP, the stats overlay, all six software
+  codec forms, text, pictures and files on the clipboard, camera and USB) and 9 web entries (WebSocket, the installed
+  app's own TCP, WebTransport, the stats panel, AV1 and AV2 decoded in the page, the clipboard and files), each proven
+  on both sides before it is kept (`test/demo-groups/`); camera and USB run on CI only. The shadow server sends the
+  microphone as Opus (24 kbit/s) instead of raw PCM (768 kbit/s, more than a slow uplink carries, which held up every
+  QUIC acknowledgement), the audio-input channel names the client's format by its index as [MS-RDPEAI] says, and the
+  client names its transport "TCP + RDP-UDP" once the UDP tunnel carries channels. The client no longer aborts now and
+  then in its first second: a check of the stream pool read its counters without the pool's lock (an upstream change of
+  2026-11-19), so another thread could change them between the two reads; ThreadSanitizer saw 42-49 races per run
+  before, none after. The Linux SDL client gets libpng, so a picture copied on either side crosses the clipboard as PNG.
+
 - **One address for FreeRDP's server in the web client, and the codec list does what you tick** (freerdp-web
   20261212.1, rdp-kit-client 20261212.1, FreeRDP release-20261212.1; Boss Cong's faults of 2026-12-12, "go and
   release, please"). The page's first field is now **Server** (host:3388, by WebTransport: its one port carries TCP,
