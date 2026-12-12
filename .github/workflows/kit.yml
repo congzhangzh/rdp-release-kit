@@ -2029,8 +2029,11 @@ jobs:
     # xrdp is optional: when its build failed (so no xrdp pre-release of this commit), the xrdp
     # demos record with the newest xrdp pre-release, and the demos still run
     needs: [build, wasm, xrdp, xrdp-release, pipewire-xrdp-release, linux-host]
+    # actions: read because demo.yml asks for it (files_from_run reads another run's artifacts); a
+    # called workflow gets no more than its caller grants, else the run does not start (49007937166)
     permissions:
       contents: write
+      actions: read
     uses: ./.github/workflows/demo.yml
     with:
       kit_sha: ${{ github.sha }}
