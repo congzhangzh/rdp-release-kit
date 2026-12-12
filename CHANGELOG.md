@@ -13,6 +13,14 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-12
 
+- **FreeRDP release-20261212.7** (the batch above, round 48990784648, failed 7 jobs; fixed and run again): .6 + 2. A
+  client that stays connected has its own screens followed again (unplug one, plug one back), while a client that
+  connects with fewer screens still keeps the session's monitors and windows; the gfx byte count names the AV1 codec
+  only where AV1 is built (the four HEVC test builds with AV1 off failed to compile). The Linux host's scale check
+  starts its own one-monitor server; web-connect-iwa checks the installed app's "TCP + RDP-UDP" row;
+  desktop-usb-unopenable is a plain test in every demo round (XFAIL 48988066903 on .4, XPASS 49006421354 on .6); a
+  groups-only demo dispatch may take its files from a kit run (`files_from_run`).
+
 - **FreeRDP release-20261212.6, freerdp-web 20261212.3** (one batch, one round). FreeRDP .6 = .4 + 10:
   windows keep their monitors across connects and a new GNOME session starts with its client's monitors (.5);
   the shadow paces the graphics pipeline in bytes once a queue shows and sends it after the other channels, so
