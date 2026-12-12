@@ -200,7 +200,7 @@ const page = new URL(url);
 page.searchParams.set("screens", `${W}x${H}+0+0,${W}x${H}+${W}+0`);
 await send("Page.navigate", { url: page.href });
 if (!await load()) { console.log("the page did not get ready"); done(1); }
-await ev(`document.getElementById('host').value = ${JSON.stringify(gateway)}; true`);
+await ev(`document.getElementById('gateway').value = ${JSON.stringify(gateway)}; true`);
 await main.record();
 await sleep(600);
 

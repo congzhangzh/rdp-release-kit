@@ -91,10 +91,10 @@ if (!ready) done(1);
 // even after ready, a late start step could still overwrite them: fill, give the page a
 // second, read the fields back, and connect only once they hold (an empty user leaves xrdp
 // waiting at its login screen, which once failed CI runs at random)
-const fill = `document.getElementById('host').value = ${JSON.stringify(gateway)};
+const fill = `document.getElementById('gateway').value = ${JSON.stringify(gateway)};
               document.getElementById('user').value = ${JSON.stringify(user)};
               document.getElementById('pass').value = ${JSON.stringify(password)}; true`;
-const held = `document.getElementById('host').value === ${JSON.stringify(gateway)} &&
+const held = `document.getElementById('gateway').value === ${JSON.stringify(gateway)} &&
               document.getElementById('user').value === ${JSON.stringify(user)} &&
               document.getElementById('pass').value === ${JSON.stringify(password)}`;
 let filled = false;

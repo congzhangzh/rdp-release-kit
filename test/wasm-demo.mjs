@@ -269,7 +269,7 @@ if (!await load()) {
   console.log(logs.slice(-15).join("\n"));
   done(1);
 }
-await ev(`document.getElementById('host').value = ${JSON.stringify(gateway)}; true`);
+await ev(`document.getElementById('gateway').value = ${JSON.stringify(gateway)}; true`);
 await record();
 await sleep(600);
 

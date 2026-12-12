@@ -125,10 +125,10 @@ console.log(`shared: ${shared}, client argument: ${arg || "(none)"}`);
 writeFileSync(join(out, "usb-web.json"), JSON.stringify({ usb, granted, shared, arg }, null, 2) + "\n");
 if (!shared) await fail(`no device shared: the policy granted ${granted?.length ?? 0}, and the page's open-and-close check refused the rest (see console.txt)`);
 
-const fill = `document.getElementById('host').value = ${JSON.stringify(gateway)};
+const fill = `document.getElementById('gateway').value = ${JSON.stringify(gateway)};
               document.getElementById('user').value = ${JSON.stringify(user)};
               document.getElementById('pass').value = ${JSON.stringify(password)}; true`;
-const held = `document.getElementById('host').value === ${JSON.stringify(gateway)} &&
+const held = `document.getElementById('gateway').value === ${JSON.stringify(gateway)} &&
               document.getElementById('user').value === ${JSON.stringify(user)} &&
               document.getElementById('pass').value === ${JSON.stringify(password)}`;
 let filled = false;
