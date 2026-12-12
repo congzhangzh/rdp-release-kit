@@ -35,6 +35,14 @@ list them. Packages keep the upstream version with a `0kit<N>` suffix, N
 the number of kit commits. Every pre-release and release is published
 once and never replaced ([Frozen releases](#frozen-releases)).
 
+xrdp is optional (Boss Cong: "xrdp is optional, shadow server and sesman
+first"): a failed xrdp build never holds back the release or the site. The
+release then goes out without the xrdp packages; its notes say so in one line
+in place of "Install xrdp", and its `install.json` keeps the xrdp part of the
+release before it (`xrdp_release` names the release whose packages those
+are). The web client's login test, the demos and the site's logins take the
+newest xrdp packages before it. Every other gate stays as strict.
+
 ## Inputs
 
 - [`sources.lock`](../sources.lock): `name version url sha256`, or
@@ -277,7 +285,7 @@ move while builds don't, and versions that only go up.
    | PipeWire's xrdp module | `pipewire-module-xrdp-<YYYYMMDD>.<N>-<kit commit, 12>` | "pipewire-module-xrdp for Fedora <releases> <name>" | "pipewire-module-xrdp <version> (<commit, 12>) for Fedora <releases> (inputs <hash, 12>)" |
    | Mutter for Fedora 45 | `mutter-<YYYYMMDD>.<N>-<kit commit, 12>`, built only when its inputs change | "Mutter for Fedora 45 <name>" | "mutter <version>-<release>.0kit<N>.fc45 (inputs <hash, 12>)" (`build/build-mutter.sh --key`) |
    | Demo videos | `demo-<YYYYMMDD>.<N>-<kit commit, 12>` | "Demo videos <name>" | "Demo videos with <web pre-release> (kit <kit commit, 12>)" |
-   | Release | `<YYYYMMDD>.<N>`; made latest | "RDP All in One (browser, clients, server) <name>" | "FreeRDP <version> clients, xrdp <version> packages (kit <kit commit, 12>)" |
+   | Release | `<YYYYMMDD>.<N>`; made latest | "RDP All in One (browser, clients, server) <name>" | "FreeRDP <version> clients, xrdp <version> packages (kit <kit commit, 12>)"; without xrdp (its build failed) "FreeRDP <version> clients, no xrdp packages (kit <kit commit, 12>)" |
 
    Pre-releases are made continuously, so they are named by date (since
    21 October 2026): the UTC date of the build and N, that day's build

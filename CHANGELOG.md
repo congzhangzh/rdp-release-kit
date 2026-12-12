@@ -13,6 +13,12 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-12
 
+- **xrdp is optional for the release** (Boss Cong: "xrdp is optional, shadow server and sesman first"). A failed
+  xrdp build no longer stops the rolling release or the site: every other job must still pass, the release goes out
+  without the xrdp packages (one line in its notes in place of "Install xrdp", the xrdp part of its `install.json`
+  kept from the release before, `xrdp_release` naming it), and the web client's login test, the demos
+  (`XRDP_COMMIT=newest`) and the site's logins (`build/release-xrdp-debs.sh`) take the newest xrdp packages before it.
+
 - **The demo groups, a microphone that no longer stalls QUIC, and a client crash fixed** (FreeRDP release-20261212.3;
   Boss Cong: demo groups v5, "go go go, release when ready"). The site's demos come in four groups (How it connects,
   Devices, Clipboard, Codecs and stats): 9 desktop entries (TCP, QUIC, TCP + UDP, the stats overlay, all six software

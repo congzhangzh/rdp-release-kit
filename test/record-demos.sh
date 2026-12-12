@@ -23,7 +23,9 @@
 #
 # Out: dist/demo/ (OUT=<dir> for another). KIT_COMMIT=<sha> records another
 # commit than HEAD; KIT_COMMIT=newest takes the newest pre-release of each
-# kind (to work on the recordings from a commit that published none). The servers are wasm-session.sh's (SERVER=); xrdp-kde
+# kind (to work on the recordings from a commit that published none);
+# XRDP_COMMIT=newest only for the xrdp packages (the kit's run, when its xrdp
+# build failed: xrdp is optional, and the demos record with the newest). The servers are wasm-session.sh's (SERVER=); xrdp-kde
 # needs /dev/udmabuf (see there), PODMAN=<command> another podman. freerdp-web
 # shows the videos in its splash: the demo workflow publishes them as a
 # demo-* pre-release (docs/RELEASE.md).
@@ -41,12 +43,13 @@ mkdir -p "$IN"
 # the pre-release of a family this commit published: its tag ends with
 # "-<commit, 12>" (<kind>-<YYYYMMDD>.<N>-<commit>), or before those names its
 # title with "(kit <commit, 12>)"; the newest of a family when the title names
-# no commit
+# no commit (of_commit <kind> [<commit>]: another commit than COMMIT, or newest)
 releases=$(gh api --paginate "repos/$REPO/releases?per_page=100" \
     -q '.[] | select(.draft | not) | [.published_at, .tag_name, .name] | @tsv' | sort -r)
 of_commit() {
-    [ "$COMMIT" != newest ] || { newest "$1"; return; }
-    awk -F'\t' -v k="$1-" -v t="-${COMMIT:0:12}" -v c="(kit ${COMMIT:0:12})" \
+    local commit=${2:-$COMMIT}
+    [ "$commit" != newest ] || { newest "$1"; return; }
+    awk -F'\t' -v k="$1-" -v t="-${commit:0:12}" -v c="(kit ${commit:0:12})" \
         'index($2, k) == 1 && (substr($2, length($2) - length(t) + 1) == t ||
             substr($3, length($3) - length(c) + 1) == c) { print $2; exit }' <<< "$releases"
 }
@@ -64,7 +67,7 @@ download() {
 
 # (the kit's xrdp-* pre-releases; before them xrdp-preview-*, which "xrdp-"
 # also finds for KIT_COMMIT=newest)
-WEB=$(of_commit web) XRDP=$(of_commit xrdp) PIPEWIRE=$(newest pipewire-module-xrdp)
+WEB=$(of_commit web) XRDP=$(of_commit xrdp "${XRDP_COMMIT:-}") PIPEWIRE=$(newest pipewire-module-xrdp)
 [ -n "$WEB" ] && [ -n "$XRDP" ] ||
     { echo "record-demos.sh: kit ${COMMIT:0:12} published no web-* or xrdp-* pre-release" >&2; exit 1; }
 echo "== inputs: $WEB, $XRDP, ${PIPEWIRE:-no pipewire-module-xrdp}"

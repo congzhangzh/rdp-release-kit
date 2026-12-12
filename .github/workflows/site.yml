@@ -116,7 +116,8 @@ jobs:
           RELEASE: ${{ needs.site.outputs.release }}
           PAGE: ${{ needs.site.outputs.page }}
         run: |
-          gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" -D dist/xrdp/debian-13 -p '*debian-13_amd64.deb'
+          # xrdp is optional: a release whose xrdp build failed logs in to the newest packages before it
+          build/release-xrdp-debs.sh "$RELEASE" dist/xrdp/debian-13
           ls dist/xrdp/debian-13
           curl -fsSL -o rdp-gateway.sh "https://raw.githubusercontent.com/$PAGES_REPO/$PAGE/rdp-gateway.sh"
           chmod +x rdp-gateway.sh
@@ -235,7 +236,8 @@ jobs:
           RELEASE: ${{ needs.site.outputs.release }}
           PAGE: ${{ needs.site.outputs.page }}
         run: |
-          gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" -D dist/xrdp/debian-13 -p '*debian-13_amd64.deb'
+          # xrdp is optional: a release whose xrdp build failed logs in to the newest packages before it
+          build/release-xrdp-debs.sh "$RELEASE" dist/xrdp/debian-13
           curl -fsSL -o rdp-gateway.sh "https://raw.githubusercontent.com/$PAGES_REPO/$PAGE/rdp-gateway.sh"
           chmod +x rdp-gateway.sh
       - uses: actions/setup-node@v7

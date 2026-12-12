@@ -18,11 +18,48 @@
 # https://github.com/<owner>/<repo>/releases/download/<tag>. Each image is
 # asked for its name (ID-VERSION_ID, or the codename of Debian testing), as
 # build-xrdp-pkg.sh names its packages; ENGINE runs it (docker, podman).
+#
+#   build/xrdp-install-notes.sh [--json] --absent [<previous install.json>]
+#
+# is a release whose xrdp build failed (xrdp is optional: the shadow server
+# and its session manager come first, and a failed xrdp never holds back the
+# release or the site): one plain paragraph in place of the section, which
+# points at the release whose xrdp packages still work, named in the previous
+# release's install.json ("xrdp_release", else its "release"). --json prints
+# that file's xrdp part ("server", "start", "av2": its links lead to that
+# release's packages, which stay) with "xrdp_release", so the site's
+# "Get a server" keeps working; without a previous file, an empty "server".
 set -euo pipefail
 
 KIT=$(cd "$(dirname "$0")/.." && pwd)
 JSON=
 [ "${1:-}" != --json ] || { JSON=1; shift; }
+if [ "${1:-}" = --absent ]; then
+    PREV=${2:-}
+    [ -n "$PREV" ] && [ -s "$PREV" ] && jq -e 'type == "object"' "$PREV" > /dev/null 2>&1 || PREV=
+    if [ -n "$JSON" ]; then
+        if [ -n "$PREV" ]; then
+            jq '{server: (.server // []), start: (.start // "sudo systemctl enable --now xrdp")}
+                + (if .av2 then {av2} else {} end)
+                + (if (.xrdp_release // .release) then {xrdp_release: (.xrdp_release // .release)} else {} end)' "$PREV"
+        else
+            jq -n '{server: [], start: "sudo systemctl enable --now xrdp"}'
+        fi
+        exit 0
+    fi
+    from=
+    [ -z "$PREV" ] || from=$(jq -r '.xrdp_release // .release // empty' "$PREV")
+    url=
+    [ -z "$from" ] || url=$(jq -r --arg r "$from" 'if .release == $r then (.url // empty) else empty end' "$PREV")
+    [ -n "$url" ] || [ -z "$from" ] || url="https://github.com/${GITHUB_REPOSITORY:-congzhangzh/rdp-release-kit}/releases/tag/$from"
+    printf '## Install xrdp\n\n'
+    if [ -n "$from" ]; then
+        printf 'The xrdp packages are not in this release: their build failed. The xrdp packages of release [%s](%s) still work with it: install them from there (its "Install xrdp").\n' "$from" "$url"
+    else
+        printf "The xrdp packages are not in this release: their build failed. The previous release's xrdp packages still work with it.\n"
+    fi
+    exit 0
+fi
 DIR=$1 URL=$2
 ENGINE=${ENGINE:-$(command -v docker || command -v podman)}
 

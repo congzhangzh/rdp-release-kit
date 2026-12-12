@@ -18,7 +18,7 @@ on:
     branches: [main]
     # a change no build reads makes no new release (docs/RELEASE.md,
     # "Frozen releases")
-    paths-ignore: ['**.md', 'docs/**', '.github/workflows/upstream.yml', '.github/workflows/pins.yml', 'check-upstream.sh', 'pins.notes', 'build/pins-table.sh', 'build/release-notes.sh', 'build/xrdp-install-notes.sh', 'build/site.sh', 'build/site-anchors.json', '.github/workflows/site.yml', 'LICENSE', 'NOTICE']
+    paths-ignore: ['**.md', 'docs/**', '.github/workflows/upstream.yml', '.github/workflows/pins.yml', 'check-upstream.sh', 'pins.notes', 'build/pins-table.sh', 'build/release-notes.sh', 'build/xrdp-install-notes.sh', 'build/release-xrdp-debs.sh', 'build/site.sh', 'build/site-anchors.json', '.github/workflows/site.yml', 'LICENSE', 'NOTICE']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -1785,12 +1785,15 @@ jobs:
           include-hidden-files: true   # the page's .well-known/
 
   # With scope "web" no xrdp job runs: the login test takes the xrdp packages
-  # of the newest web-* pre-release, which a full run built and tested
+  # of the newest web-* pre-release, which a full run built and tested. So does a
+  # round whose xrdp build failed: xrdp is optional (Boss Cong: "xrdp is optional,
+  # shadow server and sesman first"), a red xrdp never holds back the web client
   wasm:
     needs: [scripts, releases, wasm-build, xrdp, linux-host]
     if: >-
       !cancelled() && needs.scripts.result == 'success' && needs.wasm-build.result == 'success' &&
-      (needs.xrdp.result == 'success' || (needs.xrdp.result == 'skipped' && needs.releases.outputs.scope == 'web'))
+      (needs.xrdp.result == 'success' || needs.xrdp.result == 'failure' ||
+       (needs.xrdp.result == 'skipped' && needs.releases.outputs.scope == 'web'))
     runs-on: ubuntu-24.04
     concurrency: publish-web-${{ github.sha }}
     permissions:
@@ -1807,13 +1810,13 @@ jobs:
 
       # the artifact keeps its debian-13/ directory
       - name: The xrdp packages, for the login test's server
-        if: needs.releases.outputs.scope == 'all'
+        if: needs.xrdp.result == 'success'
         uses: actions/download-artifact@v8
         with:
           name: xrdp-debian-13
           path: dist/xrdp
-      - name: The xrdp packages of the newest web pre-release (only the page changed)
-        if: needs.releases.outputs.scope == 'web'
+      - name: The xrdp packages of the newest web pre-release (only the page changed, or xrdp's build failed)
+        if: needs.xrdp.result != 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1926,17 +1929,17 @@ jobs:
           path: dist/wasm
       - run: chmod +x dist/wasm/rdp-gateway.sh
 
-      # this run's packages; with scope "web" (no xrdp job ran) those of the
-      # newest pre-releases, which a full run built and tested. The original
-      # xrdp is Debian's own (test/screens.sh)
+      # this run's packages; with scope "web" (no xrdp job ran) or a failed xrdp
+      # build, those of the newest pre-releases, which a full run built and
+      # tested. The original xrdp is Debian's own (test/screens.sh)
       - name: The xrdp packages of this run (xrdp-debian-13)
-        if: needs.releases.outputs.scope == 'all'
+        if: needs.xrdp.result == 'success'
         uses: actions/download-artifact@v8
         with:
           name: xrdp-debian-13
           path: dist/in/xrdp-debian-13
       - name: The xrdp packages of this run (xrdp-fedora-45)
-        if: needs.releases.outputs.scope == 'all'
+        if: needs.xrdp.result == 'success'
         uses: actions/download-artifact@v8
         with:
           name: xrdp-fedora-45
@@ -1944,10 +1947,10 @@ jobs:
       - name: The xrdp packages
         env:
           GH_TOKEN: ${{ github.token }}
-          SCOPE: ${{ needs.releases.outputs.scope }}
+          XRDP: ${{ needs.xrdp.result }}
         run: |
           mkdir -p dist/xrdp/debian-13 dist/xrdp/fedora-45
-          if [ "$SCOPE" = all ]; then
+          if [ "$XRDP" = success ]; then
               cp dist/in/xrdp-debian-13/debian-13/* dist/xrdp/debian-13/
               cp dist/in/xrdp-fedora-45/fedora-45/* dist/xrdp/fedora-45/
           else
@@ -2017,15 +2020,21 @@ jobs:
   # a push to main, or a run started by hand from main (a release a push alone does not make:
   # a push that only moves the freerdp_web pin builds the web client, not a release)
   demo:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      !cancelled() && needs.build.result == 'success' && needs.wasm.result == 'success' && needs.linux-host.result == 'success' &&
+      ((needs.xrdp-release.result == 'success' && needs.pipewire-xrdp-release.result == 'success') || needs.xrdp.result == 'failure')
     # build: the Linux client the RDP Kit Client release video unpacks; linux-host: the server of shadow-multimon
-    # and of the demo groups (their jobs download its artifact; without the wait they raced it)
-    needs: [build, wasm, xrdp-release, pipewire-xrdp-release, linux-host]
+    # and of the demo groups (their jobs download its artifact; without the wait they raced it).
+    # xrdp is optional: when its build failed (so no xrdp pre-release of this commit), the xrdp
+    # demos record with the newest xrdp pre-release, and the demos still run
+    needs: [build, wasm, xrdp, xrdp-release, pipewire-xrdp-release, linux-host]
     permissions:
       contents: write
     uses: ./.github/workflows/demo.yml
     with:
       kit_sha: ${{ github.sha }}
+      xrdp_newest: ${{ needs.xrdp.result != 'success' }}
 
   # The Windows host (FreeRDP's shadow server and freerdp-shadow-service),
   # built and tested on a Windows runner with this run's Windows client and
@@ -2042,8 +2051,22 @@ jobs:
   # window), the xrdp packages and the web client, once and never replaced,
   # as GitHub's latest release, so releases/latest always leads to a tested
   # download (docs/RELEASE.md, "Products and channels")
+  # xrdp is optional (Boss Cong: "xrdp is optional, shadow server and sesman first"): every
+  # other job must pass, as always; a failed xrdp build publishes the release without its
+  # packages, and its notes and install.json point at the release whose xrdp packages still work
   release:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      !cancelled() &&
+      needs.build.result == 'success' && needs.windows.result == 'success' && needs.windows-hevc.result == 'success' &&
+      needs.windows-camera.result == 'success' && needs.macos.result == 'success' && needs.mac-host.result == 'success' &&
+      needs.mac-host-test.result == 'success' && needs.mac-sign.result == 'success' && needs.linux-host.result == 'success' &&
+      needs.linux-host-gpl.result == 'success' && needs.linux-host-test.result == 'success' &&
+      needs.linux-camera.result == 'success' && needs.linux-camera-dkms.result == 'success' &&
+      needs.hevc-session.result == 'success' && needs.hevc-10bit-tests.result == 'success' &&
+      needs.hevc-h2a-tests.result == 'success' && needs.mutter.result == 'success' && needs.wasm.result == 'success' &&
+      needs.demo.result == 'success' && needs.windows-host.result == 'success' &&
+      (needs.xrdp.result == 'success' || needs.xrdp.result == 'failure')
     needs: [build, windows, windows-hevc, windows-camera, macos, mac-host, mac-host-test, mac-sign, linux-host, linux-host-gpl, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, hevc-10bit-tests, hevc-h2a-tests, xrdp, mutter, wasm, demo, windows-host]
     runs-on: ubuntu-24.04
     # one at a time across commits: each counts N from the releases before it,
@@ -2062,10 +2085,18 @@ jobs:
           pattern: sdl3-freerdp-*
           path: dist
           merge-multiple: true
-      # the xrdp packages and PipeWire's xrdp module (Fedora)
+      # the xrdp packages and PipeWire's xrdp module (Fedora), with the kit's Mutter (xrdp-mutter-*);
+      # only Mutter when the xrdp build failed (some of its jobs may have left packages: none go out)
       - uses: actions/download-artifact@v8
+        if: needs.xrdp.result == 'success'
         with:
           pattern: xrdp-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        if: needs.xrdp.result != 'success'
+        with:
+          pattern: xrdp-mutter-*
           path: dist
           merge-multiple: true
       - uses: actions/download-artifact@v8
@@ -2251,6 +2282,8 @@ jobs:
           # mac-sign's archives went in (set only when it signed and notarized them): the macOS row
           # follows what this release really ships, not the switch alone (the product owner)
           MAC_SIGNED: ${{ needs.mac-sign.outputs.artifact }}
+          # xrdp is optional: "success", or "failure" (the release goes out without its packages)
+          XRDP_BUILD: ${{ needs.xrdp.result }}
         run: |
           if [ -n "$MAC_SIGNED" ]; then
             mac_start="unpack, then double-click \`RDP Kit Client.app\` (keep it in its folder); or, from Terminal, \`./rdp-kit-client.command\` or \`bin/sdl-freerdp /v:server /u:user\`. Signed and notarized by Apple."
@@ -2269,7 +2302,12 @@ jobs:
           linux_host=$(cd upload && ls freerdp-host-*-linux-x86_64.tar.xz)
           linux_host_arm=$(cd upload && ls freerdp-host-*-linux-aarch64.tar.xz)
           xrdp=$(awk '$1 == "xrdp" { print $2 }' sources.lock)
-          key="FreeRDP $freerdp clients, xrdp $xrdp packages (kit ${GITHUB_SHA:0:12})"
+          if [ "$XRDP_BUILD" = success ]; then
+            key="FreeRDP $freerdp clients, xrdp $xrdp packages (kit ${GITHUB_SHA:0:12})"
+          else
+            # its own key: a rerun whose xrdp passes publishes the next release, with the packages
+            key="FreeRDP $freerdp clients, no xrdp packages (kit ${GITHUB_SHA:0:12})"
+          fi
           tag=$(build/prerelease-tag.sh release "$key")
           # every download carries this release's own number (Boss Cong, 2026-11-28: the files named
           # after FreeRDP's version did not match the release they came in); FreeRDP's version stays
@@ -2285,15 +2323,36 @@ jobs:
           linux_host=$(cd upload && ls freerdp-host-*-linux-x86_64.tar.xz)
           linux_host_arm=$(cd upload && ls freerdp-host-*-linux-aarch64.tar.xz)
           title="RDP All in One (browser, clients, server) $tag"
-          # a row per distribution: sessions, direct links, the command
-          install=$(build/xrdp-install-notes.sh upload "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag")
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          if [ "$XRDP_BUILD" = success ]; then
+            # a row per distribution: sessions, direct links, the command
+            install=$(build/xrdp-install-notes.sh upload "$base")
+            xrdp_args=(upload "$base")
+            xrdp_row='| xrdp server | see Install xrdp below | |'
+            xrdp_summary=", and our xrdp for Debian, Ubuntu and Fedora (Xorg and Wayland sessions: GNOME, KDE, sway), on x86_64 and ARM64. Published once, never replaced. xrdp links x264 (GPL-2.0-or-later) statically: its source, the xrdp source and the kit's build scripts are the \`gpl-source-*.tar.xz\` assets (\`/usr/share/doc/xrdp/NOTICE.x264\` in the package)."
+            xrdp_product=xrdp
+            xrdp_demo="this release's xrdp" xrdp_demo_short=xrdp
+          else
+            # xrdp's build failed: one line in place of the section, pointing at the release whose
+            # xrdp packages still work (the Latest before this one names it in its install.json)
+            prev=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName 2> /dev/null || true)
+            mkdir -p prev
+            [ -z "$prev" ] || gh release download "$prev" -R "$GITHUB_REPOSITORY" -D prev -p install.json 2> /dev/null ||
+              echo "no install.json in release ${prev:-?}"
+            install=$(build/xrdp-install-notes.sh --absent prev/install.json)
+            xrdp_args=(--absent prev/install.json)
+            xrdp_row='| xrdp server | not in this release (its build failed): see Install xrdp below | |'
+            xrdp_summary=", on x86_64 and ARM64. Published once, never replaced. The xrdp packages are not in this release: their build failed; the previous release's xrdp packages still work (Install xrdp below)."
+            xrdp_product=
+            xrdp_demo="the newest xrdp packages before this release" xrdp_demo_short="those xrdp packages"
+            echo "::warning::xrdp's build failed: release $tag goes out without the xrdp packages"
+          fi
           # the same as data, with the clients, for the site's "Get a server"
           # and "Get a client" pages (build/site.sh copies it next to the
           # page); not attested
           # like the files above, its checksum joins SHA256SUMS
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
           # shellcheck disable=SC2046 # one argument per client archive
-          build/xrdp-install-notes.sh --json upload "$base" |
+          build/xrdp-install-notes.sh --json "${xrdp_args[@]}" |
             jq --arg r "$tag" --arg u "https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" --arg b "$base" --arg h "$host" \
                --arg ma "$(cd upload && ls freerdp-host-*-macos-arm64.zip)" \
                --arg lx "$linux_host" --arg la "$linux_host_arm" '
@@ -2337,7 +2396,7 @@ jobs:
               --args $(cd upload && ls sdl3-freerdp-*-linux-*.tar.xz sdl3-freerdp-*-windows-*.zip sdl3-freerdp-*-macos-*.tar.xz) \
             > upload/install.json
           (cd upload && sha256sum install.json >> SHA256SUMS)
-          summary="Rolling release $tag of rdp-release-kit, built and tested from $GITHUB_SHA: FreeRDP's SDL3 client for Linux, Windows and macOS, built from our release of FreeRDP master ($freerdp, commit ${freerdp_commit:0:12}, with the fixes upstream has merged since its last release, such as the Opus microphone), each with RDP Kit Client (rdp-kit-client, formerly freerdp-tk: a window to save and open connections) and the Python that runs it, and our xrdp for Debian, Ubuntu and Fedora (Xorg and Wayland sessions: GNOME, KDE, sway), on x86_64 and ARM64. Published once, never replaced. xrdp links x264 (GPL-2.0-or-later) statically: its source, the xrdp source and the kit's build scripts are the \`gpl-source-*.tar.xz\` assets (\`/usr/share/doc/xrdp/NOTICE.x264\` in the package).
+          summary="Rolling release $tag of rdp-release-kit, built and tested from $GITHUB_SHA: FreeRDP's SDL3 client for Linux, Windows and macOS, built from our release of FreeRDP master ($freerdp, commit ${freerdp_commit:0:12}, with the fixes upstream has merged since its last release, such as the Opus microphone), each with RDP Kit Client (rdp-kit-client, formerly freerdp-tk: a window to save and open connections) and the Python that runs it$xrdp_summary
 
           ## Download and run
 
@@ -2348,7 +2407,7 @@ jobs:
           | Windows x86_64 | \`sdl3-freerdp-$tag-windows-x86_64.zip\` | unzip, then double-click \`rdp-kit-client.cmd\` (the old \`freerdp-tk.cmd\` still works; or \`sdl-freerdp.exe /v:server /u:user\`) |
           | Windows ARM64 | \`sdl3-freerdp-$tag-windows-aarch64.zip\` | the same |
           | macOS Apple Silicon | \`sdl3-freerdp-$tag-macos-arm64.tar.xz\` | $mac_start |
-          | xrdp server | see Install xrdp below | |
+          $xrdp_row
           | macOS host Apple Silicon | \`$(cd upload && ls freerdp-host-*-macos-arm64.zip)\` | share a Mac's own screen, the login window included (H.265 from VideoToolbox in hardware, AV1, and AV2 for a client that asks for it first, its sound): unzip, then \`sudo bash ./install-daemon.sh\` (a root LaunchDaemon on 127.0.0.1:3388, its agent at the login window and in each session), then allow Screen & System Audio Recording and Accessibility for \`freerdp-shadow-agent\`; without root, the LaunchAgent app (\`io.github.congzhangzh.freerdp-shadow.plist\`) as before (README.txt; $mac_host_sign; CI installs the daemon mode, the grants and the login window are not testable there) |
           | Windows host x86_64 | \`$host\` | share a Windows PC's own screen (logon and lock screens included, AV2 and AV1, its sound): unzip, then in an administrator's PowerShell \`.\\freerdp-shadow-service.exe install --allow-sas -- /bind-address:127.0.0.1 /port:3388 /gfx-av1 /gfx-av2 -gfx-avc444\` (AV1 only: leave out \`/gfx-av2\`; README.txt) |
           | Windows host ARM64 | \`$host_arm\` | the same, on Windows 11 on ARM (Snapdragon PCs) |
@@ -2359,8 +2418,9 @@ jobs:
 
           $install
 
-          The demo videos (\`xrdp-original-*.mp4\` with xrdp's upstream release as Debian 13 ships it, \`xrdp-gnome*.mp4\`, \`xrdp-kde.mp4\` with this release's xrdp, \`grd-gnome.mp4\`, \`demo.json\`) are this build's web client and xrdp, recorded on throwaway servers: everything shown is synthetic. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."
-          notes=$(build/release-notes.sh "$summary" linux windows macos web xrdp windows_host mac_host linux_host)$'\n\n'"<!-- kit-key: $key -->"
+          The demo videos (\`xrdp-original-*.mp4\` with xrdp's upstream release as Debian 13 ships it, \`xrdp-gnome*.mp4\`, \`xrdp-kde.mp4\` with $xrdp_demo, \`grd-gnome.mp4\`, \`demo.json\`) are this build's web client and $xrdp_demo_short, recorded on throwaway servers: everything shown is synthetic. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."
+          # shellcheck disable=SC2086 # no xrdp product without its packages
+          notes=$(build/release-notes.sh "$summary" linux windows macos web $xrdp_product windows_host mac_host linux_host)$'\n\n'"<!-- kit-key: $key -->"
           LATEST=1 build/publish-prerelease.sh "$tag" "$title" "$notes" upload/*
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       # only with the go named when this run was started; the site workflow's own

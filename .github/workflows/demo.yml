@@ -16,6 +16,10 @@ on:
         description: the kit commit whose pre-releases are recorded
         type: string
         required: true
+      xrdp_newest:
+        description: the kit's xrdp build failed (xrdp is optional), so the xrdp demos record with the newest xrdp pre-release
+        type: boolean
+        default: false
   workflow_dispatch:
   push:
     branches: [demo-ci]
@@ -109,6 +113,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           KIT_COMMIT: ${{ inputs.kit_sha || (github.event_name == 'push' && 'newest') || github.sha }}
+          XRDP_COMMIT: ${{ inputs.xrdp_newest && 'newest' || '' }}
           PODMAN: /usr/local/bin/podman-root
           # Ubuntu's AppArmor profile for rootful podman forbids the mounts
           # systemd makes for its own sandboxes ("Failed to remount root
