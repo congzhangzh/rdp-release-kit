@@ -254,6 +254,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           KIT_COMMIT: ${{ inputs.kit_sha || github.sha }}
           PODMAN: /usr/local/bin/podman-root
+          # as the record job's: podman loads its own AppArmor profile for each container (aa-teardown
+          # does not stop it), which forbids systemd's mounts (the server's container exited at once:
+          # "container state improper" in all 18 entries of kit run 48965738918) and the clipboard's FUSE
+          SERVER_RUN_OPTS: --security-opt apparmor=unconfined
+          DESKTOP_RUN_OPTS: --security-opt apparmor=unconfined
+          WEB_RUN_OPTS: --security-opt apparmor=unconfined
         run: |
           host=$(find dist/host -name 'freerdp-host-*-linux-x86_64.tar.xz' | head -1)
           zip=$(find dist/web -name 'freerdp-web-*.zip' | head -1)

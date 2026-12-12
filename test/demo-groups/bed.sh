@@ -28,6 +28,11 @@
 # entries; off (the default) runs the server with its camera sink off
 # (FREERDP_SHADOW_CAMERA_SINK=off), and the camera and USB entries cannot run. MONITOR=<WxH> the
 # GNOME screen (default 1600x900). PODMAN=<command> another podman (CI: a rootful one).
+# SERVER_RUN_OPTS=<options> adds options to the server's container (CI: --security-opt
+# apparmor=unconfined: Ubuntu's rootful podman puts its own AppArmor profile on the container, which
+# forbids the mounts systemd makes as PID 1, and the container exits at once; aa-teardown does not
+# help, podman loads that profile again for each container). If the container stops, its own log
+# (podman logs) and state go to <out dir>/container.log.
 #
 # The user tester's password: kit-test-pw (synthetic, as the test bed's). The WebTransport
 # certificate hashes the server keeps are copied to <out dir>/webtransport-hashes.json at up.
@@ -40,6 +45,7 @@ MONITOR=${MONITOR:-1600x900}
 ORIGINS=${QUIC_WEB_ORIGIN:-http://127.0.0.1:8199,http://localhost:8199}
 DEVICES=${DEMO_DEVICES:-off}
 PW=kit-test-pw
+read -r -a RUN_OPTS <<< "${SERVER_RUN_OPTS:-}"
 RUN=/run/user/1000
 
 as() {
@@ -59,7 +65,7 @@ up() {
     $PODMAN build -q -t kit-linux-host-test "$KIT/test/linux-host" > "$out/image-build.log" 2>&1 &&
         $PODMAN build -q -t kit-demo-groups-server --build-arg BASE=localhost/kit-linux-host-test "$HERE" \
             >> "$out/image-build.log" 2>&1 || { tail -20 "$out/image-build.log"; die "the images did not build"; }
-    local opts=(--systemd=always --hostname demo-server -v "$archive":/host.tar.xz:ro)
+    local opts=(--systemd=always --hostname demo-server "${RUN_OPTS[@]}" -v "$archive":/host.tar.xz:ro)
     # the file copies of the clipboard group: FreeRDP's clipboard files go through FUSE
     [ -c /dev/fuse ] && opts+=(--device /dev/fuse --cap-add SYS_ADMIN)
     if [ "$DEVICES" = on ]; then
@@ -70,8 +76,19 @@ up() {
         opts+=(--privileged -v /dev:/dev)
     fi
     $PODMAN rm -f "$NAME" > /dev/null 2>&1
-    $PODMAN run -d --name "$NAME" "${opts[@]}" kit-demo-groups-server > /dev/null || die "the container did not start"
+    echo "== bed $NAME: podman run ${opts[*]}" > "$out/container.log"
+    $PODMAN run -d --name "$NAME" "${opts[@]}" kit-demo-groups-server >> "$out/container.log" 2>&1 ||
+        { cat "$out/container.log"; die "the container did not start"; }
+    # a container that stops (systemd as PID 1 failed) says why in its own log: kept, then shown
+    stopped() {
+        [ "$($PODMAN inspect -f '{{.State.Running}}' "$NAME" 2> /dev/null)" = true ] && return 1
+        { echo "== state: $($PODMAN inspect -f '{{.State.Status}} exit {{.State.ExitCode}} {{.State.Error}}' "$NAME" 2>&1)"
+          echo "== podman logs"; $PODMAN logs "$NAME" 2>&1; } >> "$out/container.log"
+        tail -25 "$out/container.log"
+        die "the server's container stopped (its log: $out/container.log)"
+    }
     for _ in $(seq 60); do
+        stopped
         [[ $($PODMAN exec "$NAME" systemctl is-system-running 2> /dev/null) =~ running|degraded ]] && break
         sleep 1
     done

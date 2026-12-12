@@ -20,6 +20,8 @@
 # Out: <out dir>/<entry>.mp4 (the clip at 1080p; record-demos encodes the site's 720p), <entry>-*.png
 # (the screenshots that prove it), checks.txt (PASS/FAIL), page.log, chrome.log. Exit 0 only when every
 # check passed: an entry that fell back, or a form that cannot run here, fails and publishes nothing.
+# WEB_RUN_OPTS=<options> adds options to the client's container (CI: --security-opt apparmor=unconfined,
+# as bed.sh's SERVER_RUN_OPTS).
 set -uo pipefail
 ENTRY=${1:?usage: web-demo.sh <entry> <page dir> <out dir>}
 PAGE=$(realpath "${2:?}")
@@ -38,7 +40,7 @@ $PODMAN image exists "$IMAGE" ||
     { echo "web-demo.sh: the client image did not build" >&2; exit 2; }
 # the server's WebTransport certificate hashes (the whole list the page pins), from the server itself
 $PODMAN exec "$SERVER" cat /home/tester/.config/freerdp/shadow/webtransport/hashes.json > "$OUT/webtransport-hashes.json" 2> /dev/null || true
-opts=()
+read -r -a opts <<< "${WEB_RUN_OPTS:-}"
 # usb: the runner's test device node(s) (CLIENT_DEVICES, record.sh plugs it in), and Chromium's policy that lets
 # the page use it without the chooser (in this client container only; 7531:260 = 1d6b:0104, usbip-device.py's)
 [ -z "${CLIENT_DEVICES:-}" ] || for d in $CLIENT_DEVICES; do opts+=(--device "$d"); done

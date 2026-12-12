@@ -12,6 +12,9 @@
 # Out, per entry: <entry>.mp4 (720p, H.264 CRF 28, as the site's videos), <entry>.jpg (the proof
 # screenshot: the overlay naming the transport or the form), <entry>/ (raw screenshots, the
 # client's logs and numbers, result.txt), and result.txt with every entry's lines.
+# DESKTOP_RUN_OPTS=<options> adds options to the client's container (CI: --security-opt
+# apparmor=unconfined, as bed.sh's SERVER_RUN_OPTS: the clipboard's FUSE mount needs it under
+# Ubuntu's rootful podman profile).
 set -uo pipefail
 KIT=$(cd "$(dirname "$0")/../.." && pwd)
 HERE=$KIT/test/demo-groups
