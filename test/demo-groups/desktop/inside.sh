@@ -328,7 +328,7 @@ camera() {
     kill "$feed" 2> /dev/null   # (by its pid: the recording is an ffmpeg too)
 }
 usb() {
-    # the laptop's USB stick (on the runner: usbip-stick.py on vhci-hcd, 0525:a4a5), redirected:
+    # the laptop's USB stick (on the runner: g_mass_storage on dummy_hcd, 0525:a4a5), redirected:
     # the remote plugs it in (vhci-hcd), GNOME mounts it and opens it in Files, no password
     # by its address (bus:device, hex), not /usb:id: here the remote's copy of the stick is a USB device of
     # this same kernel, 0525:a4a5 too, and /usb:id adds every device with that id as it appears (kit run
