@@ -270,7 +270,8 @@ def make_log(path):
 
     def log(line):
         with lock:
-            out.write(f"{time.strftime('%H:%M:%S')} {line}\n")
+            now = time.time()
+            out.write(f"{time.strftime('%H:%M:%S', time.gmtime(now))}.{int(now * 1000) % 1000:03d} {line}\n")
             out.flush()
     return log
 

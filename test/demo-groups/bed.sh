@@ -136,6 +136,21 @@ except OSError as e: print(\"prime failed:\", e)"
     # the camera's WirePlumber drop-in takes effect at its next start: install --enable-camera restarts
     # people's WirePlumber the same way (rdp_kit_server.camera.restart_wireplumbers)
     [ "$DEVICES" = on ] && as "systemctl --user restart wireplumber.service" >> "$out/units.log" 2>&1
+    # the camera portal's answer, given once as a person gives it at Snapshot's first start ("Allow"): nobody
+    # clicks a dialog in a recording (kit run 48983152023: Snapshot waited on the portal's access dialog and
+    # never opened the camera). Its table "devices", entry "camera", for an app without an id (a host app
+    # started by systemd-run) and for Snapshot's own id
+    if [ "$DEVICES" = on ]; then
+        local app
+        for app in "" org.gnome.Snapshot; do
+            as "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore \
+                --object-path /org/freedesktop/impl/portal/PermissionStore \
+                --method org.freedesktop.impl.portal.PermissionStore.SetPermission devices true camera '$app' \"['yes']\""
+        done >> "$out/devices.log" 2>&1
+        as "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore \
+            --object-path /org/freedesktop/impl/portal/PermissionStore \
+            --method org.freedesktop.impl.portal.PermissionStore.Lookup devices camera" >> "$out/devices.log" 2>&1
+    fi
     # the desktop: no lock, no blank screen, no animations (a recording shows the work, not a fade)
     as "gsettings set org.gnome.desktop.session idle-delay 0; gsettings set org.gnome.desktop.screensaver lock-enabled false; \
         gsettings set org.gnome.desktop.interface enable-animations false; \
