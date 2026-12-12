@@ -63,45 +63,56 @@ prepare() {
     done
 }
 USB_NOTE="A note on the laptop's USB stick, read on the remote desktop."
-# usb_stick on|off: the laptop's USB stick on the runner (CI only: vhci-hcd, the host kernel's), a USB
-# mass-storage device in userspace (usbip-stick.py: 0525:a4a5, a FAT image labelled LAPTOP holding USB_NOTE)
-# plugged into this machine's vhci-hcd. Not the kernel's g_mass_storage: the runner kernel has no dummy_hcd,
-# and on usbip-vudc the gadget stopped answering once redirected (kit run 48981937261). Its log, every
-# control request and SCSI command: <out>/usb/stick-device.log; the steps: <out>/usb/stick.log
+# usb_stick on|off: the laptop's USB stick on the runner (CI only): the kernel's own USB stick gadget
+# (g_mass_storage, 0525:a4a5, a FAT image labelled LAPTOP holding USB_NOTE) on dummy_hcd, a host controller of
+# its own, as a laptop's stick is on the laptop's. Not on vhci-hcd: the remote plugs its copy of the stick into
+# vhci-hcd, and a host controller configures one device at a time (its bandwidth lock is held across
+# SET_CONFIGURATION): the remote's set config waited on the client's, which waited on the remote's lock, 5 s
+# each time (kit runs 48981937261 and 48985861227, usbmon), a deadlock two computers never meet. The runner
+# kernel has no dummy_hcd (# CONFIG_USB_DUMMY_HCD is not set), so it is built here from the kernel's own source
+# of the same version, out of tree, and loaded unsigned (module signatures are not enforced there). Steps and the
+# kernel's lines: <out>/usb/stick.log; every URB: <out>/usb/usbmon.txt
 usb_stick() {
-    local log=$OUT/usb/stick.log img=$OUT/usb/stick.img d
+    local log=$OUT/usb/stick.log img=$OUT/usb/stick.img d build
     if [ "$1" = off ]; then
-        [ -s "$OUT/usb/vhci-port" ] && sudo env GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" python3 -I "$HERE/usbip-stick.py" detach "$(cat "$OUT/usb/vhci-port")" >> "$log" 2>&1
-        [ -s "$OUT/usb/stick.pid" ] && sudo kill "$(cat "$OUT/usb/stick.pid")" >> "$log" 2>&1
+        { sudo rmmod g_mass_storage; sudo rmmod dummy_hcd; } >> "$log" 2>&1
         [ -s "$OUT/usb/usbmon.pid" ] && sudo kill "$(cat "$OUT/usb/usbmon.pid")" >> "$log" 2>&1
         return 0
     fi
     : > "$log"
-    { command -v mkfs.vfat > /dev/null && command -v mcopy > /dev/null; } ||
-        { sudo apt-get update -q && sudo apt-get install -y -q dosfstools mtools; } >> "$log" 2>&1 || return 1
-    rm -f "$img" "$OUT/usb/vhci-port"
+    [ "${GITHUB_ACTIONS:-}" = true ] || { echo "a CI runner only (it loads kernel modules)" >> "$log"; return 1; }
+    { command -v mkfs.vfat > /dev/null && command -v mcopy > /dev/null && [ -d "/lib/modules/$(uname -r)/build" ]; } ||
+        { sudo apt-get update -q && sudo apt-get install -y -q dosfstools mtools "linux-headers-$(uname -r)"; } >> "$log" 2>&1 ||
+        return 1
+    rm -f "$img" "$OUT/usb/stick-node"
     { truncate -s 64M "$img" && mkfs.vfat -n LAPTOP "$img" && printf '%s\n' "$USB_NOTE" > "$OUT/usb/usb-note.txt" &&
         mcopy -i "$img" "$OUT/usb/usb-note.txt" ::/; } >> "$log" 2>&1 || { echo "the stick's image failed" >> "$log"; return 1; }
-    sudo modprobe vhci-hcd >> "$log" 2>&1 || return 1
-    # every URB on every bus, the stick's (1-1) and the remote's copies of it, with their times in µs: when a
-    # request was submitted and when it completed (kit run 48983152023: each of the client's requests reached
-    # the stick 5 s late)
+    if ! sudo modprobe dummy_hcd >> "$log" 2>&1; then
+        # the source of the running kernel's version (7.0.0-1020-azure: v7.0)
+        build=$(mktemp -d "${RUNNER_TEMP:-/tmp}/dummy_hcd.XXXXXX")
+        { echo "== dummy_hcd built for $(uname -r) (lockdown: $(cat /sys/kernel/security/lockdown 2> /dev/null))"
+            curl -fsSL -o "$build/dummy_hcd.c" \
+                "https://raw.githubusercontent.com/torvalds/linux/v$(uname -r | cut -d. -f1-2)/drivers/usb/gadget/udc/dummy_hcd.c" &&
+            printf 'obj-m := dummy_hcd.o\n' > "$build/Makefile" &&
+            make -s -C "/lib/modules/$(uname -r)/build" M="$build" modules &&
+            sudo modprobe udc-core && sudo insmod "$build/dummy_hcd.ko"; } >> "$log" 2>&1 ||
+            { echo "dummy_hcd: no build"; sudo dmesg | tail -10; } >> "$log" 2>&1
+    fi
+    grep -q '^dummy_hcd ' /proc/modules || { echo "no dummy_hcd" >> "$log"; return 1; }
+    # every URB on every bus, the stick's and the remote's copy, with their times in µs
     { sudo modprobe usbmon && sudo bash -c 'cat /sys/kernel/debug/usb/usbmon/0u > "$1" & echo $! > "$2"' _ \
         "$OUT/usb/usbmon.txt" "$OUT/usb/usbmon.pid"; } >> "$log" 2>&1 || echo "no usbmon" >> "$log"
-    # root (vhci-hcd's attach file), in the background for the whole entry; its pid for usb_stick off
-    # (sudo drops the environment: GITHUB_ACTIONS passed on, the script runs on a CI runner only)
-    sudo env GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" bash -c 'echo $$ > "$1"; exec python3 -I "$2" run "$3" "$4" "$5"' _ "$OUT/usb/stick.pid" "$HERE/usbip-stick.py" \
-        "$img" "$OUT/usb/stick-device.log" "$OUT/usb/vhci-port" >> "$log" 2>&1 &
+    sudo modprobe g_mass_storage file="$img" removable=1 >> "$log" 2>&1 || return 1
     for _ in $(seq 40); do
         for d in /sys/bus/usb/devices/*; do
             [ "$(cat "$d/idVendor" 2> /dev/null):$(cat "$d/idProduct" 2> /dev/null)" = 0525:a4a5 ] || continue
             printf '/dev/bus/usb/%03d/%03d\n' "$(cat "$d/busnum")" "$(cat "$d/devnum")" > "$OUT/usb/stick-node"
-            echo "0525:a4a5 at $d (vhci-hcd port $(cat "$OUT/usb/vhci-port" 2> /dev/null)), $(cat "$OUT/usb/stick-node")" >> "$log"
+            echo "0525:a4a5 at $d ($(basename "$(readlink -f "$d/..")") on $(cat "$d/../../uevent" 2> /dev/null | grep -m1 DRIVER)), $(cat "$OUT/usb/stick-node")" >> "$log"
             return 0
         done
         sleep 0.5
     done
-    { echo "0525:a4a5 never listed"; tail -5 "$OUT/usb/stick-device.log"; sudo dmesg | tail -20; } >> "$log" 2>&1
+    { echo "0525:a4a5 never listed"; sudo dmesg | tail -20; } >> "$log" 2>&1
     return 1
 }
 # server_step <entry> <dir>: once the client is connected (inside.sh's client-ready), the remote's
@@ -228,8 +239,7 @@ for entry in "$@"; do
             usb_stick on || { echo "FAIL  usb: no USB stick on this runner (g_mass_storage; $(tail -3 "$OUT/usb/stick.log" | tr '\n' ' '))" | tee -a "$OUT/result.txt"; usb_stick off; status=1; continue; }
             # the laptop's stick only, its own node: the remote's copy of it is a USB device of this same kernel
             # (vhci-hcd), 0525:a4a5 too, and a client that saw it redirected it as well, a loop (kit run 48984407366:
-            # urbdrc's hotplug added the remote's 1-2 as a second stick, its opening held the client's select
-            # configuration 5 s, the remote's set config timed out, then its second copy 1-3 the same, every 5 s)
+            # urbdrc's hotplug added the remote's 1-2 as a second stick, 1-3)
             devopts=(--device "$(cat "$OUT/usb/stick-node")")
             ;;
     esac
