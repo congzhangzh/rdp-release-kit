@@ -24,7 +24,10 @@ toolchain) gets an entry here in the same commit.
   `websocket: { udp: true }`; otherwise it fails at once and the session stays on TCP, so a browser tab
   never sends datagrams through its gateway. The client says it has UDP as
   `Module.freerdpTransports.rdpeudp`. Emscripten reports a UDP socket as always readable, so FreeRDP's UDP
-  thread would never wait; the file makes it readable only with a datagram queued. LibreSSL leaves
+  thread would never wait; the file makes it readable only with a datagram queued. It also answers FreeRDP when
+  it names the connection (`Module.freerdpSocketName`, from the page's socket object): over the installed app's
+  Direct Sockets the stats line then reads "TCP + RDP-UDP (…)", through a gateway still "WebSocket + RDP-UDP",
+  once the pinned FreeRDP asks (FreeRDP branch feature-web-transport-name, the PO's ruling). LibreSSL leaves
   `sources.lock`, since no product uses it now. Sizes (gzip): the Asyncify client 4.78 → 5.71 MB, the
   JSPI client 3.77 → 4.37 MB.
 

@@ -1,7 +1,7 @@
 // The web client's UDP sockets (RDP-UDP, MS-RDPEUDP), linked into sdl-freerdp.js with --post-js
 // by build/build-wasm-client.sh. Emscripten's SOCKFS (src/lib/libsockfs.js, 6.0.13) opens a UDP
 // socket exactly as it opens a TCP one, as a WebSocket to ws://host:port, so a page could not tell
-// them apart. Three changes, for datagram sockets only (SOCK_DGRAM = 2); TCP is untouched:
+// them apart. Changes 1-3 are for datagram sockets only (SOCK_DGRAM = 2); 4 names a TCP one:
 //
 // 1. Opt-in. A datagram socket gets a peer only when the page says it carries UDP:
 //    createFreeRDP({ websocket: { udp: true }, ... }) (the installed app, with Direct Sockets).
@@ -17,6 +17,12 @@
 //    datagram queued (SOCKFS's 'message' event wakes a waiting poll()), or once its peer closed,
 //    when recv() then fails with ENOTCONN (not a transient error for FreeRDP, which gives the
 //    UDP connection up and keeps TCP).
+//
+// 4. The transport's name. FreeRDP names the connection in its stats line (rdpMetrics::Transport,
+//    transport.c) by asking Module.freerdpSocketName(fd) once the socket is open: the name the
+//    page's socket object gives itself in its freerdpTransport property ("TCP" for the installed
+//    app's Direct Sockets, "WebTransport (QUIC)"), or "" for a WebSocket (FreeRDP then says
+//    "WebSocket", as it does with an older page).
 //
 // The client also says which transports it has, as Module.freerdpTransports on the module object
 // createFreeRDP() resolves to (MODULARIZE: there is no global Module): the page passes
@@ -39,6 +45,14 @@
     const peer = ops.getPeer(sock, sock.daddr, sock.dport);
     return !!peer && (peer.socket.readyState === peer.socket.CLOSING ||
                       peer.socket.readyState === peer.socket.CLOSED);
+  };
+
+  Module.freerdpSocketName = (fd) => {
+    const sock = FS.getStream(fd)?.node?.sock;
+    if (!sock) return "";
+    const peer = ops.getPeer(sock, sock.daddr, sock.dport);
+    const name = peer && peer.socket && peer.socket.freerdpTransport;
+    return typeof name === "string" ? name : "";
   };
 
   ops.createPeer = function (sock, addr, port) {
