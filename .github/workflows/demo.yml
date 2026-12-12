@@ -214,7 +214,7 @@ jobs:
       fail-fast: false
       matrix:
         # all of them, or a dispatch's chosen few (inputs.entries)
-        entry: ${{ fromJSON(inputs.entries || '["desktop-tcp", "desktop-udp", "desktop-quic", "web-connect-ws", "web-connect-iwa", "web-connect-wt", "desktop-camera", "desktop-usb", "web-camera", "web-usb", "desktop-clip-text", "desktop-clip-files", "web-clip-text", "web-clip-files", "desktop-stats", "desktop-codecs", "web-stats", "web-codecs"]') }}
+        entry: ${{ fromJSON(inputs.entries || '["desktop-tcp", "desktop-udp", "desktop-quic", "web-connect-ws", "web-connect-iwa", "web-connect-wt", "desktop-camera", "desktop-usb", "desktop-usb-unopenable", "web-camera", "web-usb", "desktop-clip-text", "desktop-clip-files", "web-clip-text", "web-clip-files", "desktop-stats", "desktop-codecs", "web-stats", "web-codecs"]') }}
     runs-on: ubuntu-24.04
     continue-on-error: true
     timeout-minutes: 45
