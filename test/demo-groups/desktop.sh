@@ -112,14 +112,10 @@ server_step() {
     [ -e "$d/client-ready" ] || return 0
     case $entry in
         camera)
-            # Snapshot, opened once the client's camera is the remote's FreeRDP Camera. With exclusive_caps
-            # the FreeRDP Camera offers capture only once the server writes to it, and PipeWire takes a camera
-            # from udev's ID_V4L_CAPABILITIES, set when udev last looked: a change event, so it looks again
+            # Snapshot, opened once the client's camera is the remote's FreeRDP Camera and PipeWire has it
+            # (bed.sh camera)
             sleep 2
-            $PODMAN exec "$BED" bash -c 'udevadm trigger --action=change /sys/class/video4linux/video41 && udevadm settle -t 10;
-                udevadm info -q property /dev/video41 | grep -E "ID_V4L|DEVNAME"' > "$d/camera-server.log" 2>&1
-            sleep 2
-            bed "wpctl status 2> /dev/null | sed -n '/^Video/,/^Settings/p'" >> "$d/camera-server.log" 2>&1
+            BED_NAME=${BED%-server} "$HERE/bed.sh" camera > "$d/camera-server.log" 2>&1
             bed "systemctl --user reset-failed demo-snapshot 2> /dev/null; systemd-run --user --unit=demo-snapshot snapshot" \
                 > /dev/null 2>&1
             sleep 6
@@ -242,6 +238,8 @@ for entry in "$@"; do
     wait $pid
     rc=$?
     server_check "$entry" "$d/result.txt"
+    # the runner's kernel log for the device entries (USB/IP, usb-storage, v4l2loopback): CI only
+    case $entry in camera|usb) sudo dmesg -T 2> /dev/null | tail -150 > "$d/dmesg.txt" ;; esac
     [ "$entry" = usb ] && usb_stick off
     cat "$d/result.txt" >> "$OUT/result.txt" 2> /dev/null
     if [ $rc != 0 ] || ! [ -s "$d/raw.mp4" ] || grep -q '^FAIL' "$d/result.txt"; then

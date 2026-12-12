@@ -14,6 +14,9 @@
 #                                        /home/tester) in the GNOME session (its bus, Wayland)
 #   bed.sh journal                       the server's lines so far (journalctl --user -u freerdp-shadow)
 #   bed.sh eval '<js>'                   GNOME Shell's Eval (window places, the overview), for the drivers
+#   bed.sh camera                        (devices on) the FreeRDP Camera made visible to PipeWire once the
+#                                        server writes it: udev looks again, WirePlumber enumerates again;
+#                                        prints what they see, exit 1 if PipeWire has no FreeRDP Camera
 #   bed.sh scene                         the same moving content for every entry, (re)started: Big
 #                                        Buck Bunny looping in mpv (test/demo-assets.sh's clip, no
 #                                        sound) and a text in Text Editor beside it, GNOME's
@@ -205,8 +208,31 @@ scene() {
     echo "== bed $NAME: scene playing (mpv + Text Editor), overview ${v:-?}"
 }
 
+# camera: with exclusive_caps the FreeRDP Camera (/dev/video41) offers capture only once the server writes
+# to it. udev records a device's capabilities (ID_V4L_CAPABILITIES) when it looks at it, and WirePlumber
+# takes its cameras from udev when it starts: at the bed's start both saw an output device. A change event
+# makes udev look again; WirePlumber, restarted, enumerates again (kit run 48981114894: udev said :capture:
+# after the change, PipeWire still had no camera)
+camera() {
+    $PODMAN exec "$NAME" bash -c 'udevadm trigger --action=change /sys/class/video4linux/video41 && udevadm settle -t 10;
+        udevadm info -q property /dev/video41 | grep -E "ID_V4L|DEVNAME"' 2>&1
+    as "systemctl --user restart wireplumber" 2>&1
+    local v found=0
+    for _ in $(seq 20); do
+        v=$(as "wpctl status 2> /dev/null | sed -n '/^Video/,/^Settings/p'" 2> /dev/null)
+        [[ $v == *"FreeRDP Camera"* ]] && { found=1; break; }
+        sleep 0.5
+    done
+    echo "$v"
+    [ $found = 1 ] && { echo "== PipeWire has the FreeRDP Camera"; return 0; }
+    echo "== PipeWire has no FreeRDP Camera; WirePlumber's last lines:"
+    as "journalctl --user -u wireplumber -n 25 -o cat --no-pager" 2>&1
+    return 1
+}
+
 case ${1:-} in
     up) shift; up "$@" ;;
+    camera) camera ;;
     down) shift; down "$@" ;;
     as) shift; as "$@" ;;
     journal) journal ;;

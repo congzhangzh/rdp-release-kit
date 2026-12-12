@@ -600,6 +600,8 @@ async function camera() {
   await clickOn("#sessionPanel > summary");
   if (!await connect()) return end(1);
   await caption("On the remote desktop: Camera (Snapshot) opens the camera the browser sends");
+  // PipeWire sees the FreeRDP Camera only once the server writes it (bed.sh camera); what it saw, in camera-server.log
+  writeFileSync(join(out, "camera-server.log"), (await server("@camera")).out);
   await server("pkill -x snapshot; (systemd-run --user --unit=demo-cam-$RANDOM snapshot > /dev/null 2>&1)");
   const cam = await waitWindow(/snapshot|Camera/i, 20000);
   if (cam) await place(cam.cls, 360, 60, 880, 700);
