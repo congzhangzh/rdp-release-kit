@@ -24,7 +24,8 @@ PAGE=$(realpath "${3:?the page dir}")
 OUT=${4:-$KIT/dist/demo-groups/$ENTRY}
 rm -rf "$OUT"; mkdir -p "$OUT"; OUT=$(realpath "$OUT")
 export BED_NAME=dg-$ENTRY
-python3 -c 'import json, sys; e = json.load(open(sys.argv[1], encoding="utf-8"))["entries"]; sys.exit(sys.argv[2] not in e)' \
+# a demo ("entries") or a test ("tests": checked, never published)
+python3 -c 'import json, sys; g = json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(sys.argv[2] not in g["entries"] and sys.argv[2] not in g.get("tests", {}))' \
     "$HERE/groups.json" "$ENTRY" || { echo "record.sh: $ENTRY is not in groups.json" >&2; exit 2; }
 
 # the devices, CI only
@@ -35,7 +36,7 @@ cleanup() {
 }
 trap cleanup EXIT
 case $ENTRY in
-*-camera | *-usb)
+*-camera | *-usb | *-usb-*)
     [ "${GITHUB_ACTIONS:-}" = true ] ||
         { echo "record.sh: $ENTRY needs the machine's camera and USB devices: a CI runner only" >&2; exit 2; }
     export DEMO_DEVICES=on ;;
@@ -47,7 +48,7 @@ case $ENTRY in
     command -v v4l2-ctl > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends v4l-utils; } \
         > "$OUT/apt-v4l-utils.log" 2>&1 || { echo "FAIL  v4l-utils (apt: $OUT/apt-v4l-utils.log)" | tee "$OUT/checks.txt"; exit 1; }
     "$KIT/test/linux-camera/module.sh" kernel "$OUT/module" || { echo "FAIL  v4l2loopback" | tee "$OUT/checks.txt"; exit 1; } ;;
-*-usb)
+*-usb | *-usb-*)
     # vhci-hcd before the bed: the server plugs its copy of the client's device in there, and bed.sh up lets the
     # server's user write its attach file only if it exists by then (desktop-usb had none)
     sudo modprobe vhci-hcd || { echo "FAIL  vhci-hcd" | tee "$OUT/checks.txt"; exit 1; } ;;&
@@ -85,6 +86,29 @@ status=$?
 # scene too, which never reaches run/<entry>/result.txt)
 cat "$OUT/run/checks.txt" "$OUT/run/result.txt" > "$OUT/checks.txt" 2> /dev/null
 cat "$OUT/checks.txt"
+# a test: its checks decide and nothing is published. "expect": "fail" with its "signature" (a regex on the checks):
+# that failure is the known one (XFAIL: passes, the bug is still there); passing is news (XPASS: fails, so that
+# someone drops "expect" now that the fix is in); any other failure fails
+if python3 -c 'import json, sys; sys.exit(sys.argv[2] not in json.load(open(sys.argv[1], encoding="utf-8")).get("tests", {}))' \
+    "$HERE/groups.json" "$ENTRY"; then
+    { read -r expect; read -r signature; } < <(python3 -c 'import json, sys
+t = json.load(open(sys.argv[1], encoding="utf-8"))["tests"][sys.argv[2]]
+print(t.get("expect", "")); print(t.get("signature", ""))' "$HERE/groups.json" "$ENTRY")
+    failed=0
+    { [ "$status" -ne 0 ] || grep -q '^FAIL' "$OUT/checks.txt"; } && failed=1
+    if [ "$expect" = fail ]; then
+        [ $failed = 0 ] && { echo "XPASS  $ENTRY: it passes, the fix is in: drop \"expect\" in groups.json tests" | tee -a "$OUT/checks.txt"; exit 1; }
+        [ -n "$signature" ] && grep -qE -- "$signature" "$OUT/checks.txt" &&
+            { echo "XFAIL  $ENTRY: the known failure ($signature)" | tee -a "$OUT/checks.txt"; exit 0; }
+        tail -20 "$OUT/visit.log"
+        echo "FAIL  $ENTRY: not the known failure ($signature)" | tee -a "$OUT/checks.txt"
+        exit 1
+    fi
+    [ $failed = 0 ] && { echo "PASS  $ENTRY: the test" | tee -a "$OUT/checks.txt"; exit 0; }
+    tail -20 "$OUT/visit.log"
+    echo "FAIL  $ENTRY: the test" | tee -a "$OUT/checks.txt"
+    exit 1
+fi
 raw=$OUT/run/$NAME.mp4
 if [ "$status" -ne 0 ] || [ ! -s "$raw" ] || grep -q '^FAIL' "$OUT/checks.txt"; then
     tail -20 "$OUT/visit.log"

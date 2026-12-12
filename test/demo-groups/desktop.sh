@@ -63,7 +63,7 @@ prepare() {
     done
 }
 USB_NOTE="A note on the laptop's USB stick, read on the remote desktop."
-# usb_stick on|off: the laptop's USB stick on the runner (CI only): the kernel's own USB stick gadget
+# usb_stick on|off <entry dir>: the laptop's USB stick on the runner (CI only): the kernel's own USB stick gadget
 # (g_mass_storage, 0525:a4a5, a FAT image labelled LAPTOP holding USB_NOTE) on dummy_hcd, a host controller of
 # its own, as a laptop's stick is on the laptop's. Not on vhci-hcd: the remote plugs its copy of the stick into
 # vhci-hcd, and a host controller configures one device at a time (its bandwidth lock is held across
@@ -73,10 +73,10 @@ USB_NOTE="A note on the laptop's USB stick, read on the remote desktop."
 # of the same version, out of tree, and loaded unsigned (module signatures are not enforced there). Steps and the
 # kernel's lines: <out>/usb/stick.log; every URB: <out>/usb/usbmon.txt
 usb_stick() {
-    local log=$OUT/usb/stick.log img=$OUT/usb/stick.img d build
+    local u=$2 log=$2/stick.log img=$2/stick.img d build
     if [ "$1" = off ]; then
         { sudo rmmod g_mass_storage; sudo rmmod dummy_hcd; } >> "$log" 2>&1
-        [ -s "$OUT/usb/usbmon.pid" ] && sudo kill "$(cat "$OUT/usb/usbmon.pid")" >> "$log" 2>&1
+        [ -s "$u/usbmon.pid" ] && sudo kill "$(cat "$u/usbmon.pid")" >> "$log" 2>&1
         return 0
     fi
     : > "$log"
@@ -84,9 +84,9 @@ usb_stick() {
     { command -v mkfs.vfat > /dev/null && command -v mcopy > /dev/null && [ -d "/lib/modules/$(uname -r)/build" ]; } ||
         { sudo apt-get update -q && sudo apt-get install -y -q dosfstools mtools "linux-headers-$(uname -r)"; } >> "$log" 2>&1 ||
         return 1
-    rm -f "$img" "$OUT/usb/stick-node"
-    { truncate -s 64M "$img" && mkfs.vfat -n LAPTOP "$img" && printf '%s\n' "$USB_NOTE" > "$OUT/usb/usb-note.txt" &&
-        mcopy -i "$img" "$OUT/usb/usb-note.txt" ::/; } >> "$log" 2>&1 || { echo "the stick's image failed" >> "$log"; return 1; }
+    rm -f "$img" "$u/stick-node"
+    { truncate -s 64M "$img" && mkfs.vfat -n LAPTOP "$img" && printf '%s\n' "$USB_NOTE" > "$u/usb-note.txt" &&
+        mcopy -i "$img" "$u/usb-note.txt" ::/; } >> "$log" 2>&1 || { echo "the stick's image failed" >> "$log"; return 1; }
     if ! sudo modprobe dummy_hcd >> "$log" 2>&1; then
         # the source of the running kernel's version (7.0.0-1020-azure: v7.0), pinned by its sha256: code built
         # and loaded into the kernel is only the file we read (a new runner kernel: add its version's line)
@@ -109,13 +109,13 @@ usb_stick() {
     grep -q '^dummy_hcd ' /proc/modules || { echo "no dummy_hcd" >> "$log"; return 1; }
     # every URB on every bus, the stick's and the remote's copy, with their times in µs
     { sudo modprobe usbmon && sudo bash -c 'cat /sys/kernel/debug/usb/usbmon/0u > "$1" & echo $! > "$2"' _ \
-        "$OUT/usb/usbmon.txt" "$OUT/usb/usbmon.pid"; } >> "$log" 2>&1 || echo "no usbmon" >> "$log"
+        "$u/usbmon.txt" "$u/usbmon.pid"; } >> "$log" 2>&1 || echo "no usbmon" >> "$log"
     sudo modprobe g_mass_storage file="$img" removable=1 >> "$log" 2>&1 || return 1
     for _ in $(seq 40); do
         for d in /sys/bus/usb/devices/*; do
             [ "$(cat "$d/idVendor" 2> /dev/null):$(cat "$d/idProduct" 2> /dev/null)" = 0525:a4a5 ] || continue
-            printf '/dev/bus/usb/%03d/%03d\n' "$(cat "$d/busnum")" "$(cat "$d/devnum")" > "$OUT/usb/stick-node"
-            echo "0525:a4a5 at $d ($(basename "$(readlink -f "$d/..")") on $(cat "$d/../../uevent" 2> /dev/null | grep -m1 DRIVER)), $(cat "$OUT/usb/stick-node")" >> "$log"
+            printf '/dev/bus/usb/%03d/%03d\n' "$(cat "$d/busnum")" "$(cat "$d/devnum")" > "$u/stick-node"
+            echo "0525:a4a5 at $d ($(basename "$(readlink -f "$d/..")") on $(cat "$d/../../uevent" 2> /dev/null | grep -m1 DRIVER)), $(cat "$u/stick-node")" >> "$log"
             return 0
         done
         sleep 0.5
@@ -142,7 +142,7 @@ server_step() {
                 if (w.get_wm_class() && w.get_wm_class().toLowerCase().includes('snapshot')) w.move_resize_frame(true, 330, 100, 940, 700); }); 'placed'" \
                 > /dev/null
             ;;
-        usb)
+        usb|usb-unopenable)
             # GNOME mounts the stick and opens it in Files by itself (automount-open); if its automount does
             # not (a headless shell has no seat), the user mounts it with udisksctl, as Files would, and opens it
             local m= by=GNOME dev
@@ -213,10 +213,10 @@ server_check() {
             else no "camera: the remote's FreeRDP Camera is not written and read (open by: ${users:-nobody})"; fi
             bed "systemctl --user stop demo-snapshot" > /dev/null 2>&1
             ;;
-        usb)
+        usb|usb-unopenable)
             # the stick and Files, read by server_step while the stick was plugged in
-            if [ -s "$OUT/usb/usb-checks" ]; then cat "$OUT/usb/usb-checks" >> "$r"
-            else no "usb: the remote's part did not run ($(cat "$OUT/usb/server-wait" 2> /dev/null))"; fi
+            if [ -s "$OUT/$1/usb-checks" ]; then cat "$OUT/$1/usb-checks" >> "$r"
+            else no "usb: the remote's part did not run ($(cat "$OUT/$1/server-wait" 2> /dev/null))"; fi
             # without a password: no polkit authentication was asked for (GNOME's dialog)
             if $PODMAN exec "$BED" journalctl -b --no-pager -o cat 2> /dev/null | grep -q -i -E 'polkit.*(authentication|auth_admin)|Authentication is required'; then
                 no "usb: a password was asked for"
@@ -244,7 +244,7 @@ for entry in "$@"; do
     # the devices: CI only (a v4l2loopback camera, a kernel USB gadget: the host's own kernel)
     devopts=()
     case $entry in
-        camera|usb)
+        camera|usb|usb-unopenable)
             if [ "${GITHUB_ACTIONS:-}" != true ]; then
                 echo "FAIL  $entry: CI only (its device is the host kernel's, shared with this computer's desktop)" |
                     tee -a "$OUT/result.txt"
@@ -255,12 +255,12 @@ for entry in "$@"; do
     esac
     case $entry in
         camera) devopts=(--device /dev/video40) ;;
-        usb)
-            usb_stick on || { echo "FAIL  usb: no USB stick on this runner (g_mass_storage; $(tail -3 "$OUT/usb/stick.log" | tr '\n' ' '))" | tee -a "$OUT/result.txt"; usb_stick off; status=1; continue; }
+        usb|usb-unopenable)
+            usb_stick on "$d" || { echo "FAIL  $entry: no USB stick on this runner (g_mass_storage; $(tail -3 "$d/stick.log" | tr '\n' ' '))" | tee -a "$OUT/result.txt"; usb_stick off "$d"; status=1; continue; }
             # the laptop's stick only, its own node: the remote's copy of it is a USB device of this same kernel
             # (vhci-hcd), 0525:a4a5 too, and a client that saw it redirected it as well, a loop (kit run 48984407366:
             # urbdrc's hotplug added the remote's 1-2 as a second stick, 1-3)
-            devopts=(--device "$(cat "$OUT/usb/stick-node")")
+            devopts=(--device "$(cat "$d/stick-node")")
             ;;
     esac
     $PODMAN run --rm --name "${BED%-server}-desktop-$entry" --network container:"$BED" \
@@ -268,13 +268,13 @@ for entry in "$@"; do
         -v "$CLIENT":/client.tar.xz:ro -v "$HERE/desktop/inside.sh":/inside.sh:ro -v "$d":/out \
         kit-demo-groups-desktop bash /inside.sh "$entry" > "$d/run.log" 2>&1 &
     pid=$!
-    case $entry in camera|usb) server_step "$entry" "$d" ;; esac
+    case $entry in camera|usb|usb-unopenable) server_step "$entry" "$d" ;; esac
     wait $pid
     rc=$?
     server_check "$entry" "$d/result.txt"
     # the runner's kernel log for the device entries (USB/IP, usb-storage, v4l2loopback): CI only
-    case $entry in camera|usb) sudo dmesg -T 2> /dev/null | tail -150 > "$d/dmesg.txt" ;; esac
-    [ "$entry" = usb ] && usb_stick off
+    case $entry in camera|usb|usb-unopenable) sudo dmesg -T 2> /dev/null | tail -150 > "$d/dmesg.txt" ;; esac
+    case $entry in usb|usb-unopenable) usb_stick off "$d" ;; esac
     cat "$d/result.txt" >> "$OUT/result.txt" 2> /dev/null
     if [ $rc != 0 ] || ! [ -s "$d/raw.mp4" ] || grep -q '^FAIL' "$d/result.txt"; then
         echo "FAIL  $entry: no video (rc $rc)" | tee -a "$OUT/result.txt"

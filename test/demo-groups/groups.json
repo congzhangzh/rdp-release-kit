@@ -126,5 +126,13 @@
    "title": "HEVC, AV1 and AV2 in 4:2:0 and 4:4:4",
    "caption": "Six forms, each asked for strictly and encoded in software on the server; the overlay names each."
   }
+ },
+ "tests": {
+  "desktop-usb-unopenable": {
+   "_": "A test, not a demo (never published; run by a dispatch's entries): a USB device the client should redirect but cannot open. The client must log it and live on, the session too (desktop/inside.sh usb_unopenable).",
+   "expect": "fail",
+   "signature": "usb-unopenable: the client is gone",
+   "why": "FreeRDP before 4443235c88: udev_free after a failed open counts a request queue never made and aborts the client (kit run 48985200296). With a client that has the fix this test reports XPASS: then drop expect and signature, and add it to demo.yml's default list."
+  }
  }
 }

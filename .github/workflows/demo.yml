@@ -280,8 +280,9 @@ jobs:
           [ -z "$client" ] || export CLIENT_ARCHIVE=$PWD/$client
           test/demo-groups/record.sh "${{ matrix.entry }}" "$host" dist/page
       # the video for publish (demo-*: only when every check passed, record.sh writes demo.json last), the logs apart
+      # (a test of groups.json "tests" publishes nothing: no demo.json)
       - uses: actions/upload-artifact@v7
-        if: success()
+        if: success() && hashFiles(format('dist/demo-groups/{0}/demo.json', matrix.entry)) != ''
         with:
           name: demo-group-${{ matrix.entry }}
           path: |

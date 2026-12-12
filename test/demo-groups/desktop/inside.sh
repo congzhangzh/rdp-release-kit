@@ -53,7 +53,7 @@ mkdir -p /tmp/wlog
 # environment; an export in camera() or usb() never reached it)
 case $ENTRY in
     camera) WLOG_FILTER="$WLOG_FILTER,com.freerdp.channels.rdpecam-device.client:DEBUG,com.freerdp.channels.rdpecam.client:DEBUG" ;;
-    usb) WLOG_FILTER="$WLOG_FILTER,com.freerdp.channels.urbdrc.client:DEBUG" ;;
+    usb|usb-unopenable) WLOG_FILTER="$WLOG_FILTER,com.freerdp.channels.urbdrc.client:DEBUG" ;;
 esac
 case $ENTRY in
     clip-*) TERM_GEOMETRY=86x70+1630+0 ;;
@@ -344,10 +344,42 @@ usb() {
     sleep 3
     disconnect
 }
+# a test, not a demo (groups.json "tests"): a matching USB device the client cannot open. The remote's copy of the
+# stick (vhci-hcd, 0525:a4a5 too) appears to this client as a second device with the stick's id, one it has no node
+# for (this container holds only the stick's): /usb:id adds it and its open fails. The client must log that and
+# live on, the session too (FreeRDP 4443235c88; before it, udev_free after the failed open aborted the client, kit
+# run 48985200296)
+usb_unopenable() {
+    local seen= f0 f1
+    connect usb-unopenable /usb:id:0525:a4a5
+    for _ in $(seq 40); do
+        grep -q 'libusb_open \[b=' /tmp/wlog/*.log 2> /dev/null && { seen=1; break; }
+        pgrep -x sdl-freerdp > /dev/null || break
+        sleep 0.5
+    done
+    if [ -n "$seen" ]; then pass "usb-unopenable: the client tried the device it cannot open, and logged it"
+    else fail "usb-unopenable: no failed open logged (the case did not happen)"; fi
+    f0=$(last '.counters.RDPGFX_FRAMES_DECODED // 0')
+    sleep 10
+    if pgrep -x sdl-freerdp > /dev/null; then pass "usb-unopenable: the client lives on"
+    else
+        fail "usb-unopenable: the client is gone ($(grep -h -m1 -E 'signal|backtrace|abort' /tmp/wlog/*.log 2> /dev/null | cut -c1-200))"
+        cat /tmp/wlog/*.log > "$OUT/client-usb-unopenable.log" 2> /dev/null
+    fi
+    f1=$(last '.counters.RDPGFX_FRAMES_DECODED // 0')
+    if [ "${f1:-0}" -gt "${f0:-0}" ] 2> /dev/null; then pass "usb-unopenable: the picture goes on ($f0 → $f1 frames in 10 s)"
+    else fail "usb-unopenable: the picture stopped (${f0:-0} → ${f1:-0} frames in 10 s)"; fi
+    # the stick itself, on the remote (desktop.sh's server step: mounted, its file read, Files)
+    server_step usb-unopenable || { disconnect; finish; }
+    sleep 3
+    shot usb-unopenable
+    disconnect
+}
 
 case $ENTRY in
     camera) camera ;;
     usb) usb ;;
+    usb-unopenable) usb_unopenable ;;
     tcp) transport tcp '^TCP$' ;;
     # TCP + UDP: the RDP-UDP tunnel carries the dynamic channels (the picture among them)
     udp) transport udp 'RDP-UDP|UDP' /multitransport:udp-preferred ;;
