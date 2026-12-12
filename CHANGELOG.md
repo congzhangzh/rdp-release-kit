@@ -13,6 +13,25 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-12
 
+- **FreeRDP release-20261212.6, freerdp-web 20261212.3** (one batch, one round). FreeRDP .6 = .4 + 10:
+  windows keep their monitors across connects and a new GNOME session starts with its client's monitors (.5);
+  the shadow paces the graphics pipeline in bytes once a queue shows and sends it after the other channels, so
+  sound and acknowledgements go first on a slow link (bed at 190 kbit/s: frames in flight 8 → 1-2, the
+  acknowledgement delay 4-14 s → 1.6-8 s, sound steady); a client whose QUIC connection gets no answer within
+  5 s of its first request goes on over TCP and says why (it used to wait forever); a never-seen certificate
+  is called new, a changed one changed (the two texts were swapped); the shadow's TLS key is 0600 in a 0700
+  folder; a USB device the client matches but can't open no longer aborts the client; the QUIC handshake logs
+  its peer and ALPN; the web client's connection is named as its page names it ("TCP + RDP-UDP" in the
+  installed app). freerdp-web 20261212.3: the installed app tries WebTransport first, then Direct TCP, said
+  in plain words; RDP-UDP beside TCP through Direct Sockets; "UDP blocked, using TCP only" when it is; the
+  Direct toggle keeps the typed Server; the Save bar names the files.
+- **The demo groups record all 18 entries on the CI runner**, the camera and USB ones included: the camera is
+  primed and WirePlumber watches it as `rdp-kit-server install --enable-camera` sets it up (seat monitoring
+  off), the portal's camera answer is given at bed up, the USB stick is the kernel's g_mass_storage on its own
+  dummy_hcd (built on the runner from a sha256-pinned source; a shared vhci controller deadlocked
+  SET_CONFIGURATION), and the client redirects it by address. A test entry, `desktop-usb-unopenable`, proves
+  the client lives on with a device it can't open (dispatch only, not published).
+
 - **The web client speaks RDP's UDP, for the installed web app** (the owner's yes, "installed app, yes",
   for the demo entry "web iwa native tcp udp"). The web client moves from LibreSSL to OpenSSL 3.5.10,
   as the Windows client did on 2026-11-30, because FreeRDP builds RDP-UDP (MS-RDPEUDP, MS-RDPEMT) with
