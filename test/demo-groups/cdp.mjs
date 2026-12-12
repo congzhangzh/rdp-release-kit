@@ -49,7 +49,7 @@ export async function start(out, { flags = [], port = 9348, label = "", kit = ""
       shots.push({ file, t: m.params.metadata.timestamp });
       send("Page.screencastFrameAck", { sessionId: m.params.sessionId }).catch(() => {});
     }
-    if (m.method && /^(Page\.downloadProgress|Browser\.download)/.test(m.method)) events.push(m);
+    if (m.method && /^(Page\.downloadProgress|Page\.fileChooserOpened|Browser\.download)/.test(m.method)) events.push(m);
   });
   const ev = async expression => {
     const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true });
@@ -129,7 +129,8 @@ export async function start(out, { flags = [], port = 9348, label = "", kit = ""
     ":": { key: ":", code: "Semicolon", vk: 186, text: ":", shift: true }, "!": { key: "!", code: "Digit1", vk: 49, text: "!", shift: true },
     Escape: { key: "Escape", code: "Escape", vk: 27 }, Meta: { key: "Meta", code: "MetaLeft", vk: 91 },
     Control: { key: "Control", code: "ControlLeft", vk: 17 }, Shift: { key: "Shift", code: "ShiftLeft", vk: 16 },
-    Tab: { key: "Tab", code: "Tab", vk: 9 },
+    Tab: { key: "Tab", code: "Tab", vk: 9 }, Home: { key: "Home", code: "Home", vk: 36 }, End: { key: "End", code: "End", vk: 35 }, Alt: { key: "Alt", code: "AltLeft", vk: 18 },
+    PrintScreen: { key: "PrintScreen", code: "PrintScreen", vk: 44 },
   };
   const keyOf = ch => KEYS[ch] || (/[a-z]/.test(ch) ? { key: ch, code: "Key" + ch.toUpperCase(), vk: ch.toUpperCase().charCodeAt(0), text: ch }
     : /[A-Z]/.test(ch) ? { key: ch, code: "Key" + ch, vk: ch.charCodeAt(0), text: ch, shift: true }
@@ -150,7 +151,7 @@ export async function start(out, { flags = [], port = 9348, label = "", kit = ""
   // a chord into the remote desktop: chord("Control", "v"), chord("Meta"), chord("Control", "Shift", "c")
   async function chord(...names) {
     const ks = names.map(n => KEYS[n] || keyOf(n));
-    const bit = { Control: 2, Shift: 8, Meta: 4 };
+    const bit = { Alt: 1, Control: 2, Shift: 8, Meta: 4 };
     let mods = 0;
     for (const [i, k] of ks.entries()) {
       mods |= bit[names[i]] || 0;

@@ -6,7 +6,7 @@
 // and proves itself from the client's own reading (the page's Info panel) or from the server (the remote
 // clipboard, the file on its disk), never by a caption alone. A check that fails ends the entry with a FAIL:
 // nothing is published under a label the picture does not prove (no silent fallback).
-import { appendFileSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { start, sleep } from "./cdp.mjs";
 
@@ -68,11 +68,11 @@ const { ev, caption, clickOn, typeInPage, waitFor, shot, send } = S;
 // Chrome's own prompts a user answers once (Local Network Access before a connection to 127.0.0.1 from an app,
 // the clipboard): granted for the page's origin over the browser's protocol, and the caption says so
 async function grant(origin, names) {
-  const got = [];
-  for (const n of names) {
-    try { await send("Browser.grantPermissions", { origin, permissions: [n] }); got.push(n); } catch (e) { note(`no permission ${n} in this Chrome: ${e.message}`); }
-  }
-  return got;
+  // grantPermissions replaces the origin's whole set: find the names this Chrome knows, then grant them together
+  const known = [];
+  for (const n of names) await send("Browser.grantPermissions", { origin, permissions: [n] }).then(() => known.push(n), e => note(`no permission ${n} in this Chrome: ${e.message}`));
+  if (known.length) await send("Browser.grantPermissions", { origin, permissions: known });
+  return known;
 }
 const end = async code => {
   try { await S.finish(code === 0 ? video : null); } catch (e) { console.error(String(e)); code = 1; }
@@ -120,12 +120,15 @@ const info = async () => {
   const t = await ev("document.getElementById('infoTable')?.innerText || ''");
   return Object.fromEntries(t.split("\n").map(l => l.split("\t")).filter(c => c.length >= 2).map(c => [c[0].trim(), c.slice(1).join(" ").trim()]));
 };
-async function openInfo() {
-  if (await ev("!document.getElementById('info').hidden")) return true;
-  // the toolbar hides itself in a session: rest the pointer at the top edge first (app.js showToolbar)
+// the toolbar hides itself in a session: rest the pointer at the top edge first (app.js showToolbar)
+async function toolbar(sel) {
   await S.moveTo(960, 2, 500); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 960, y: 2 });
   await waitFor("!document.body.classList.contains('tbhide')", 4000, 100);
-  await clickOn("#tbInfo");
+  await clickOn(sel);
+}
+async function openInfo() {
+  if (await ev("!document.getElementById('info').hidden")) return true;
+  await toolbar("#tbInfo");
   return waitFor("!document.getElementById('info').hidden && document.getElementById('infoTable').rows.length > 3", 8000, 200);
 }
 // rows of the Info panel ringed in the recording (and the screenshot): the panel redraws every second
@@ -256,8 +259,14 @@ const wtUrl = extra => `${PAGE}?fs=0${extra ? "&extra=" + encodeURIComponent(ext
 // the moving content, the same in every part (the bed's: text and video); none when the bed has no command
 // (bed.sh scene: Big Buck Bunny looping in mpv beside a text in Text Editor, GNOME's overview hidden)
 async function moving() {
+  // a clean Text Editor (no drafts from an earlier visit on this server), then the scene
+  await server("pkill -x gnome-text-editor; rm -rf ~/.local/share/org.gnome.TextEditor ~/.local/state/org.gnome.TextEditor; true");
   const r = await server("@scene");
   check("the moving content plays (bed.sh scene)", r.code === 0, r.out.trim().split("\n").pop());
+  // side by side, the same in every entry: the video left, the text right (mpv's --geometry is not kept on Wayland)
+  await place("mpv", 40, 70, 880, 495);
+  await place("org.gnome.TextEditor", 960, 70, 600, 495);
+  await sleep(800);
 }
 const rate = async () => { const v = (await info())["Video codecs"] || ""; const m = /(\d+)\/s (\d+) kbit\/s/.exec(v); return m ? { fps: +m[1], kbit: +m[2], v } : { fps: 0, kbit: 0, v }; };
 
@@ -336,6 +345,235 @@ async function codecs() {
   return end(!failed ? 0 : 1);
 }
 
-const ENTRIES = { "stats": stats, "codecs": codecs, "connect-wt": connectWT, "connect-ws": connectWS, "connect-iwa": connectIWA };
+// ---- Clipboard ---------------------------------------------------------------------------------
+// GNOME Shell's Eval (the bed runs it --unsafe-mode): the windows on the remote desktop, and a layout
+async function shell(js) {
+  const r = await server(`gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval '${js}'`);
+  const m = /^\(true, '(.*)'\)\s*$/s.exec(r.out.trim());
+  return m ? m[1].replace(/\\'/g, "'").replace(/\\\\/g, "\\") : null;
+}
+// (Eval answers with its value as JSON)
+const windows = async () => JSON.parse(await shell(`global.get_window_actors().map(a => { const w = a.meta_window, r = w.get_frame_rect();
+  return { cls: w.get_wm_class(), title: w.get_title(), x: r.x, y: r.y, w: r.width, h: r.height }; })`) || "[]");
+const place = (cls, x, y, w, h) => shell(`global.get_window_actors().map(a => a.meta_window).filter(w => w.get_wm_class() == "${cls}")
+  .map(w => { w.unmaximize?.(3); w.move_resize_frame(false, ${x}, ${y}, ${w}, ${h}); w.activate(global.get_current_time()); return 1; }).length`);
+const closeWindows = re => shell(`global.get_window_actors().map(a => a.meta_window).filter(w => ${re}.test(w.get_title() || "") || ${re}.test(w.get_wm_class() || ""))
+  .map(w => { w.delete(global.get_current_time()); return 1; }).length`);
+const focused = async () => JSON.parse(await shell(`global.display.focus_window ? global.display.focus_window.get_wm_class() : ""`) || '""');
+const waitWindow = async (re, ms = 20000) => {
+  for (let t = 0; t < ms; t += 500) { const w = (await windows()).find(w => re.test(w.cls || "") || re.test(w.title || "")); if (w) return w; await sleep(500); }
+  return null;
+};
+// a point of the remote desktop (1600 x 900 here) on the page's canvas
+async function toPage(x, y) {
+  const c = await ev(`(() => { const r = document.getElementById("canvas").getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; })()`);
+  const sw = +(process.env.DEMO_SERVER_W || 1600), sh = +(process.env.DEMO_SERVER_H || 900), k = Math.min(c.w / sw, c.h / sh);
+  const ox = c.l + (c.w - sw * k) / 2, oy = c.t + (c.h - sh * k) / 2;
+  return { x: Math.round(ox + x * k), y: Math.round(oy + y * k) };
+}
+const clickRemote = async (x, y, opts) => { const p = await toPage(x, y); await S.click(p.x, p.y, opts); };
+// "This computer" panel, top left: what the visitor's own clipboard holds (text or a picture)
+const LOCAL_PANEL = `(() => { let p = document.getElementById("demoLocal"); if (!p) { p = document.createElement("div"); p.id = "demoLocal";
+  p.style.cssText = "position:fixed;left:18px;top:92px;z-index:2147483646;pointer-events:none;width:360px;padding:10px 14px;border-radius:8px;" +
+    "background:rgba(250,250,250,.96);color:#111;font:500 16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.45)";
+  document.documentElement.append(p); }
+  window.__local = (title, text, src) => { p.replaceChildren(Object.assign(document.createElement("b"), { textContent: title }));
+    if (text) p.append(Object.assign(document.createElement("div"), { textContent: text, style: "margin-top:6px;white-space:pre-wrap;font:500 15px/1.35 monospace" }));
+    if (src) p.append(Object.assign(document.createElement("img"), { src, style: "display:block;margin-top:8px;max-width:330px;max-height:200px;border:1px solid #999" }));
+    p.style.display = title ? "" : "none"; return true; }; return true; })()`;
+const local = async (title, text = "", src = "") => { await ev(LOCAL_PANEL); return ev(`window.__local(${JSON.stringify(title)}, ${JSON.stringify(text)}, ${JSON.stringify(src)})`); };
+// a PNG's size from its header, on the server (no "file" there): "<w> x <h>", or ""
+const pngSize = async src => {
+  const b = (await server(`${src} 2> /dev/null | head -c 24 | od -An -tu1 -j16 -N8`)).out.trim().split(/\s+/).map(Number);
+  return b.length === 8 && b.every(x => x >= 0) ? `${((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0} x ${((b[4] << 24) | (b[5] << 16) | (b[6] << 8) | b[7]) >>> 0}` : "";
+};
+const until = async (fn, ms = 20000) => { for (let t = 0; t < ms; t += 500) { const v = await fn(); if (v) return v; await sleep(500); } return null; };
+
+async function clipText() {
+  const origin = "http://127.0.0.1:8199";
+  // the browser asks the visitor once to let the page read the clipboard: allowed (as test-clip.mjs does)
+  const got = await grant(origin, ["clipboardReadWrite", "clipboardSanitizedWrite"]);
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  if (!await load(wtUrl(""))) return end(1);
+  check("clipboard permission for the page (a visitor answers the browser's question once)",
+    (await ev(`navigator.permissions.query({ name: "clipboard-read" }).then(r => r.state)`)) === "granted", got.join(", "));
+  await S.record();
+  await caption("The clipboard, both ways: FreeRDP Web and a FreeRDP shadow server (GNOME, Wayland)");
+  if (!await connect()) return end(1);
+  await moving();
+  const ed = await waitWindow(/TextEditor|text-editor/i);
+  if (!check("Text Editor is on the remote desktop", !!ed, ed && `${ed.w}x${ed.h} at ${ed.x},${ed.y}`)) return end(1);
+  await sleep(1500);
+
+  // 1. text: this computer -> the remote desktop
+  const t1 = "Copied on this computer at " + new Date().toISOString().slice(11, 19);
+  await caption("Copied on this computer: a line of text");
+  await ev(`navigator.clipboard.writeText(${JSON.stringify(t1)}).then(() => true)`);
+  await local("This computer's clipboard", t1);
+  const there = await until(async () => (await server("wl-paste -n -t text/plain 2> /dev/null")).out.trim() === t1, 15000);
+  check("text, this computer -> the remote desktop: GNOME's clipboard holds it (wl-paste)", !!there, t1);
+  await clickRemote(ed.x + ed.w / 2, ed.y + ed.h - 60);
+  await S.chord("Control", "End"); await S.typeRemote("\n"); await S.chord("Control", "v");
+  await caption("Pasted in Text Editor on the remote desktop: Ctrl+V");
+  await sleep(3000);
+  await shot(join(out, "clip-text-to-remote.png"));
+
+  // 2. text: the remote desktop -> this computer
+  const t2 = "copied in gnome " + new Date().toISOString().slice(11, 19).replace(/:/g, "-");
+  await caption("Now the other way: a line typed and copied in GNOME");
+  await S.typeRemote("\n" + t2, 70);
+  await S.chord("Shift", "Home"); await sleep(300); await S.chord("Control", "c");
+  const back = await until(async () => (await ev(`navigator.clipboard.readText().catch(() => "")`)) === t2, 15000);
+  check("text, the remote desktop -> this computer: the browser's clipboard holds it", !!back, t2);
+  await local("This computer's clipboard", back ? t2 : "(nothing arrived)");
+  await caption("Arrived on this computer: paste it anywhere here");
+  await sleep(3500);
+  await shot(join(out, "clip-text-to-local.png"));
+
+  // 3. a picture: this computer -> the remote desktop, pasted in Files as a new file and opened
+  await caption("A picture copied on this computer");
+  const png = await ev(`(async () => { const c = new OffscreenCanvas(480, 270), g = c.getContext("2d");
+    const grad = g.createLinearGradient(0, 0, 480, 270); grad.addColorStop(0, "#2f6fde"); grad.addColorStop(1, "#ffb703");
+    g.fillStyle = grad; g.fillRect(0, 0, 480, 270); g.fillStyle = "#fff"; g.font = "bold 44px sans-serif"; g.fillText("FreeRDP Web", 40, 120);
+    g.font = "28px sans-serif"; g.fillText("a picture from this computer", 40, 170);
+    const blob = await c.convertToBlob({ type: "image/png" });
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    const b = new Uint8Array(await blob.arrayBuffer()); let s = ""; for (const x of b) s += String.fromCharCode(x); return "data:image/png;base64," + btoa(s); })()`);
+  await local("This computer's clipboard", "a picture, 480 × 270", png);
+  const types = await until(async () => { const t = (await server("wl-paste -l 2> /dev/null")).out; return /image\/png/.test(t) && t; }, 15000);
+  check("picture, this computer -> the remote desktop: GNOME's clipboard offers image/png (wl-paste -l)", !!types, (types || "").trim().replace(/\n/g, " "));
+  await server("mkdir -p ~/Pictures/pasted && rm -f ~/Pictures/pasted/* && (systemd-run --user --unit=demo-files-$RANDOM nautilus --new-window ~/Pictures/pasted > /dev/null 2>&1)");
+  if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", 960, 70, 600, 495);
+  await sleep(1500);
+  const files = await waitWindow(/Nautilus/i);
+  if (files) await clickRemote(files.x + files.w / 2 + 120, files.y + files.h - 90);
+  await S.chord("Control", "v");
+  await caption("Pasted in Files on the remote desktop: a new picture file");
+  const pasted = await until(async () => { const r = (await server("ls ~/Pictures/pasted 2> /dev/null")).out.trim(); return r && r; }, 12000);
+  const fsize = pasted ? await pngSize(`cat ~/Pictures/pasted/*.png`) : "";
+  check("picture: pasted in Files as a new PNG file, 480 x 270", fsize === "480 x 270", `${pasted || "nothing"}: ${fsize}`);
+  if (pasted) await server(`(systemd-run --user --unit=demo-view-$RANDOM loupe ~/Pictures/pasted/*.png > /dev/null 2>&1)`);
+  const view = pasted ? await waitWindow(/Loupe|Image Viewer/i, 15000) : null;
+  if (view) await place("org.gnome.Loupe", 960, 70, 600, 495);
+  await caption("Opened on the remote desktop");
+  await sleep(3500);
+  await shot(join(out, "clip-picture-to-remote.png"));
+
+  // 4. a picture: the remote desktop -> this computer: GNOME's screenshot of a window (Alt+Print) puts it on
+  // GNOME's clipboard as image data (Image Viewer's Ctrl+C copies a file instead: the files entry)
+  await server("pkill -x loupe");
+  const vid = await waitWindow(/^mpv$/);
+  await caption("Now the other way: on the remote desktop, a screenshot of the video window (Alt+Print) goes to GNOME's clipboard");
+  if (vid) await clickRemote(vid.x + vid.w / 2, vid.y + vid.h / 2);
+  await sleep(800);
+  await S.chord("Alt", "PrintScreen");
+  const remoteSize = await until(async () => { const t = (await server("wl-paste -l 2> /dev/null")).out; if (!/image\/png/.test(t)) return null;
+    const z = await pngSize("wl-paste -t image/png"); return z && z !== "480 x 270" ? z : null; }, 10000);
+  check("picture copied on the remote desktop: GNOME's clipboard holds it", !!remoteSize, remoteSize || (await server("wl-paste -l")).out.trim().replace(/\n/g, " "));
+  const [rw, rh] = (remoteSize || "0 x 0").split(" x ").map(Number);
+  const img = await until(async () => ev(`navigator.clipboard.read().then(async items => { for (const i of items) if (i.types.includes("image/png")) {
+    const b = await i.getType("image/png"), bm = await createImageBitmap(b), u = new Uint8Array(await b.arrayBuffer()); let s = ""; for (const x of u) s += String.fromCharCode(x);
+    return bm.width === ${rw} && bm.height === ${rh} ? { w: bm.width, h: bm.height, src: "data:image/png;base64," + btoa(s) } : null; } return null; }).catch(() => null)`), 15000);
+  check(`picture, the remote desktop -> this computer: the browser's clipboard holds the remote picture (${remoteSize})`, !!img && rw > 0, img ? `${img.w} x ${img.h}` : "none");
+  if (img) await local("This computer's clipboard", `a picture, ${img.w} × ${img.h}`, img.src);
+  await caption("Arrived on this computer");
+  await sleep(4000);
+  await shot(join(out, "clip-picture-to-local.png"));
+  await local("");
+  await disconnect();
+  return end(!failed ? 0 : 1);
+}
+
+// Files both ways. A browser takes a file to the session from the toolbar's Files (or a drop on the page), not
+// from this computer's own clipboard; a file from the session comes with the page's Save bar: into a folder the
+// visitor picks where the browser can (File System Access), else as a download (this headless Chromium has no
+// pickers, as Firefox and Safari: a download)
+async function clipFiles() {
+  const origin = "http://127.0.0.1:8199";
+  await grant(origin, ["clipboardReadWrite", "clipboardSanitizedWrite"]);
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  const downloads = join(out, "downloads"); mkdirSync(downloads, { recursive: true });
+  await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads, eventsEnabled: true });
+  await send("Page.setInterceptFileChooserDialog", { enabled: true });
+  // Save into a folder needs the browser's own picker (File System Access), which DevTools can open but not
+  // answer: the page here saves as it does in Firefox and Safari, which have no picker: a download
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: "delete self.showSaveFilePicker; delete self.showDirectoryPicker; delete self.showOpenFilePicker;" });
+  if (!await load(wtUrl(""))) return end(1);
+  note("this page's folder pickers (File System Access): " + await ev("typeof showDirectoryPicker === 'function' ? 'yes' : 'none, as in Firefox and Safari: the Save bar downloads'"));
+  await S.record();
+  await caption("Files, both ways: FreeRDP Web and a FreeRDP shadow server (GNOME, Wayland)");
+  if (!await connect()) return end(1);
+  await moving();
+  await sleep(1000);
+
+  // 1. a file from this computer to the remote desktop
+  const up = join(out, "upload"); mkdirSync(up, { recursive: true });
+  const name = "notes-from-this-computer.txt";
+  const text = `Notes from this computer\nsent at ${new Date().toISOString().slice(0, 19)}Z\nthrough FreeRDP Web's Files button.\n`;
+  writeFileSync(join(up, name), text);
+  await local("This computer: " + name, text);
+  await caption("Files on the toolbar: a browser sends a file you pick (or drop on the page), not this computer's clipboard");
+  S.events.length = 0;
+  await toolbar("#tbFiles");
+  const chooser = await until(async () => S.events.find(e => e.method === "Page.fileChooserOpened"), 8000);
+  if (!check("the toolbar's Files opens the file chooser", !!chooser, chooser ? chooser.params.mode : "no chooser")) return end(1);
+  await send("DOM.setFileInputFiles", { files: [join(up, name)], backendNodeId: chooser.params.backendNodeId });
+  const listed = await until(async () => { const t = (await server("wl-paste -l 2> /dev/null")).out; return /uri-list|gnome-copied-files|portal\.files/.test(t) && t; }, 15000);
+  check("the file is on GNOME's clipboard (wl-paste -l)", !!listed, (listed || "").trim().replace(/\n/g, " "));
+  await server("rm -rf ~/Documents/arrived; mkdir -p ~/Documents/arrived; pkill -x nautilus; (systemd-run --user --unit=demo-files-$RANDOM nautilus --new-window ~/Documents/arrived > /dev/null 2>&1)");
+  if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", 960, 70, 600, 495);
+  await sleep(1500);
+  let fw = await waitWindow(/Nautilus/i);
+  if (fw) await clickRemote(fw.x + fw.w / 2 + 120, fw.y + fw.h - 90);
+  await caption("Pasted in Files on the remote desktop: Ctrl+V");
+  await S.chord("Control", "v");
+  const arrived = await until(async () => { const r = await server(`cat ~/Documents/arrived/${name} 2> /dev/null`); return r.code === 0 && r.out === text; }, 20000);
+  check("the file arrived on the remote desktop, the same bytes (cat)", !!arrived, `~/Documents/arrived/${name}`);
+  if (arrived) {
+    await server(`(systemd-run --user --unit=demo-open-$RANDOM gnome-text-editor --new-window ~/Documents/arrived/${name} > /dev/null 2>&1)`);
+    await sleep(2500);
+    await shell(`global.get_window_actors().map(a => a.meta_window).filter(w => w.get_title().startsWith("${name}"))
+      .map(w => { w.move_resize_frame(false, 960, 330, 600, 300); w.activate(global.get_current_time()); return 1; }).length`);
+  }
+  await caption("Opened on arrival, in Text Editor on the remote desktop");
+  await sleep(4000);
+  await shot(join(out, "clip-files-to-remote.png"));
+
+  // 2. a file from the remote desktop to this computer
+  const rname = "report-from-gnome.txt";
+  const rtext = `A report written on the remote desktop\n${new Date().toISOString().slice(0, 19)}Z, GNOME on Wayland\n`;
+  await server(`rm -rf ~/Documents/from-gnome; mkdir -p ~/Documents/from-gnome; echo ${Buffer.from(rtext).toString("base64")} | base64 -d > ~/Documents/from-gnome/${rname}; pkill -x nautilus; (systemd-run --user --unit=demo-files-$RANDOM nautilus --new-window ~/Documents/from-gnome > /dev/null 2>&1)`);
+  await closeWindows(`/^${name.replace(/[.]/g, "\\.")}/`);
+  check("the remote file is there", (await server(`cat ~/Documents/from-gnome/${rname}`)).out === rtext);
+  if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", 960, 70, 600, 495);
+  await sleep(1500);
+  fw = await waitWindow(/Nautilus/i);
+  await local("");
+  await caption("Now the other way: a file copied in Files on the remote desktop (Ctrl+C)");
+  if (fw) await clickRemote(fw.x + fw.w / 2 + 120, fw.y + fw.h - 90);
+  await sleep(500);
+  check("Files has the focus on the remote desktop", (await focused()) === "org.gnome.Nautilus", await focused());
+  await S.chord("Control", "a"); await sleep(400); await S.chord("Control", "c");
+  const bar = await waitFor("!document.getElementById('filesBar').hidden && document.getElementById('filesText').innerText", 15000, 300);
+  check("the page's Save bar offers the copied file", !!bar && bar.includes(`1 file, ${Buffer.byteLength(rtext)} B`), bar || "no bar");
+  await caption("The page's Save bar: Save");
+  await sleep(2000);
+  S.events.length = 0;
+  await clickOn("#filesSave");
+  await sleep(3000);
+  note("after Save: " + JSON.stringify(S.events.map(e => [e.method, e.params?.mode || e.params?.state || e.params?.suggestedFilename])) +
+    " | bar: " + await ev("document.getElementById('filesText')?.innerText"));
+  const got = await until(async () => existsSync(join(downloads, rname)) && readFileSync(join(downloads, rname), "utf8") === rtext, 20000);
+  check("saved on this computer as a download, the same bytes", !!got, join("downloads", rname));
+  if (got) await local("This computer, Downloads: " + rname, rtext);
+  await caption("Saved on this computer as a download, and opened (Chrome and Edge can also save into a folder you pick)");
+  await sleep(4500);
+  await shot(join(out, "clip-files-to-local.png"));
+  await local("");
+  await disconnect();
+  return end(!failed ? 0 : 1);
+}
+
+const ENTRIES = { "clip-files": clipFiles, "clip-text": clipText, "stats": stats, "codecs": codecs, "connect-wt": connectWT, "connect-ws": connectWS, "connect-iwa": connectIWA };
 if (!ENTRIES[entry]) { check(`the entry ${entry} is written`, false, "not yet"); await end(1); }
 await ENTRIES[entry]();
