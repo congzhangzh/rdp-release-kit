@@ -151,6 +151,8 @@ up() {
 
 down() {
     local out=${1:-$KIT/dist/demo-groups/bed}
+    # a second down (record.sh's exit trap after its own down) must not write empty logs over the first's
+    $PODMAN container exists "$NAME" || { echo "== bed $NAME: already down"; return 0; }
     mkdir -p "$out"
     journal > "$out/server.log" 2> /dev/null
     as "journalctl --user -o short-monotonic --no-pager" > "$out/session.log" 2> /dev/null
