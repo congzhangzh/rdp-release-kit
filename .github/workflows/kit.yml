@@ -2018,8 +2018,9 @@ jobs:
   # a push that only moves the freerdp_web pin builds the web client, not a release)
   demo:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    # build: the Linux client the RDP Kit Client release video unpacks
-    needs: [build, wasm, xrdp-release, pipewire-xrdp-release]
+    # build: the Linux client the RDP Kit Client release video unpacks; linux-host: the server of shadow-multimon
+    # and of the demo groups (their jobs download its artifact; without the wait they raced it)
+    needs: [build, wasm, xrdp-release, pipewire-xrdp-release, linux-host]
     permissions:
       contents: write
     uses: ./.github/workflows/demo.yml

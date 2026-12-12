@@ -200,9 +200,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.kit_sha || github.sha }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
+      # the scene's clip (bed.sh scene plays test/demo-assets.sh's); Node and Chromium are the client container's
       - name: Cache the media the demo plays
         uses: actions/cache@v6
         with:
