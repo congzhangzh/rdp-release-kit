@@ -94,8 +94,10 @@ usb_stick() {
         "$img" "$OUT/usb/stick-device.log" "$OUT/usb/vhci-port" >> "$log" 2>&1 &
     for _ in $(seq 40); do
         for d in /sys/bus/usb/devices/*; do
-            [ "$(cat "$d/idVendor" 2> /dev/null):$(cat "$d/idProduct" 2> /dev/null)" = 0525:a4a5 ] &&
-                { echo "0525:a4a5 at $d (vhci-hcd port $(cat "$OUT/usb/vhci-port" 2> /dev/null))" >> "$log"; return 0; }
+            [ "$(cat "$d/idVendor" 2> /dev/null):$(cat "$d/idProduct" 2> /dev/null)" = 0525:a4a5 ] || continue
+            printf '/dev/bus/usb/%03d/%03d\n' "$(cat "$d/busnum")" "$(cat "$d/devnum")" > "$OUT/usb/stick-node"
+            echo "0525:a4a5 at $d (vhci-hcd port $(cat "$OUT/usb/vhci-port" 2> /dev/null)), $(cat "$OUT/usb/stick-node")" >> "$log"
+            return 0
         done
         sleep 0.5
     done
@@ -224,7 +226,11 @@ for entry in "$@"; do
         camera) devopts=(--device /dev/video40) ;;
         usb)
             usb_stick on || { echo "FAIL  usb: no USB stick on this runner (g_mass_storage; $(tail -3 "$OUT/usb/stick.log" | tr '\n' ' '))" | tee -a "$OUT/result.txt"; usb_stick off; status=1; continue; }
-            devopts=(--privileged -v /dev/bus/usb:/dev/bus/usb)
+            # the laptop's stick only, its own node: the remote's copy of it is a USB device of this same kernel
+            # (vhci-hcd), 0525:a4a5 too, and a client that saw it redirected it as well, a loop (kit run 48984407366:
+            # urbdrc's hotplug added the remote's 1-2 as a second stick, its opening held the client's select
+            # configuration 5 s, the remote's set config timed out, then its second copy 1-3 the same, every 5 s)
+            devopts=(--device "$(cat "$OUT/usb/stick-node")")
             ;;
     esac
     $PODMAN run --rm --name "${BED%-server}-desktop-$entry" --network container:"$BED" \
