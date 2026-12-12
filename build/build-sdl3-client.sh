@@ -127,6 +127,12 @@ if [ "$(cat "$WORK/stamp/va-shim" 2> /dev/null)" != "$VASHIM_ID" ]; then
     echo "$VASHIM_ID" > "$WORK/stamp/va-shim"
 fi
 
+# libpng, for the clipboard's images (WINPR_UTILS_IMAGE_PNG), in the host and the client: a
+# desktop's applications copy and paste PNG, RDP carries a bitmap (CF_DIB). Without it the
+# client could not turn a copied PNG into the bitmap a server asks for, and offered a picture
+# from the server as BMP only, which browsers do not paste (demo groups, 2026-12-12)
+cmake_dep libpng -DPNG_SHARED=OFF -DPNG_STATIC=ON -DPNG_TESTS=OFF -DPNG_TOOLS=OFF
+
 # --- HOST=1: the shadow server, its package; then done
 if [ -n "${HOST:-}" ]; then
     # libaom, the AV1 encoder (its decoder stays: FreeRDP's av1.c includes
@@ -156,10 +162,6 @@ if [ -n "${HOST:-}" ]; then
         meson install -C "$WORK/build/libei" >> "$WORK/log/libei.log" 2>&1
         stamp libei
     fi
-
-    # libpng, for the clipboard's images (WINPR_UTILS_IMAGE_PNG): a desktop's
-    # applications copy PNG, an RDP client asks for a bitmap
-    cmake_dep libpng -DPNG_SHARED=OFF -DPNG_STATIC=ON -DPNG_TESTS=OFF -DPNG_TOOLS=OFF
 
     # The shadow server's virtual camera (WITH_SHADOW_CAMERA, FreeRDP's server/shadow/camera): a
     # client's camera (MS-RDPECAM) written to a v4l2loopback device. It decodes H.264 with
@@ -655,6 +657,7 @@ configure "$WORK/build/freerdp" env PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig" \
     -DWITH_GFX_AV2=ON -DWITH_AVM=ON \
     -DWITH_SYSTEMD=OFF -DWITH_UNICODE_BUILTIN=ON -DWITH_INTERNAL_MD4=ON \
     -DWITH_INTERNAL_RC4=ON -DWITH_SSO_MIB=OFF -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON \
+    -DWINPR_UTILS_IMAGE_PNG=ON \
     -DWITH_MANPAGES=OFF "${CAMERA_CLIENT_OPTS[@]}" "${UDP_CLIENT_OPTS[@]}" "${DEV[@]}" \
     "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
 quic_cache_check "$WORK/build/freerdp"
@@ -690,6 +693,10 @@ for found in "CHANNEL_URBDRC_CLIENT:BOOL=ON" "LIBUSB_1_LIBRARY:FILEPATH=$DEPS/li
     grep -q -x -F "$found" "$WORK/build/freerdp/CMakeCache.txt" ||
         { echo "freerdp: no $found in its CMake cache, no USB (log/freerdp.log)" >&2; exit 1; }
 done
+# the clipboard's pictures in PNG through our static libpng (above), never the image's
+grep -q -x -F "WINPR_UTILS_IMAGE_PNG:BOOL=ON" "$WORK/build/freerdp/CMakeCache.txt" &&
+    grep -q -E "^PNG_LIBRARY[A-Z_]*:FILEPATH=$DEPS/" "$WORK/build/freerdp/CMakeCache.txt" ||
+    { echo "freerdp: not our static libpng, no PNG on the clipboard (log/freerdp.log)" >&2; exit 1; }
 # the same pkg-config view as the configure (/deps only): ninja re-runs CMake from this call's
 # environment after a CMakeLists change in a local SRC_freerdp, and would find the host's
 # wayland-client without it
@@ -729,8 +736,8 @@ if readelf -d "$PKG/bin/sdl-freerdp" | grep -E '\(NEEDED\).*\[(libva|libva-drm|l
     echo "freerdp: sdl-freerdp links libva or NVIDIA's libraries (loaded at run time only)" >&2
     exit 1
 fi
-licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson libfuse \
-    libusb
+licenses "$PKG/licenses" freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm libpng zlib jansson \
+    libfuse libusb
 # its LICENSE points at this file, which licenses() does not match
 cp "$WORK/src/libfuse/LGPL2.txt" "$PKG/licenses/libfuse/"
 # FFmpeg: its LICENSE.md and the LGPL 2.1 it is built under; the GPL and LGPL 3 texts of its
@@ -760,7 +767,7 @@ check_launcher "$PKG"
     manifest_kit_line
     manifest_upstream_line
     echo "sources (sources.lock):"
-    for name in freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm zlib jansson libfuse ffmpeg \
+    for name in freerdp sdl3 sdl3_ttf freetype openssl ${QUIC:+ngtcp2} opus dav1d avm libpng zlib jansson libfuse ffmpeg \
         nv-codec-headers; do
         printf '  %-9s %-8s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
     done
