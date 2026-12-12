@@ -602,6 +602,9 @@ async function camera() {
   await caption("On the remote desktop: Camera (Snapshot) opens the camera the browser sends");
   // PipeWire has the FreeRDP Camera (the bed set it up as rdp-kit-server does): bed.sh camera checks it, into camera-server.log
   writeFileSync(join(out, "camera-server.log"), (await server("@camera")).out);
+  // the desktop, not the overview (the shell starts in it): under the overview Snapshot stayed on its spinner and
+  // never asked for the camera (kit run 48984407366), while desktop-camera, its overview hidden, streamed
+  note("overview before Snapshot: visible " + await shell("Main.overview.hide(); Main.overview.visible"));
   await server("pkill -x snapshot; (systemd-run --user --unit=demo-cam-$RANDOM snapshot > /dev/null 2>&1)");
   const cam = await waitWindow(/snapshot|Camera/i, 20000);
   if (cam) await place(cam.cls, 360, 60, 880, 700);
