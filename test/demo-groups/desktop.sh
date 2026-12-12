@@ -167,6 +167,21 @@ server_step() {
             sleep 3
             bedjs "global.get_window_actors().forEach(a => { const w = a.meta_window; \
                 if (w.get_title() === 'LAPTOP') w.move_resize_frame(true, 330, 150, 940, 560); }); 'placed'" > /dev/null
+            # read while the stick is still plugged in: the client's disconnect unplugs it, and server_check runs
+            # after that (kit run 48986660704: Files showed usb-note.txt on LAPTOP, the checks found nothing)
+            local files=0
+            for _ in $(seq 20); do
+                bedjs "global.get_window_actors().filter(a => a.meta_window.get_title() === 'LAPTOP').length" |
+                    grep -q "'[1-9]" && { files=1; break; }
+                sleep 0.5
+            done
+            {
+                if [ "$(bed "cat /run/media/tester/LAPTOP/usb-note.txt" 2> /dev/null)" = "$USB_NOTE" ]; then
+                    echo "PASS  usb: the laptop's USB stick is mounted on the remote, its file read ($(cat "$d/server-wait"))"
+                else echo "FAIL  usb: the laptop's USB stick is not mounted on the remote ($(cat "$d/server-wait"))"; fi
+                if [ $files = 1 ]; then echo "PASS  usb: Files opened it"
+                else echo "FAIL  usb: Files did not open the stick"; fi
+            } > "$d/usb-checks"
             ;;
     esac
     touch "$d/server-ready"
@@ -199,12 +214,9 @@ server_check() {
             bed "systemctl --user stop demo-snapshot" > /dev/null 2>&1
             ;;
         usb)
-            if [ "$(bed "cat /run/media/tester/LAPTOP/usb-note.txt" 2> /dev/null)" = "$USB_NOTE" ]; then
-                ok "usb: the laptop's USB stick is mounted on the remote, its file read"
-            else no "usb: the laptop's USB stick is not mounted on the remote ($(cat "$OUT/usb/server-wait" 2> /dev/null))"; fi
-            if [ -n "$(bedjs "global.get_window_actors().filter(a => a.meta_window.get_title() === 'LAPTOP').length" | grep -o "'[1-9]")" ]; then
-                ok "usb: Files opened it"
-            else no "usb: Files did not open the stick"; fi
+            # the stick and Files, read by server_step while the stick was plugged in
+            if [ -s "$OUT/usb/usb-checks" ]; then cat "$OUT/usb/usb-checks" >> "$r"
+            else no "usb: the remote's part did not run ($(cat "$OUT/usb/server-wait" 2> /dev/null))"; fi
             # without a password: no polkit authentication was asked for (GNOME's dialog)
             if $PODMAN exec "$BED" journalctl -b --no-pager -o cat 2> /dev/null | grep -q -i -E 'polkit.*(authentication|auth_admin)|Authentication is required'; then
                 no "usb: a password was asked for"
