@@ -10,3 +10,8 @@ FROM ${BASE}
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         nautilus gnome-text-editor loupe snapshot mpv wl-clipboard gvfs usbutils \
     && rm -rf /var/lib/apt/lists/*
+# the USB entries: the desktop's user mounts a stick without a password (its session is not a seat's active one,
+# which udisks2 asks for); this throwaway test bed only
+RUN printf '%s\n' 'polkit.addRule(function (action, subject) {' \
+        '    if (subject.user == "tester" && action.id.indexOf("org.freedesktop.udisks2.") == 0) return polkit.Result.YES;' \
+        '});' > /etc/polkit-1/rules.d/50-demo-bed.rules
