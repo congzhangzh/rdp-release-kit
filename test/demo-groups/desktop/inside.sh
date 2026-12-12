@@ -49,6 +49,12 @@ cd /root || exit 1
 export WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=/tmp/wlog \
     WLOG_FILTER=com.freerdp.client.sdl.cliprdr:DEBUG,com.freerdp.channels.cliprdr.client:DEBUG
 mkdir -p /tmp/wlog
+# a device entry's channel at DEBUG: set before the terminal starts (the client takes the terminal's
+# environment; an export in camera() or usb() never reached it)
+case $ENTRY in
+    camera) WLOG_FILTER="$WLOG_FILTER,com.freerdp.channels.rdpecam-device.client:DEBUG,com.freerdp.channels.rdpecam.client:DEBUG" ;;
+    usb) WLOG_FILTER="$WLOG_FILTER,com.freerdp.channels.urbdrc.client:DEBUG" ;;
+esac
 case $ENTRY in
     clip-*) TERM_GEOMETRY=86x70+1630+0 ;;
     *) TERM_GEOMETRY=210x6+0+972 ;;
@@ -312,7 +318,6 @@ camera() {
         > "$OUT/camera-feed.log" 2>&1 &
     local feed=$!
     sleep 2
-    export WLOG_FILTER="$WLOG_FILTER,com.freerdp.channels.rdpecam-device.client:DEBUG,com.freerdp.channels.rdpecam.client:DEBUG"
     connect camera /dvc:rdpecam || finish
     server_step camera || { disconnect; finish; }
     sleep 8
@@ -324,8 +329,6 @@ camera() {
 usb() {
     # the laptop's USB stick (on the runner: usbip-stick.py on vhci-hcd, 0525:a4a5), redirected:
     # the remote plugs it in (vhci-hcd), GNOME mounts it and opens it in Files, no password
-    # urbdrc's every request and libusb's answer, in the client's log (a control transfer that times out)
-    export WLOG_FILTER="$WLOG_FILTER,com.freerdp.channels.urbdrc.client:DEBUG"
     connect usb /usb:id:0525:a4a5 || finish
     server_step usb || { disconnect; finish; }
     sleep 6

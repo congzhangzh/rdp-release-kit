@@ -73,6 +73,7 @@ usb_stick() {
     if [ "$1" = off ]; then
         [ -s "$OUT/usb/vhci-port" ] && sudo env GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" python3 -I "$HERE/usbip-stick.py" detach "$(cat "$OUT/usb/vhci-port")" >> "$log" 2>&1
         [ -s "$OUT/usb/stick.pid" ] && sudo kill "$(cat "$OUT/usb/stick.pid")" >> "$log" 2>&1
+        [ -s "$OUT/usb/usbmon.pid" ] && sudo kill "$(cat "$OUT/usb/usbmon.pid")" >> "$log" 2>&1
         return 0
     fi
     : > "$log"
@@ -82,6 +83,11 @@ usb_stick() {
     { truncate -s 64M "$img" && mkfs.vfat -n LAPTOP "$img" && printf '%s\n' "$USB_NOTE" > "$OUT/usb/usb-note.txt" &&
         mcopy -i "$img" "$OUT/usb/usb-note.txt" ::/; } >> "$log" 2>&1 || { echo "the stick's image failed" >> "$log"; return 1; }
     sudo modprobe vhci-hcd >> "$log" 2>&1 || return 1
+    # every URB on every bus, the stick's (1-1) and the remote's copies of it, with their times in µs: when a
+    # request was submitted and when it completed (kit run 48983152023: each of the client's requests reached
+    # the stick 5 s late)
+    { sudo modprobe usbmon && sudo bash -c 'cat /sys/kernel/debug/usb/usbmon/0u > "$1" & echo $! > "$2"' _ \
+        "$OUT/usb/usbmon.txt" "$OUT/usb/usbmon.pid"; } >> "$log" 2>&1 || echo "no usbmon" >> "$log"
     # root (vhci-hcd's attach file), in the background for the whole entry; its pid for usb_stick off
     # (sudo drops the environment: GITHUB_ACTIONS passed on, the script runs on a CI runner only)
     sudo env GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" bash -c 'echo $$ > "$1"; exec python3 -I "$2" run "$3" "$4" "$5"' _ "$OUT/usb/stick.pid" "$HERE/usbip-stick.py" \
