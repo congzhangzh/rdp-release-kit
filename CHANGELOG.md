@@ -13,6 +13,14 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-13
 
+- **FreeRDP release-20261213.2, freerdp-web 20261213.2: video keeps up on a slow link; a pin is a pin.** On a slow link
+  (measured at 190 kbit/s, 180 ms, TCP, 5120x1600 HEVC 4:4:4) the shadow lowers the picture's quality within the form the
+  user chose and refines it when the screen is still (or every second while busy): a small change reaches the screen in
+  2.2 s instead of 32 s, sound in about 1 s on average instead of 30 s, no freezes (0 of 49 periods, before 37 of 37). AV1
+  and AV2 follow the link on TCP too; Opus steps from 96 to 32 kbit/s below 1 Mbit/s; a fast link stays as it was. The X11
+  shadow turns the horizontal wheel the way the client turned it. A pinned certificate fingerprint now wins over the known
+  hosts store: a wrong pin refuses the connection even for a stored, CA-valid or /cert:ignore'd certificate (before, a
+  stored certificate connected). The page's check knows the transport mode (freerdp-web 20261213.2).
 - **FreeRDP release-20261213.1, freerdp-web 20261213.1: one transport choice of four** (Boss Cong: "a force mode … easy
   debug and easy understand"). `/transport:auto|quic|tcp+udp|tcp`: Auto tries QUIC first and goes on over TCP after 5 s
   without an answer, saying why; a named mode is kept or the connection ends with the reason, never another transport, no
