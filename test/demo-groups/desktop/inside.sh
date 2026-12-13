@@ -217,8 +217,11 @@ LAPTOP_NOTE="A note written on the laptop: copied here, pasted in Files on the r
 
 clip_text() {
     # its width is this run's (PICTURE_W, from desktop.sh): what the remote pastes must be it,
-    # not a picture an earlier run left on a clipboard
-    ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=${PICTURE_W:-480}x270" -vf "drawtext=text='a picture on the laptop':fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6:x=(w-tw)/2:y=h-50" \
+    # not a picture an earlier run left on a clipboard. testsrc2 makes only even widths (an odd one came out a pixel
+    # narrower: kit run 49077834161 asked 503, made a 502-wide PNG, sent a 502-wide DIB, "found: 502x270"; every
+    # earlier pass had an even width): the next even width, in RGB, cropped to the exact one (proven for 481-511)
+    local w=${PICTURE_W:-480}
+    ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=$(( (w + 1) / 2 * 2 ))x270" -vf "format=rgb24,crop=$w:270:0:0,drawtext=text='a picture on the laptop':fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6:x=(w-tw)/2:y=h-50" \
         -frames:v 1 /root/laptop-picture.png
     clip_connect clip-text
     # 1. text, laptop -> remote: copied in the terminal, pasted in Text Editor (saved: checked there)
