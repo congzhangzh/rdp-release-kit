@@ -13,6 +13,11 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-13
 
+- **FreeRDP release-20261213.3: no frozen client after a QUIC drop; a fresh picture when a decoder falls back.** When a
+  QUIC session ends, its connection now closes, so the client reconnects at once instead of waiting on a dead
+  connection; a write no longer erases a read's "try again" (the "error 11" that ended sessions). A client whose
+  hardware decoder fails mid-stream asks for a fresh picture, and the server sends one. A slow browser no longer pulls
+  a fast link's quality down, and the shadow builds without the Azure encoder.
 - **FreeRDP release-20261213.2, freerdp-web 20261213.2: video keeps up on a slow link; a pin is a pin.** On a slow link
   (measured at 190 kbit/s, 180 ms, TCP, 5120x1600 HEVC 4:4:4) the shadow lowers the picture's quality within the form the
   user chose and refines it when the screen is still (or every second while busy): a small change reaches the screen in
