@@ -28,9 +28,11 @@
 // createFreeRDP() resolves to (MODULARIZE: there is no global Module): the page passes
 // /multitransport:udp only to a client with RDP-UDP (without it, /multitransport is a plain switch
 // and :udp fails the command line). The build links this file only into a client built
-// WITH_RDPEUDP (build-wasm-client.sh checks both); quic becomes true with WITH_QUIC.
+// WITH_RDPEUDP (build-wasm-client.sh checks both); quic becomes true with WITH_QUIC. mode: the client
+// takes /transport:auto|quic|tcp+udp|tcp (FreeRDP release-20261213.1 on): the page then passes the
+// mode the user chose instead of /multitransport:udp, and a forced TCP + RDP-UDP needs it.
 (function () {
-  if (typeof Module !== "undefined") Module.freerdpTransports = { rdpeudp: true, quic: false };
+  if (typeof Module !== "undefined") Module.freerdpTransports = { rdpeudp: true, quic: false, mode: true };
   if (typeof SOCKFS === "undefined" || !SOCKFS.websocket_sock_ops) return;
   const DGRAM = 2;
   const POLLIN = 1, POLLOUT = 4, POLLERR = 8, POLLHUP = 16, POLLRDNORM = 64;
