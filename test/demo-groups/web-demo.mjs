@@ -212,8 +212,10 @@ async function connectWS() {
   await typeForm();
   await clickOn("#advancedPanel > summary");
   await sleep(600);
-  await caption("Advanced: Transport WebSocket, through the gateway 127.0.0.1:3390");
-  await ev("(() => { const s = document.getElementById('transport'); s.value = 'websocket'; s.dispatchEvent(new Event('change', { bubbles: true })); return s.value; })()");
+  await caption("Advanced: Transport TCP only, through the gateway 127.0.0.1:3390");
+  // the page's modes (web 20261213): auto, quic, tcp+udp, tcp; a value with no option leaves the select empty
+  const mode = await ev("(() => { const s = document.getElementById('transport'); s.value = 'tcp'; s.dispatchEvent(new Event('change', { bubbles: true })); return s.value; })()");
+  if (!check("Advanced: Transport TCP only", mode === "tcp", JSON.stringify(mode))) return end(1);
   await clickOn("#gateway"); await ev("document.getElementById('gateway').select(), true");
   await typeInPage("127.0.0.1:3390", 60);
   await ev("document.getElementById('gateway').dispatchEvent(new Event('change', { bubbles: true })), true");
@@ -222,7 +224,8 @@ async function connectWS() {
   if (!await connect()) return end(1);
   await caption("Connected: WebSocket to the gateway, TCP from there to port 3388");
   await sleep(3000);
-  const ok = await proveTransport(/^WebSocket gateway$/, /WebTransport/, "WebSocket gateway");
+  // the row names the way, then the mode in its own brackets: chosen by the user, "(forced)"
+  const ok = await proveTransport(/^WebSocket gateway \(forced\)$/, /WebTransport/, "WebSocket gateway (forced)");
   const ws = await server("true");   // (the rpc works; the gateway's own log is the client's)
   if (existsSync(join(out, "websockify.log"))) {
     const log = readFileSync(join(out, "websockify.log"), "utf8");
@@ -265,7 +268,8 @@ async function connectIWA() {
   await caption("Connected: the app's own connection to port 3388, TCP and RDP-UDP");
   await sleep(3000);
   // the app's own sockets (Direct Sockets): TCP, and RDP-UDP beside it (FreeRDP 20261212.6's web client; kit run
-  // 48990784648 showed it, the check still asked for "direct TCP (IWA)")
+  // 48990784648 showed it, the check then asked for "direct TCP (IWA)"). A prefix: the page adds the mode, " (auto)"
+  // (web 20261213). Not "direct TCP (IWA)": that is the app's fallback when RDP-UDP did not come up, a failure here
   const ok = await proveTransport(/^TCP \+ RDP-UDP \(installed app, Direct Sockets\)/, /WebSocket|WebTransport/, "TCP + RDP-UDP (installed app, Direct Sockets)");
   await disconnect();
   return end(ok && !failed ? 0 : 1);

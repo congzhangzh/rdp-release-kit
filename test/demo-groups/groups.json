@@ -47,7 +47,7 @@
  "entries": {
   "web-connect-ws": {
    "title": "Web page, WebSocket through a gateway",
-   "caption": "FreeRDP Web in a browser, with websockify beside it as the gateway: the page speaks WebSocket to the gateway, which speaks TCP to the FreeRDP shadow server's port 3388 (GNOME on Wayland). Advanced: Transport WebSocket, the gateway's address. The stats panel's Transport row says it: WebSocket gateway. For a network that lets no UDP through, or a browser without WebTransport.",
+   "caption": "FreeRDP Web in a browser, with websockify beside it as the gateway: the page speaks WebSocket to the gateway, which speaks TCP to the FreeRDP shadow server's port 3388 (GNOME on Wayland). Advanced: Transport TCP only, the gateway's address. The stats panel's Transport row says it: WebSocket gateway (forced). For a network that lets no UDP through, or a browser without WebTransport.",
    "poster": "connect-ws-transport.png"
   },
   "web-connect-iwa": {
