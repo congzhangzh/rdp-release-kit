@@ -89,6 +89,17 @@ process.on("unhandledRejection", async e => { check("the visit ran", false, Stri
 async function load(url) {
   await send("Page.navigate", { url });
   await sleep(1500);
+  // cross-origin isolation comes from the page's service worker (coi-serviceworker: a static server sends no
+  // COOP/COEP): on a fresh profile it registers, then reloads the page once. When that reload comes before the
+  // worker controls the page, the page stays not isolated and never asks again (kit run 49008073143, web-camera:
+  // "SharedArrayBuffer transfer requires self.crossOriginIsolated", twice); the worker is installed by then, so the
+  // next visit is isolated. Before the recording starts: up to two more visits, each noted
+  for (let visit = 2; visit <= 3; visit++) {
+    if (await waitFor("self.crossOriginIsolated === true", 20000, 300)) break;
+    note(`the page is not cross-origin isolated after 20 s (its service worker's first reload came too early): visit ${visit}`);
+    await send("Page.navigate", { url });
+    await sleep(1500);
+  }
   const ok = await waitFor("self.crossOriginIsolated === true && document.getElementById('status')?.textContent === 'ready'", 180000, 300);
   await S.overlay();
   return check("the page is ready (cross-origin isolated, the client loaded)", !!ok, await ev("location.href"));
