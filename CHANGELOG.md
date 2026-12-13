@@ -11,6 +11,19 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-13
+
+- **FreeRDP release-20261213.1, freerdp-web 20261213.1: one transport choice of four** (Boss Cong: "a force mode … easy
+  debug and easy understand"). `/transport:auto|quic|tcp+udp|tcp`: Auto tries QUIC first and goes on over TCP after 5 s
+  without an answer, saying why; a named mode is kept or the connection ends with the reason, never another transport, no
+  retry and no auto-reconnect after a refusal. The connection's name ends with the mode, "(forced)" or "(auto: why)", and
+  each connect logs "transport: asked <mode>, got <name>" (a second line when RDP-UDP comes up). The page offers the same
+  four (a mode this browser can't do is greyed with the reason); the browser client says it takes /transport
+  (`Module.freerdpTransports.mode`). A USB device the user may not open is named in plain words, with what to do. Measured
+  against a real shadow (18 cases): a closed UDP port costs Auto 0.0 s, a dropped one 5.0 s.
+- The web demos visit the page again when its service worker reloaded it too early (web-camera, run 49008073143), and
+  connect-ws / connect-iwa check the new Transport rows.
+
 ## 2026-12-12
 
 - **FreeRDP release-20261212.7** (the batch above, round 48990784648, failed 7 jobs; fixed and run again): .6 + 2. A

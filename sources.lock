@@ -128,6 +128,10 @@
 # 20261103.1: .4 + the input race fix (#14020), WinPR's 8 MiB default stack (#14004), the Mutter review fixes
 # 20261102.4: integration-all rebuilt on master 9f9d97e81 (#13934, #13948, #13974 merged upstream), with the
 # DXGI cleanup and the Linux GNOME (Mutter) shadow backend incl. its no-spin and end-on-Stop fixes (freerdp-d2, freerdp-ce)
+# 20261213.1: .7 + 7: /transport:auto|quic|tcp+udp|tcp, one choice for how to reach the server; a named
+# mode is kept or the connection ends with the reason (never another transport, no retry, no auto-reconnect);
+# the name says the mode last, "(forced)" / "(auto: why)"; the SDL notice says what is known; a USB device the
+# user may not open is named in plain words with what to do.
 # 20261212.7: .6 + 2: a connected client's own screens are followed (keep monitors only for a client that
 # connects with fewer; unplug/plug while connected is followed: run 48990784648's GNOME monitor checks); the AV1
 # codec id in the gfx byte count only where AV1 is built (the hevc-h2a builds with AV1 off).
@@ -187,7 +191,7 @@
 # 20261205.2: .1 + 30: the encoder order on the GPU (Windows MF H.264 first, VA-API H.264 on Linux, D3D12 AV1, the quality floor),
 # the Windows IME kept out of the session's windows, the camera sink primed with keep_format, the proven decode line's depth,
 # the strict client's AVC444 words, the Linux client's GPU video (FREERDP_GPU_PRESENT, zero copy) (story #637)
-freerdp     20261212.7 git+https://github.com/congzhangzh/FreeRDP.git                                     6abaa110e976e056e5fcbcf3739f6a83d63f42d7
+freerdp     20261213.1 git+https://github.com/congzhangzh/FreeRDP.git                                     be730050ecf4c043fd5a5e1f372783e01bfcea57
 # FreeRDP for the Windows host (freerdp-shadow-cli, freerdp-shadow-service),
 # not for the clients: our release-20261030.7, picked from the fork's
 # integration-shadow-win, FreeRDP master 2a508c725 (2026-10-31) plus our pull
@@ -206,7 +210,7 @@ freerdp     20261212.7 git+https://github.com/congzhangzh/FreeRDP.git           
 # 20261031.8: the keys a client leaves held are let go when it leaves or sends a
 # Synchronize (#13958; before, a client dropped mid-shortcut left Win/Alt down)
 # 20261031.11: integration-all, the one FreeRDP the clients and the Mac host build too
-freerdp_host 20261212.7 git+https://github.com/congzhangzh/FreeRDP.git                                     6abaa110e976e056e5fcbcf3739f6a83d63f42d7
+freerdp_host 20261213.1 git+https://github.com/congzhangzh/FreeRDP.git                                     be730050ecf4c043fd5a5e1f372783e01bfcea57
 # FreeRDP for the macOS host (FreeRDP-Shadow.app, build-macos-client.sh HOST=1):
 # freerdp-d0's release-20261031.4, picked from the fork's integration-shadow-mac,
 # FreeRDP master dae0390a4 plus the AV2 extension (#13925), the shadow server's
@@ -219,13 +223,13 @@ freerdp_host 20261212.7 git+https://github.com/congzhangzh/FreeRDP.git          
 # lookup), rdpsnd's server no longer pads Opus waves (#13952), and -sec-nla also
 # turns EXT off (#13953); 20261031.11: integration-all, the one FreeRDP the clients and
 # the Windows host build too
-freerdp_mac_host 20261212.7 git+https://github.com/congzhangzh/FreeRDP.git                                6abaa110e976e056e5fcbcf3739f6a83d63f42d7
+freerdp_mac_host 20261213.1 git+https://github.com/congzhangzh/FreeRDP.git                                be730050ecf4c043fd5a5e1f372783e01bfcea57
 # FreeRDP for the Linux host (freerdp-shadow-cli, build.sh HOST=1): the same
 # release-20261103.2 of integration-all, whose shadow server builds the Mutter
 # subsystem (GNOME, X11 or Wayland: Mutter's ScreenCast and RemoteDesktop APIs,
 # freerdp-ce's FreeRDP#14006 with its no-spin and end-on-Stop fixes) and the X11
 # one together and takes the first that finds a monitor (c6d03209e)
-freerdp_linux_host 20261212.7 git+https://github.com/congzhangzh/FreeRDP.git                              6abaa110e976e056e5fcbcf3739f6a83d63f42d7
+freerdp_linux_host 20261213.1 git+https://github.com/congzhangzh/FreeRDP.git                              be730050ecf4c043fd5a5e1f372783e01bfcea57
 sdl3        3.4.18   https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz        9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3
 sdl3_ttf    3.2.2    https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2/SDL3_ttf-3.2.2.tar.gz   63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d
 freetype    2.15.0   https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz                   93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5
@@ -340,4 +344,4 @@ python_macos_arm64    3.13.17+20261021 https://github.com/astral-sh/python-build
 # in SDL_Emscripten_TimerHelper); 3.4.18 already ignores FS.mkdir errors for
 # /tmp/filedrop, which 3.2.30 needed backported
 sdl3_wasm   3.4.18+timer git+https://github.com/congzhangzh/SDL.git                                      1d615c14f95a3389bf0026e719144ad51378e40c
-freerdp_web 20261212.3  git+https://github.com/congzhangzh/freerdp-web.git                                     56eda599974bb212d5cfdf2ad2c6dc1401b6e4ef
+freerdp_web 20261213.1  git+https://github.com/congzhangzh/freerdp-web.git                                     273a627c8f6c4344704640f92558a2f0ae945566
