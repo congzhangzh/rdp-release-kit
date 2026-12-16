@@ -11,6 +11,28 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-16
+
+- **FreeRDP release-20261216.1, rdp-kit-client with Screens: look at one of the server's screens; memory, restarts and
+  HEVC size changes fixed.**
+  - *Screens.* The client's top bar has Screens: all of the server's screens, or only one, fitted to the window
+    (`/sdl-screen:all|<n>`). It is your own view: the server and everyone else connected keep theirs. With several monitors
+    each can show another screen. rdp-kit-client keeps the last pick per connection.
+  - *HEVC after a size change.* Changing the screen size during a session with the default 10-bit HEVC no longer leaves a
+    white picture (before: every time, 6 of 6 runs; now right after every change).
+  - *The server.* A session's HEVC encoder ends with the session, and its freed memory goes back to the system. SIGTERM ends
+    the server cleanly within 3 s. Two clients leaving at once no longer abort it. Input comes back after GNOME closes
+    its input connection. On a slow link the first detailed picture no longer goes out too big. (Not yet tried on a
+    real slow link.)
+  - *Reconnect.* After a server restart the client tries again after 1 s, not 15.
+  - *QUIC.* Auto waits for a host that does not answer QUIC only once, not at every reconnect.
+  - *Several monitors.* With /multimon the first click on another monitor counts, at its place (before, it was lost or landed
+    on the first monitor).
+  - *The mouse pointer.* With the picture scaled and bars beside it, the pointer is drawn exactly where it clicks. With
+    /sdl-view:actual in a window smaller than the session, the session no longer ends when the pointer changes.
+  - *Words.* /gfx says which codec the build lacks; a codec the server can't send ends the session once, with the reason; the
+    client says once that the connection is slow.
+
 ## 2026-12-13
 
 - **FreeRDP release-20261213.3: no frozen client after a QUIC drop; a fresh picture when a decoder falls back.** When a
