@@ -11,6 +11,29 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-17
+
+- **FreeRDP release-20261217.1, rdp-kit-client 20261217.1, rdp-kit-server 20261217.1, libavm 20261217.1: you choose what happens to the server's screens; a second device no
+  longer changes them; AV2 decoding needs less memory.**
+  - *Screens on the server.* Each connection can say what happens to the session's screens: Auto, Make new screens, or Keep the server's
+    (`/screens-on-server:auto|make|keep`). When the server did something else, the app says
+    what and why in one sentence. Make new screens removes the session's extra screens; their windows move to the ones that stay.
+  - *Several devices.* With virtual screens on GNOME, the screens belong to the device that made them. A phone that joins no longer makes your desktop the
+    phone's size or moves your windows. Once the first device has left, or has been silent for 10 s, the next one may make its own. A view-only connection
+    never changes them.
+  - *Ticked screens.* The setting Server's screens is now called Screens to show. When the server can't show only the screens you ticked, the app says so; to
+    look at one, clear the ticks and use Screens in the session's top bar.
+  - *AV2.* The decoder needs about 30 % less memory for a 4:4:4 stream with several threads (in our test on Linux 924 MiB instead of 1,314), and is no slower.
+  - *Connecting.* The window no longer stands still right after connecting while the video decoders are checked (2.2 s on one Windows PC), and a connection no
+    longer keeps idle H.264 decoders open, which held a graphics device and its threads.
+  - *Copying files from the server on macOS.* Files are fetched in pieces the link can carry: below about 117 KB/s, copies of larger files used to fail. (Not yet tried on
+    a real Mac or a real slow link.)
+  - *rdp-kit-server.* status, update and restart count the clients connected over QUIC too (Linux, your own user), so a restart no longer
+    thinks that nobody is connected.
+- **Known limits.** The sentence about the screens needs the new server; an older one is named as too old or unknown. KDE and wlroots keep their own rules and don't
+  answer yet. The app's window grows by about three lines of text while a session runs. The connection window inside the
+  client archives is still 20261212.1, without the new settings: they come with rdp-kit-client from PyPI (`/screens-on-server` works in both).
+
 ## 2026-12-16
 
 - **FreeRDP release-20261216.1, rdp-kit-client with Screens: look at one of the server's screens; memory, restarts and
