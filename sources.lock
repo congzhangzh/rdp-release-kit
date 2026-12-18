@@ -191,6 +191,11 @@
 # 20261205.2: .1 + 30: the encoder order on the GPU (Windows MF H.264 first, VA-API H.264 on Linux, D3D12 AV1, the quality floor),
 # the Windows IME kept out of the session's windows, the camera sink primed with keep_format, the proven decode line's depth,
 # the strict client's AVC444 words, the Linux client's GPU video (FREERDP_GPU_PRESENT, zero copy) (story #637)
+# 20261218.1: 20261217.1 + 12: a large clipboard picture no longer stops the server's session (large static channel
+# writes go in pieces paced by the link, a picture copied on the server is offered, never pushed), the client never ends
+# over a clipboard that fails, the Windows client fetches a copied picture at the paste (its own thread), the session
+# manager logs why a connection ended, and the iPhone client's camera choice, AV1 by its hardware alone and the picture
+# above the on-screen keyboard (sources only, not built by the kit) (stories #742, #724)
 # 20261217.1: what happens to the session's screens is the connection's choice (/screens-on-server:auto|make|keep, the
 # server answers what it did), a second device no longer changes them, no idle H.264 decoders per connection, the
 # window never waits for the decoder check, macOS file copies in pieces the link can carry, and the iPhone client's
@@ -206,7 +211,7 @@
 # a refine when the screen is still or every 1 s, AV1/AV2 follow the link on TCP too, Opus 96 -> 32 kbit/s below
 # 1 Mbit/s, a fast link stays fast), the X11 shadow turns the horizontal wheel, and a pinned fingerprint beats the
 # known hosts store (a wrong pin is refused, also for a stored or CA-valid certificate) (story #713)
-freerdp     20261217.1 git+https://github.com/congzhangzh/FreeRDP.git                                     c913c1c306b23f7683accd9e96e9dd47b8dc2ea5
+freerdp     20261218.1 git+https://github.com/congzhangzh/FreeRDP.git                                     82ad26c07812a989424c6f43c5e84a5092e00ffd
 # FreeRDP for the Windows host (freerdp-shadow-cli, freerdp-shadow-service),
 # not for the clients: our release-20261030.7, picked from the fork's
 # integration-shadow-win, FreeRDP master 2a508c725 (2026-10-31) plus our pull

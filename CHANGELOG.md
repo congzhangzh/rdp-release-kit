@@ -11,6 +11,20 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-18
+
+- **FreeRDP release-20261218.1: a large copied picture no longer hangs the server; the Windows app no longer freezes or ends over the clipboard.**
+  - *The server.* A picture copied on the server is now offered to the app and sent only when you paste it, in pieces that leave room for the
+    picture of the desktop and your keys. Before, a large picture (17 MB in our test) filled the link: on a slow link keys were lost and the session
+    stopped answering. At 500 kbit/s: 0 of 201 keys lost (before 162), and a new connection works while a picture is on its way.
+  - *The app.* A clipboard that fails, or an answer that comes too late, no longer ends the session. On Windows a copied picture is fetched when you
+    paste it, on a thread of its own, so the window never stands still while it arrives.
+  - *The session manager* writes in its log why a connection ended.
+- **Known limits.** Update the app together with the server: with an older app and a slow link, a large copied picture may not arrive. On a very slow link,
+  after you paste a large picture, newer copies from the server arrive only once it is through (17 MB at 500 kbit/s with a moving desktop: more than
+  30 minutes). Paste a picture copied on the server before you end the session. Copying from a Windows program to the server has not yet been tried on a
+  real Windows PC with this build.
+
 ## 2026-12-17
 
 - **FreeRDP release-20261217.1, rdp-kit-client 20261217.1, rdp-kit-server 20261217.1, libavm 20261217.1: you choose what happens to the server's screens; a second device no
