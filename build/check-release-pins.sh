@@ -8,7 +8,7 @@
 # tag points to: the version itself, no prefix (since 2026-10-25), or
 # v<version> for the releases before.
 #
-#   build/check-release-pins.sh        LOCK=<file> checks another sources.lock
+#   build/check-release-pins.sh        LOCK=<file> NOTES=<file> check another sources.lock, pins.notes
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LOCK=${LOCK:-sources.lock}
@@ -44,6 +44,18 @@ for name in "${RELEASE_PINNED[@]}"; do
         status=1
     else
         echo "ok    $name $version: the release $name_of_tag (${sha:0:12})"
+    fi
+done
+# pins.notes says which of our FreeRDP releases each part is built from ("our release-X"): the pin must be that one.
+# (Kit 20261218.1 moved the clients' pin alone: its notes promised a server fix that its servers did not have.)
+for name in freerdp freerdp_host freerdp_mac_host freerdp_linux_host; do
+    pinned=$(awk -v n="$name" '$1 == n {print $2}' "$LOCK")
+    noted=$(sed -nE "s/^change $name +\\|.*\\| our release-([0-9.]+) .*/\\1/p" "${NOTES:-pins.notes}")
+    if [ -z "$pinned" ] || [ "$pinned" != "$noted" ]; then
+        echo "FAIL  $name: sources.lock pins ${pinned:-nothing}, pins.notes says release-${noted:-nothing}"
+        status=1
+    else
+        echo "ok    $name $pinned: the release pins.notes names"
     fi
 done
 exit $status

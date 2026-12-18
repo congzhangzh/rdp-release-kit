@@ -13,6 +13,19 @@ toolchain) gets an entry here in the same commit.
 
 ## 2026-12-18
 
+- **FreeRDP release-20261218.2: the server fix of 20261218.1 is really in the servers now; sound on Windows no longer stays late; a new copy no longer waits behind a large picture.**
+  - *Correction.* The servers in kit 20261218.1 were still FreeRDP 20261217.1: only the apps had the new version. "A large copied picture no longer hangs
+    the server" and "the session manager writes why a connection ended" are true from this release on. Update the server.
+  - *Sound in the Windows app.* After the network stood still for a moment, the sound stayed behind by that moment until the session ended. Now the app
+    skips what piled up: in our test 2.8 to 5.3 s behind became about 0.2 s.
+  - *Clipboard.* A new copy on the server ends a large picture that is still on its way: at 500 kbit/s the new copy arrives in about 2 s (before: not within
+    2 minutes), and the waiting paste gets nothing instead of a part. It needs this release on both sides; with an older app the picture goes through first, as before.
+  - *iPhone app (sources only, not in the downloads).* Text copied on the phone reaches the server.
+  - *Installing the server on a Mac* waits up to 15 s for the old server to end, instead of stopping with "something else listens on port".
+  - *A check for this.* A round now stops when the FreeRDP versions of the apps and the servers are not the ones the notes name, and a release when a server
+    archive was not built from its pinned commit.
+- **Passed on Linux, to be tried by hand later:** the Windows sound by ear on a real PC; copying from a Windows program to the server.
+
 - **FreeRDP release-20261218.1: a large copied picture no longer hangs the server; the Windows app no longer freezes or ends over the clipboard.**
   - *Correction:* the server fix is not in this release, only the app's; it comes with the next one.
   - *The server.* A picture copied on the server is now offered to the app and sent only when you paste it, in pieces that leave room for the

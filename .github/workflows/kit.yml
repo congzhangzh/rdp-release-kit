@@ -2272,6 +2272,8 @@ jobs:
           # code ships outside build/gpl-allow.txt (rpm2cpio opens the .rpm files to look inside)
           command -v rpm2cpio > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq rpm2cpio; }
           build/check-no-ffmpeg.sh upload
+          # each server archive was built from the FreeRDP commit its pin names
+          build/check-host-manifests.sh upload
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4

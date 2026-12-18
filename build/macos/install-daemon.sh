@@ -100,7 +100,12 @@ if launchctl bootout "system/$LEGACY.daemon" > /dev/null 2>&1; then old="$old $L
 [ -z "$old" ] || echo "== stopped the old id's jobs:$old"
 pkill -f "^$APP/Contents/MacOS/freerdp-shadow-agent" 2> /dev/null || true
 
-# 3. the port must be free now
+# 3. the port must be free now; launchctl bootout returns before a server that just started has
+# ended, so wait for it (15 s at most)
+for _ in $(seq 30); do
+    lsof -nP -iTCP:"$PORT" -sTCP:LISTEN > /dev/null 2>&1 || break
+    sleep 0.5
+done
 if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN > /dev/null 2>&1; then
     die "something else listens on port $PORT: $(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN | sed -n 2p);" \
         "stop it or pass --port <another port>"
