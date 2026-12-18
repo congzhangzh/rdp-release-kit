@@ -14,6 +14,7 @@ toolchain) gets an entry here in the same commit.
 ## 2026-12-18
 
 - **FreeRDP release-20261218.1: a large copied picture no longer hangs the server; the Windows app no longer freezes or ends over the clipboard.**
+  - *Correction:* the server fix is not in this release, only the app's; it comes with the next one.
   - *The server.* A picture copied on the server is now offered to the app and sent only when you paste it, in pieces that leave room for the
     picture of the desktop and your keys. Before, a large picture (17 MB in our test) filled the link: on a slow link keys were lost and the session
     stopped answering. At 500 kbit/s: 0 of 201 keys lost (before 162), and a new connection works while a picture is on its way.
