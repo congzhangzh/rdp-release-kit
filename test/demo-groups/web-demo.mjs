@@ -93,11 +93,13 @@ async function load(url) {
   // COOP/COEP): on a fresh profile it registers, then reloads the page once. When that reload comes before the
   // worker controls the page, the page stays not isolated and never asks again (kit run 49008073143, web-camera:
   // "SharedArrayBuffer transfer requires self.crossOriginIsolated", twice); the worker is installed by then, so the
-  // next visit is isolated. Before the recording starts: up to two more visits, each noted
+  // next visit is isolated. Before the recording starts: up to two more visits, each noted. A visit is a reload:
+  // navigating to the same address with a #fragment (wtUrl) stays in the document and loads nothing, so these
+  // visits never took place there (kit run 50346767460, web-stats: 3 visits, the page loaded twice)
   for (let visit = 2; visit <= 3; visit++) {
     if (await waitFor("self.crossOriginIsolated === true", 20000, 300)) break;
     note(`the page is not cross-origin isolated after 20 s (its service worker's first reload came too early): visit ${visit}`);
-    await send("Page.navigate", { url });
+    await send("Page.reload");
     await sleep(1500);
   }
   const ok = await waitFor("self.crossOriginIsolated === true && document.getElementById('status')?.textContent === 'ready'", 180000, 300);
