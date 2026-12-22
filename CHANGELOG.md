@@ -18,6 +18,8 @@ toolchain) gets an entry here in the same commit.
   and never stops a release; an unknown address fails in the `scripts` job (`test/demo-show.sh`). `test/demo-groups/groups.json` keeps only what the
   recorder needs.
 - **Every demo says when and with which FreeRDP it was recorded** (`recorded.date`, `recorded.version` in `demo.json`); the stray comma in `recorded.host` is gone.
+- **CI takes Docker Hub's base images from mirrors first** (`build/ci-mirror.sh`): Docker Hub limits anonymous pulls per address, GitHub's runners share
+  theirs, and a demo of 2026-12-22 failed on it before our code ran.
 
 ## 2026-12-22
 
