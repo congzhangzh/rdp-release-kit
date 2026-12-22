@@ -309,7 +309,9 @@ def change(files):
         data = hashlib.sha256(name.encode() + b" by the user").digest() * (CHUNK // 32)
         Path("/mnt/user", name).write_bytes(data)
         now[name] = hashlib.sha256(data).hexdigest()
-    return now if sh("sync; umount /mnt/user").returncode == 0 else None
+    # only this disk: a plain sync waits for every disk, the old one with its dead connection too, and so until
+    # the kernel has let go of it: the case of a slow round could never come up
+    return now if sh("sync -f /mnt/user && umount /mnt/user").returncode == 0 else None
 
 
 def who_ended(log, at, day):
@@ -399,6 +401,8 @@ def one(way, n, server_name):
             if files_before is None:
                 server.end()
                 return dict(facts, void="the stick could not be changed on the user's side")
+            facts["changing_took"] = round(time.time() - again, 2)
+            again = time.time()  # the app's new start: changing the stick is the test's work, not the app's
         if kind == "hand":  # not before the old session has ended
             if not wait(lambda: server.ended(cut, day), 60):
                 server.end()
