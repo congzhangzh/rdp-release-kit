@@ -11,6 +11,15 @@ from right now, and what our own changes to a source fix:
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
+## 2026-12-22
+
+- **FreeRDP release-20261222.1: QUIC comes back after the session manager restarts.**
+  - *Linux server with the session manager.* When only the session manager restarted, the desktop's server never took QUIC again: every client went over
+    TCP until that server ended too. Now the next connection brings QUIC back: 3 of 3 restarts on GNOME, 10 of 10 in a new unit test (before: none).
+  - *Web clients* are told of QUIC only while the server really serves it.
+  - *Known.* A client connected over QUIC at the moment of the restart notices after 30 s; with automatic reconnect it comes back by itself, over QUIC.
+- **The archive of pruned pre-releases** is packed without the name of the account that runs the script.
+
 ## 2026-12-18
 
 - **FreeRDP release-20261218.4: the server fix of 20261218.1 is really in the servers now; sound on Windows no longer stays late; a new copy no longer waits behind a large picture.**
