@@ -28,9 +28,11 @@ process.on("unhandledRejection", async e => { check("the visit ran", false, Stri
 const row = async name => await ev(`[...document.querySelectorAll("#infoTable tr")].find(r => r.cells[0]?.innerText.trim() === ${JSON.stringify(name)})?.cells[1]?.innerText.trim() ?? ""`);
 
 const hashes = JSON.parse(readFileSync(hashesFile, "utf8")).hashes.map(h => h.sha256);
+// the page speaks the browser's language; this check reads its words (a Mac in Chinese never said "ready")
+await send("Emulation.setUserAgentOverride", { userAgent: await ev("navigator.userAgent"), acceptLanguage: "en-US" });
 await send("Page.navigate", { url: `${page}?fs=0#wt=${address}&hashes=${hashes.join(",")}&user=${encodeURIComponent(user)}` });
 if (!check("the page is ready", !!await waitFor("self.crossOriginIsolated === true && document.getElementById('status')?.textContent === 'ready'", 120000, 300),
-  `${hashes.length} certificate hashes`)) await stop();
+  `${hashes.length} certificate hashes; status "${await ev("document.getElementById('status')?.textContent")}", isolated ${await ev("self.crossOriginIsolated")}, language ${await ev("navigator.language")}`)) await stop();
 await clickOn("#pass"); await typeInPage(password, 20);
 const t0 = Date.now();
 await clickOn("#go");
