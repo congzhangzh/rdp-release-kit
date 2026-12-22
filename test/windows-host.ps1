@@ -196,13 +196,21 @@ function Client([string[]]$More, [string]$Log, [int]$Seconds, [switch]$Window) {
     if ($Seconds) { $p.WaitForExit($Seconds * 1000) | Out-Null }
     return $p
 }
-# the client's own word: PowerShell has reported 1 for a client that logged SUCCESS [0]
+# the client's own word, never its exit code (/auth-only has ended with 1 after SUCCESS too), and only with NLA
+# (PROTOCOL_HYBRID): there the password is checked while connecting. Over TLS alone /auth-only ends before the
+# server has checked any, and a wrong password "logs in" as well
+function AuthWord([string]$Log) {
+    $word = Select-String -Path "$Out\$Log.wlog" -Pattern "Authentication only, exit status ([A-Z_]+)" -ErrorAction SilentlyContinue | Select-Object -Last 1
+    $nla = Select-String -Path "$Out\$Log.wlog" -Pattern "nego_security_connect with PROTOCOL_HYBRID" -Quiet -ErrorAction SilentlyContinue
+    "$(if ($word) { $word.Matches[0].Groups[1].Value } else { 'no word' })$(if (-not $nla) { ', without NLA' })"
+}
 function Logins([string]$Way) {
-    $good = Client @("/p:$pass", "/auth-only") "$Way-auth-good" 30
-    $said = Select-String -Path "$Out\$Way-auth-good.wlog" -Pattern "Authentication only, exit status (\w+)" -ErrorAction SilentlyContinue | Select-Object -Last 1
-    Check "${Way}: the right password logs in" ($said -and $said.Matches[0].Groups[1].Value -eq "SUCCESS") "client: $(if ($said) { $said.Matches[0].Groups[1].Value } else { 'no word' })"
-    $bad = Client @("/p:wrong-$pass", "/auth-only") "$Way-auth-bad" 30
-    Check "${Way}: a wrong password does not" ($bad.HasExited -and $bad.ExitCode -ne 0) "exit $($bad.ExitCode)"
+    Client @("/p:$pass", "/auth-only") "$Way-auth-good" 30 | Out-Null
+    $said = AuthWord "$Way-auth-good"
+    Check "${Way}: the right password logs in" ($said -eq "SUCCESS") "client: $said"
+    Client @("/p:wrong-$pass", "/auth-only") "$Way-auth-bad" 30 | Out-Null
+    $said = AuthWord "$Way-auth-bad"
+    Check "${Way}: a wrong password does not" ($said -eq "LOGON_FAILURE") "client: $said"
 }
 # the frames of a session by codec, from the client's log
 function Codecs([string]$Log) {
