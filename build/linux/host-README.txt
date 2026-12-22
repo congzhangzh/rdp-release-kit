@@ -179,6 +179,7 @@ Remove it with
   sudo systemctl disable --now freerdp-shadow-sesman.service
   sudo rm /etc/systemd/system/freerdp-shadow-sesman.service
   sudo rm -r /opt/freerdp-host
+  sudo rm -rf /var/lib/freerdp-shadow-sesman
 
 The camera
 ----------

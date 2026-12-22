@@ -36,6 +36,10 @@ ExecStart=/opt/freerdp-host/bin/freerdp-shadow-sesman --bind 127.0.0.1 --port 33
 # at each start, so nothing is lost
 RuntimeDirectory=freerdp-sesman
 RuntimeDirectoryMode=0755
+# /var/lib/freerdp-shadow-sesman, root's alone: the key with which the session manager
+# tells the QUIC clients of a shadow server that is gone so at once, after a restart too
+StateDirectory=freerdp-shadow-sesman
+StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=5
 
