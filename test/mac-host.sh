@@ -333,7 +333,7 @@ else
     size=$(awk '/^now / { print $2 }' "$OUT/web-display.txt"); SW=${size%x*}; SH=${size#*x}
     case "$SW$SH" in *[!0-9]* | "") SW=1024; SH=768 ;; esac
     WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server-web.wlog "$SERVER" /bind-address:127.0.0.1 /port:4490 \
-        /sec:tls /gfx-av1 /gfx-av2:off -gfx-avc444 -auth > "$OUT/server-web.out" 2>&1 &
+        /sec:tls /gfx-av1 /gfx-av2:off -gfx-avc444 /quic /quic-web:http://localhost:8082 -auth > "$OUT/server-web.out" 2>&1 &
     SRV=$!
     W=$(mktemp -d); mkdir -p "$OUT/web" "$W/site" "$W/ff"
     python3 -m venv "$W/venv" && "$W/venv/bin/pip" install --quiet websockify > "$OUT/web/pip.log" 2>&1
@@ -341,6 +341,11 @@ else
     GW=$!
     python3 "$KIT_TEST/coi-http.py" 8082 "$WEBDIR" > "$OUT/web/coi-http.log" 2>&1 &
     COI=$!
+    # a browser logs in with no gateway: straight to this server over WebTransport, as a user other than the
+    # account the server runs as (a service's is root), and gets the picture (test/webtransport-session.mjs)
+    for i in $(seq 1 30); do listening 4490 && listening 8082 && break; sleep 1; done
+    CHROME="$CHROME_BIN" node "$KIT_TEST/webtransport-session.mjs" http://localhost:8082/index.html 127.0.0.1:4490 \
+        "$HOME/.config/freerdp/shadow/webtransport/hashes.json" kit any-pw "$OUT/webtransport-session" || fails=$((fails + $?))
     # the media page, served from this Mac's 127.0.0.1 (as webdemo does on the Linux servers)
     cp "$KIT_TEST/demo/media.html" "$W/site/index.html"
     ln -s "$MEDIA/bunny.webm" "$W/site/bunny.webm"; ln -s "$MEDIA/webgl" "$W/site/webgl"
