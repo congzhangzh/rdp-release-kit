@@ -9,7 +9,8 @@ permissions:
   contents: read
   actions: read  # the other runs' artifacts
 env:
-  WINDOWS_RUN: "51126205984"  # artifacts freerdp-host-windows-x86_64 and -aarch64
+  WINDOWS_RUN: "51157347881"  # artifacts freerdp-host-windows-x86_64 and -aarch64
+  BEFORE_RUN: "51126205984"   # the same of an earlier round: two-machines measures its speed too
   MACOS_RUN: "51126206040"    # artifact freerdp-host-macos-arm64
   SERVER_REF: ba30396dbda07f57fdba7b1145e5455600368d10  # rdp-kit-server: a commit that is on GitHub
   SERVER_REPO: congzhangzh/rdp-kit-server
@@ -97,6 +98,48 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: server-windows-${{ matrix.arch }}
+          path: out/
+          retention-days: 7
+
+  # the ready link between two machines: Chrome in WSL2 (a virtual machine with its own network) against this
+  # Windows. WSL2's set-up now and then freezes a runner so that only the job's own limit ends it
+  # (actions/runner-images#14938): a short one, and a job of its own
+  two-machines:
+    needs: wheels
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v7
+      - name: Ubuntu for WSL2
+        shell: bash
+        run: |
+          base=https://cloud-images.ubuntu.com/wsl/releases/24.04/current
+          file=ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz
+          curl -fsSLO "$base/$file"
+          curl -fsSL "$base/SHA256SUMS" | grep "[ *]$file\$" | sha256sum -c -
+      - name: The latest release's Linux client, the earlier round's server
+        shell: bash
+        run: |
+          gh release download "${{ needs.wheels.outputs.kit }}" -R "$GITHUB_REPOSITORY" -D client -p "sdl3-freerdp-*-linux-x86_64.tar.xz"
+          gh run download "$BEFORE_RUN" -R "$GITHUB_REPOSITORY" -n freerdp-host-windows-x86_64 -D before
+          (cd before && uv run --no-project python -m zipfile -e freerdp-host-*.zip .)
+      - name: test/two-machines.ps1
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory wheels | Out-Null
+          Copy-Item dist\*-win_amd64.whl wheels\
+          $before = Get-ChildItem before -Recurse -Filter freerdp-shadow-cli.exe | Select-Object -First 1
+          ./test/two-machines.ps1 -Wheels wheels -Rootfs ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz -Out out `
+            -Client (Get-ChildItem client -Filter *.tar.xz | Select-Object -First 1).FullName -Before "$($before.FullName)"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-two-machines
           path: out/
           retention-days: 7
 
