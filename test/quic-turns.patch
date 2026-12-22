@@ -1,17 +1,18 @@
 TEST ONLY, never in a program people get: the QUIC engine's waits counted, its Windows timer switchable, and
-TestQuic sends 4 MiB each way with it off and on in turns, without a network and with one of 20 ms (test/quic-turns.ps1)
+TestQuic sends each way with it off and on in turns, over networks with and without a speed limit (test/quic-turns.ps1)
 
 diff --git a/libfreerdp/core/quic.c b/libfreerdp/core/quic.c
-index 2265b01..566c5ad 100644
+index 2265b01..1f798e6 100644
 --- a/libfreerdp/core/quic.c
 +++ b/libfreerdp/core/quic.c
-@@ -2234,8 +2234,23 @@ static DWORD quic_engine_service(quicEngine* e)
+@@ -2234,8 +2234,24 @@ static DWORD quic_engine_service(quicEngine* e)
   * most of the bandwidth would stay unused, and be taken for bandwidth that isn't there. A high
   * resolution timer (Windows 10 1803) ends such a wait in time, for this thread alone: the clock of
   * the whole system stays as it is. */
 +/* TEST ONLY: the engine's waits counted, [0] the client's, [1] the server's; written by its thread */
 +int quic_test_no_timer = 0;
-+volatile UINT64 quic_test_turns[2][7]; /* ended by timer, timeout, socket, wake; no wait; armed; cycles */
++volatile UINT64 quic_test_turns[2][9]; /* ended by timer, timeout, socket, wake; no wait; armed; cycles;
++                                        * us the short waits that ran out took, and were asked to take */
 +static DWORD quic_engine_wait_counted(quicEngine* e, DWORD timeout);
  static DWORD quic_engine_wait(quicEngine* e, DWORD timeout)
  {
@@ -29,7 +30,7 @@ index 2265b01..566c5ad 100644
  	HANDLE events[4] = { e->stopEvent, e->wakeEvent };
  	DWORD count = 2;
  
-@@ -2247,11 +2262,27 @@ static DWORD quic_engine_wait(quicEngine* e, DWORD timeout)
+@@ -2247,11 +2263,34 @@ static DWORD quic_engine_wait(quicEngine* e, DWORD timeout)
  	{
  		LARGE_INTEGER due = WINPR_C_ARRAY_INIT;
  		due.QuadPart = -10000ll * timeout; /* from now on, in 100 ns */
@@ -42,7 +43,9 @@ index 2265b01..566c5ad 100644
  	}
  #endif
 -	return WaitForMultipleObjects(count, events, FALSE, timeout);
++	const UINT64 t0 = quic_now();
 +	const DWORD rc = WaitForMultipleObjects(count, events, FALSE, timeout);
++	const UINT64 before = n[0] + n[1];
 +	if (timeout == 0)
 +		n[4]++;
 +	else if (rc == WAIT_TIMEOUT)
@@ -55,20 +58,25 @@ index 2265b01..566c5ad 100644
 +		n[3]++;
 +	else
 +		n[2]++;
++	if ((n[0] + n[1] > before) && (timeout < 50))
++	{
++		n[7] += (quic_now() - t0) / 1000;
++		n[8] += timeout * 1000ull;
++	}
 +	return rc;
  }
  
  static DWORD WINAPI quic_engine_thread(LPVOID arg)
 diff --git a/libfreerdp/core/test/TestQuic.c b/libfreerdp/core/test/TestQuic.c
-index 10a8ef9..b593db7 100644
+index 10a8ef9..1ef906b 100644
 --- a/libfreerdp/core/test/TestQuic.c
 +++ b/libfreerdp/core/test/TestQuic.c
-@@ -1781,6 +1781,252 @@ out:
+@@ -1781,6 +1781,266 @@ out:
  	free(back);
  	return rc;
  }
 +
-+/* TEST ONLY: a network of <delay> ms each way between a client and the server's port. Its thread never
++/* TEST ONLY: a network of <delay> ms each way, on a line of <mbit> (0: no limit) with a queue of 100 ms, between a client and the server's port. Its thread never
 + * sleeps, so the system's clock doesn't show in it. The queue's end is a full one: what comes then is lost */
 +#define RELAY_SLOTS 8192u
 +typedef struct
@@ -85,6 +93,8 @@ index 10a8ef9..b593db7 100644
 +	UINT64 delay; /* ns */
 +	volatile LONG stop;
 +	UINT64 lost;
++	UINT64 psPerByte; /* the line */
++	UINT64 busy[2];   /* until when it is */
 +	relayPacket* q[2];
 +	HANDLE thread;
 +} delayRelay;
@@ -124,8 +134,17 @@ index 10a8ef9..b593db7 100644
 +					r->lost++;
 +					continue;
 +				}
++				const UINT64 now = relay_now();
++				if (r->busy[d] < now)
++					r->busy[d] = now;
++				if (r->busy[d] - now > 100000000ull)
++				{
++					r->lost++;
++					continue;
++				}
++				r->busy[d] += (UINT64)(n + 28) * r->psPerByte / 1000;
 +				p->len = n;
-+				p->due = relay_now() + r->delay;
++				p->due = r->busy[d] + r->delay;
 +				head[d]++;
 +			}
 +			while ((tail[d] < head[d]) && (r->q[d][tail[d] % RELAY_SLOTS].due <= relay_now()))
@@ -156,7 +175,7 @@ index 10a8ef9..b593db7 100644
 +	free(r->q[1]);
 +}
 +
-+static BOOL relay_open(delayRelay* r, UINT16 to, UINT64 delayMs)
++static BOOL relay_open(delayRelay* r, UINT16 to, UINT64 delayMs, UINT64 mbit)
 +{
 +	struct sockaddr_in a = WINPR_C_ARRAY_INIT;
 +	socklen_t len = sizeof(a);
@@ -165,6 +184,7 @@ index 10a8ef9..b593db7 100644
 +	a.sin_family = AF_INET;
 +	a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 +	r->delay = delayMs * 1000000ull;
++	r->psPerByte = mbit ? 8000000ull / mbit : 0;
 +	r->front = socket(AF_INET, SOCK_DGRAM, 0);
 +	r->back = socket(AF_INET, SOCK_DGRAM, 0);
 +	r->q[0] = calloc(RELAY_SLOTS, sizeof(relayPacket));
@@ -188,44 +208,46 @@ index 10a8ef9..b593db7 100644
 +}
 +
 +extern int quic_test_no_timer;
-+extern volatile UINT64 quic_test_turns[2][7];
++extern volatile UINT64 quic_test_turns[2][9];
 +
 +/* one transfer, and what the sender's engine did meanwhile */
 +static BOOL turns_send(rdpTransportLayer* from, rdpTransportLayer* to, const BYTE* data, BYTE* back,
-+                       int sender, UINT64 delayMs)
++                       int sender, UINT64 delayMs, UINT64 mbit, size_t mib)
 +{
-+	UINT64 a[7] = WINPR_C_ARRAY_INIT;
-+	UINT64 ms = 0;
-+	for (int x = 0; x < 7; x++)
++	UINT64 a[9] = WINPR_C_ARRAY_INIT;
++	UINT64 ms = 0; /* one_port_send() counts in the system's clock ticks: not used */
++	for (int x = 0; x < 9; x++)
 +		a[x] = quic_test_turns[sender][x];
-+	if (!one_port_send(from, to, data, back, PAYLOAD, &ms))
++	const UINT64 t0 = relay_now();
++	if (!one_port_send(from, to, data, back, mib * 1024 * 1024, &ms))
 +		return FALSE;
-+	for (int x = 0; x < 7; x++)
++	const UINT64 us = (relay_now() - t0) / 1000;
++	for (int x = 0; x < 9; x++)
 +		a[x] = quic_test_turns[sender][x] - a[x];
-+	printf("turns timer=%s rtt=%" PRIu64 " sender=%s ms=%" PRIu64 " by-timer=%" PRIu64
++	printf("turns timer=%s rtt=%" PRIu64 " line=%" PRIu64 " mib=%" PRIu64 " sender=%s us=%" PRIu64 " by-timer=%" PRIu64
 +	       " by-timeout=%" PRIu64 " by-socket=%" PRIu64 " by-wake=%" PRIu64 " no-wait=%" PRIu64
-+	       " armed=%" PRIu64 " cycles=%" PRIu64 "\n",
-+	       quic_test_no_timer ? "off" : "on", 2 * delayMs, sender ? "server" : "client", ms, a[0],
-+	       a[1], a[2], a[3], a[4], a[5], a[6]);
++	       " armed=%" PRIu64 " cycles=%" PRIu64 " short-us=%" PRIu64 " asked-us=%" PRIu64 "\n",
++	       quic_test_no_timer ? "off" : "on", 2 * delayMs, mbit, (UINT64)mib, sender ? "server" : "client", us, a[0],
++	       a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
 +	(void)fflush(stdout);
 +	return TRUE;
 +}
 +
 +/* run_one_port() with a delay between client and server, several transfers each way */
-+static int run_turns(const rdpSettings* settings, UINT64 delayMs)
++static int run_turns(const rdpSettings* settings, UINT64 delayMs, UINT64 mbit, size_t mib)
 +{
 +	int rc = -1;
 +	rdpQuicConn* sconn = nullptr;
 +	rdpTransportLayer* client = nullptr;
 +	rdpTransportLayer* server = nullptr;
 +	freerdp_listener* listener = freerdp_listener_new();
-+	BYTE* data = malloc(PAYLOAD);
-+	BYTE* back = malloc(PAYLOAD);
++	BYTE* data = malloc(mib * 1024 * 1024);
++	BYTE* back = malloc(mib * 1024 * 1024);
 +	delayRelay relay = WINPR_C_ARRAY_INIT;
 +	relay.front = relay.back = INVALID_SOCKET;
 +	if (!listener || !data || !back)
 +		goto out;
-+	for (size_t x = 0; x < PAYLOAD; x++)
++	for (size_t x = 0; x < mib * 1024 * 1024; x++)
 +		data[x] = pattern(x);
 +	listener->info = &sconn;
 +	listener->PeerAccepted = one_port_accepted;
@@ -245,7 +267,7 @@ index 10a8ef9..b593db7 100644
 +		goto out;
 +	}
 +
-+	if (!relay_open(&relay, port, delayMs))
++	if (!relay_open(&relay, port, delayMs, mbit))
 +		goto out;
 +	BOOL refused = FALSE;
 +	rdpQuicConn* cconn = quic_client_connect(nullptr, "127.0.0.1", relay.port, 10000, &refused);
@@ -289,10 +311,10 @@ index 10a8ef9..b593db7 100644
 +	    (memcmp(hello, data, sizeof(hello)) != 0))
 +		goto out;
 +
-+	for (int n = 0; n < 2; n++) /* the first pair also has the start of the connection in it */
++	for (int n = 0; n < ((mib > 8) ? 1 : 2); n++) /* the first pair also has the start of the connection in it */
 +	{
-+		if (!turns_send(server, client, data, back, 1, delayMs) ||
-+		    !turns_send(client, server, data, back, 0, delayMs))
++		if (!turns_send(server, client, data, back, 1, delayMs, mbit, mib) ||
++		    !turns_send(client, server, data, back, 0, delayMs, mbit, mib))
 +		{
 +			(void)fprintf(stderr, "turns: the data did not pass\n");
 +			goto out;
@@ -316,16 +338,18 @@ index 10a8ef9..b593db7 100644
  /* a server closes its listener and opens it again on the same port, no client on it: the port's UDP
   * listener stays, and must have let go of the first QUIC engine (one at a time) without a packet
   * that would show it the closed socket pair */
-@@ -1865,6 +2111,14 @@ int TestQuic(int argc, char* argv[])
+@@ -1865,6 +2125,16 @@ int TestQuic(int argc, char* argv[])
  			goto out;
  	}
  
-+	/* the timer off and on in turns, without a network and with one of 20 ms there and back */
++	/* the timer off and on in turns: no network; 20 ms there and back; the same on a line of 100 and
++	 * of 20 Mbit/s, as at home */
++	const UINT64 nets[4][3] = { { 0, 0, 4 }, { 10, 0, 32 }, { 10, 100, 8 }, { 10, 20, 4 } };
 +	rc = 0;
 +	for (int n = 0; (n < 8) && (rc == 0); n++)
 +	{
 +		quic_test_no_timer = (n % 2) == 0;
-+		rc = run_turns(settings, ((n / 2) % 2) ? 10 : 0);
++		rc = run_turns(settings, nets[n / 2][0], nets[n / 2][1], nets[n / 2][2]);
 +	}
 +	goto out;
  	UINT16 port = 0;

@@ -1,0 +1,78 @@
+# QUIC's sending on Windows with its timer and without, in one program (test/quic-turns.ps1), on x86_64 and ARM64.
+# Only on a quic-turns-<n> test branch; tests no host, publishes nothing.
+name: quic-turns
+on:
+  push:
+    branches: ['quic-turns-*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+          restore-keys: sources-
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-windows-host-${{ matrix.arch }}-${{ github.sha }}
+          restore-keys: |
+            ccache-windows-host-${{ matrix.arch }}-
+            ccache-windows-${{ matrix.arch }}-
+      # the host, then the program from the same build (build/build-windows-client.sh)
+      - env:
+          CCACHE_MAXSIZE: 1G
+          HOST: "1"
+        run: ./build-windows.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: log-${{ matrix.arch }}
+          path: ~/.cache/rdp-release-kit/win-${{ matrix.arch }}-host/log
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quic-turns-windows-${{ matrix.arch }}
+          path: dist/quic-turns-windows-${{ matrix.arch }}.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  # a runner of its own for each, nothing else busy; one that fails doesn't stop the other
+  measure:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: windows-2025
+          - arch: aarch64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: quic-turns-windows-${{ matrix.arch }}
+          path: dl
+      - shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File test/clock-tick.ps1
+        continue-on-error: true
+      - shell: pwsh
+        run: ./test/quic-turns.ps1 -Program (Get-ChildItem dl/*.exe | Select-Object -First 1).FullName -Out out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quic-turns-${{ matrix.arch }}
+          path: out
+          retention-days: 7
