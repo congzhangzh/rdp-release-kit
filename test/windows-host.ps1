@@ -196,13 +196,21 @@ function Client([string[]]$More, [string]$Log, [int]$Seconds, [switch]$Window) {
     if ($Seconds) { $p.WaitForExit($Seconds * 1000) | Out-Null }
     return $p
 }
-# the client's own word: PowerShell has reported 1 for a client that logged SUCCESS [0]
+# the client's own word, never its exit code (/auth-only has ended with 1 after SUCCESS too), and only with NLA
+# (PROTOCOL_HYBRID): there the password is checked while connecting. Over TLS alone /auth-only ends before the
+# server has checked any, and a wrong password "logs in" as well
+function AuthWord([string]$Log) {
+    $word = Select-String -Path "$Out\$Log.wlog" -Pattern "Authentication only, exit status ([A-Z_]+)" -ErrorAction SilentlyContinue | Select-Object -Last 1
+    $nla = Select-String -Path "$Out\$Log.wlog" -Pattern "nego_security_connect with PROTOCOL_HYBRID" -Quiet -ErrorAction SilentlyContinue
+    "$(if ($word) { $word.Matches[0].Groups[1].Value } else { 'no word' })$(if (-not $nla) { ', without NLA' })"
+}
 function Logins([string]$Way) {
-    $good = Client @("/p:$pass", "/auth-only") "$Way-auth-good" 30
-    $said = Select-String -Path "$Out\$Way-auth-good.wlog" -Pattern "Authentication only, exit status (\w+)" -ErrorAction SilentlyContinue | Select-Object -Last 1
-    Check "${Way}: the right password logs in" ($said -and $said.Matches[0].Groups[1].Value -eq "SUCCESS") "client: $(if ($said) { $said.Matches[0].Groups[1].Value } else { 'no word' })"
-    $bad = Client @("/p:wrong-$pass", "/auth-only") "$Way-auth-bad" 30
-    Check "${Way}: a wrong password does not" ($bad.HasExited -and $bad.ExitCode -ne 0) "exit $($bad.ExitCode)"
+    Client @("/p:$pass", "/auth-only") "$Way-auth-good" 30 | Out-Null
+    $said = AuthWord "$Way-auth-good"
+    Check "${Way}: the right password logs in" ($said -eq "SUCCESS") "client: $said"
+    Client @("/p:wrong-$pass", "/auth-only") "$Way-auth-bad" 30 | Out-Null
+    $said = AuthWord "$Way-auth-bad"
+    Check "${Way}: a wrong password does not" ($said -eq "LOGON_FAILURE") "client: $said"
 }
 # the frames of a session by codec, from the client's log
 function Codecs([string]$Log) {
@@ -531,11 +539,53 @@ if (($buildconfig -split "\s+") -notcontains "WITH_RDPEUDP=ON") {
     $port = 4489
 }
 
+# RDP over QUIC, the same port's UDP (/quic; opt-in as on Linux): the kit's client with QUIC only
+# (/transport:quic, no TCP to fall back to), so a session that holds is a session on QUIC. Then a
+# browser straight to the server over WebTransport, no gateway (test/host-webtransport.py)
+$env:WLOG_FILEAPPENDER_OUTPUT_FILE_NAME = "server-quic.wlog"
+$quicserver = Start-Process -FilePath "$HostDir\freerdp-shadow-cli.exe" -PassThru -NoNewWindow `
+    -ArgumentList "/bind-address:127.0.0.1", "/port:4498", "/gfx-av1", "/gfx-av2:off", "-gfx-avc444", "/quic"
+for ($i = 0; $i -lt 30 -and -not (Listening 4498) -and -not $quicserver.HasExited; $i++) { Start-Sleep -Seconds 1 }
+Check "quic: the server with /quic listens on 127.0.0.1:4498" (Listening 4498)
+$quic = @(Get-NetUDPEndpoint -LocalPort 4498 -OwningProcess $quicserver.Id -ErrorAction SilentlyContinue)
+Check "quic: its UDP socket is on the TCP port's own address (127.0.0.1:4498)" `
+    ([bool]($quic | Where-Object { $_.LocalAddress -eq "127.0.0.1" })) (($quic | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort)" }) -join " ")
+$port = 4498
+$clock = Start-Process powershell -PassThru -ArgumentList "-NoProfile", "-Command", "while (`$true) { Get-Date -Format 'HH:mm:ss.fff'; Start-Sleep -Milliseconds 50 }"
+$s = Client @("/p:$pass", "/gfx:AV2:off", "/transport:quic", "/size:1280x720") "quic-session" 0 -Window
+Start-Sleep -Seconds 20
+$held = -not $s.HasExited
+Stop $s
+Stop $clock
+$n = @(Select-String -Path "$Out\quic-session.wlog" -Pattern "Got GFX RDPGFX_CODECID_" -ErrorAction SilentlyContinue).Count
+Check "quic: a client with QUIC only holds its session 20 s" $held
+Check "quic: and gets the picture over it" ($n -ge 1) "$n frames; $((Codecs 'quic-session') -join ', ')"
+Check "quic: the server still runs" (-not $quicserver.HasExited)
+Stop $quicserver
+# how fast the server sends: its own measurement at a session's start (shadow_autodetect.c), QUIC here
+# beside the TCP sessions above. A record, not a check: Windows' waits end on a clock tick of up to
+# 15.6 ms, which would show here as a QUIC burst far slower than TCP's
+foreach ($way in @("QUIC", "TCP")) {
+    $from = if ($way -eq "QUIC") { "$Out\server-quic.wlog" } else { "$Out\server-*.wlog" }
+    $sent = @(Get-ChildItem $from -ErrorAction SilentlyContinue | Where-Object { ($way -eq "QUIC") -or ($_.Name -ne "server-quic.wlog") } |
+        Select-String -Pattern "bandwidth \d+ kbit/s.*" -ErrorAction SilentlyContinue | ForEach-Object { $_.Matches[0].Value } | Select-Object -First 5)
+    "INFO  sending speed over ${way}: $(if ($sent) { $sent -join '; ' } else { 'not measured' })" | Tee-Object -FilePath "$Out\checks.txt" -Append
+}
+$port = 4489
+New-Item -ItemType Directory -Force "$Out\webtransport" | Out-Null
+$appender = $env:WLOG_APPENDER
+$env:WLOG_APPENDER = "CONSOLE"
+& python "$PSScriptRoot\host-webtransport.py" "$HostDir\freerdp-shadow-cli.exe" "$Out\webtransport" 4499 2>&1 | ForEach-Object {
+    $line = "$_"
+    if ($line -match "^(PASS|FAIL)  (webtransport: [^(]*?)(  \((.*)\))?$") { Check $Matches[2] ($Matches[1] -eq "PASS") $Matches[4] } else { $line }
+}
+$env:WLOG_APPENDER = $appender
+
 # ---- 2. the service
 $port = 4490
 $logs = "$Out\service"
 & "$HostDir\freerdp-shadow-service.exe" install --log $logs --allow-sas -- `
-    /bind-address:127.0.0.1 /port:$port /gfx-av1 /gfx-av2:off -gfx-avc444 /log-level:DEBUG 2>&1 | Tee-Object "$Out\install.txt"
+    /bind-address:127.0.0.1 /port:$port /gfx-av1 /gfx-av2:off -gfx-avc444 /quic /quic-web:http://localhost:8082 /log-level:DEBUG 2>&1 | Tee-Object "$Out\install.txt"
 Check "service: install" ($LASTEXITCODE -eq 0) "exit $LASTEXITCODE"
 $svc = Get-Service FreeRDPShadow -ErrorAction SilentlyContinue
 Check "service: running" ($svc -and $svc.Status -eq "Running") "$($svc.Status)"
@@ -587,6 +637,19 @@ $av1 = if ($driver -match "av1 decoders configured: (.+)") { $Matches[1].Trim() 
 Check "web: the page started the client with a user" ($pageLog -match " /u:($user|\*\*\*) ")
 Check "web: the page decodes AV1 (a WebCodecs decoder configured)" ($av1 -match "profile \d") $av1
 Check "web: the decoder rejected no frame" (-not ($pageLog -match "Corrupt frame"))
+
+# the same login with no gateway: the browser opens the web client from a ready link and goes straight to the
+# service's server over WebTransport, as a Windows user, not as the account the service runs as; the page is one
+# of its /quic-web pages. The certificate hashes are in SYSTEM's profile (administrators only)
+$hashes = Get-ChildItem "$env:WINDIR\System32\config\systemprofile\AppData\Roaming" -Recurse -Filter hashes.json -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+Check "webtransport session: the service's server has its certificate hashes" ([bool]$hashes) "$($hashes.FullName)"
+if ($hashes) {
+    & node "$KitTest\webtransport-session.mjs" "http://localhost:8082/index.html" "127.0.0.1:$port" $hashes.FullName $user $pass "$Out\webtransport-session" 2>&1 | ForEach-Object {
+        $line = "$_"
+        if ($line -match "^(PASS|FAIL)  (webtransport session: [^(]*?)(  \((.*)\))?$") { Check $Matches[2] ($Matches[1] -eq "PASS") $Matches[4] } else { $line }
+    }
+}
 
 # a demo video of the same: the web client on this Windows host
 # (wasm-demo.mjs, SERVER=windows), finished as the site's other videos are
@@ -929,6 +992,37 @@ Start-Sleep -Seconds 10
 Check "locked: the server followed to Winlogon" (([regex]::Matches((ServerLog), "to Winlogon")).Count -gt $before)
 Check "locked: the session holds" (-not $session.HasExited)
 Stop $session
+
+# the service's stop: it asks its server to end (win_stop.h), so a client on QUIC, which has no
+# connection the system closes for it, is told at once instead of waiting for its own timeout (30 s)
+$s = Client @("/p:$pass", "/gfx:AV2:off", "/transport:quic", "-auto-reconnect", "/size:1024x768") "service-stop" 0 -Window
+$seen = Until 40 { [bool](Select-String -Path "$Out\service-stop.wlog" -Pattern "Got GFX RDPGFX_CODECID_" -Quiet -ErrorAction SilentlyContinue) }
+Check "service stop: a QUIC client is connected to the service's server" ($seen -and -not $s.HasExited)
+$t = Get-Date
+Stop-Service FreeRDPShadow -ErrorAction SilentlyContinue
+$took = ((Get-Date) - $t).TotalSeconds
+$told = $s.WaitForExit(10000)
+$after = ((Get-Date) - $t).TotalSeconds
+Check "service stop: the service stopped" ((Get-Service FreeRDPShadow -ErrorAction SilentlyContinue).Status -eq "Stopped") ("{0:N1} s" -f $took)
+$said = Get-Content "$logs\service.log" -Raw -ErrorAction SilentlyContinue
+Check "service stop: its server ended as asked, not by force" (($said -match "ended as asked") -and -not ($said -match "by force"))
+Check "service stop: the QUIC client was told (it ended within 10 s, its own timeout is 30 s)" ($seen -and $told) ("{0:N1} s after the stop" -f $after)
+Stop $s
+# and a server that no longer answers (every thread of it suspended): ended by force after 5 s, so the stop
+# always ends and no server is left behind
+Add-Type -Namespace Kit -Name Hang -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);' -ErrorAction SilentlyContinue
+Start-Service FreeRDPShadow -ErrorAction SilentlyContinue
+$up = Until 30 { Listening $port }
+$cli = Get-Process freerdp-shadow-cli -ErrorAction SilentlyContinue | Select-Object -First 1
+$hung = if ($cli) { [Kit.Hang]::NtSuspendProcess($cli.Handle) } else { "no server" }
+$t = Get-Date
+Stop-Service FreeRDPShadow -ErrorAction SilentlyContinue
+$took = ((Get-Date) - $t).TotalSeconds
+$left = @(Get-Process freerdp-shadow-cli -ErrorAction SilentlyContinue).Count
+Check "service stop: a server that hangs is ended by force after 5 s, none is left" `
+    ($up -and $hung -eq 0 -and $left -eq 0 -and $took -ge 4 -and $took -lt 15 -and
+     (Get-Service FreeRDPShadow -ErrorAction SilentlyContinue).Status -eq "Stopped" -and
+     (Get-Content "$logs\service.log" -Raw -ErrorAction SilentlyContinue) -match "did not end as asked: by force") ("{0:N1} s; suspend {1}; {2} left" -f $took, $hung, $left)
 
 & "$HostDir\freerdp-shadow-service.exe" uninstall 2>&1 | Tee-Object -Append "$Out\install.txt"
 Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
