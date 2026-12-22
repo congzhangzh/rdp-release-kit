@@ -61,7 +61,8 @@ for kind in web xrdp pipewire-module-xrdp mutter demo; do
     done <<< "$list"
 done
 tarball="$WORK/pruned-$STAMP.tar.gz"
-tar -czf "$tarball" -C "$WORK" "pruned-$STAMP"
+# no owner names: the file is public, whoever runs this
+tar --owner=0 --group=0 --numeric-owner -czf "$tarball" -C "$WORK" "pruned-$STAMP"
 echo "leftovers of $gone pre-releases: $(du -h "$tarball" | cut -f1) in pruned-$STAMP.tar.gz"
 if [ $DRY = 1 ]; then
     cp "$tarball" "${PRUNE_KEEP:-.}/" 2> /dev/null || true
