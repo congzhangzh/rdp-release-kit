@@ -577,7 +577,7 @@ $env:WLOG_APPENDER = $appender
 $port = 4490
 $logs = "$Out\service"
 & "$HostDir\freerdp-shadow-service.exe" install --log $logs --allow-sas -- `
-    /bind-address:127.0.0.1 /port:$port /gfx-av1 /gfx-av2:off -gfx-avc444 /quic /log-level:DEBUG 2>&1 | Tee-Object "$Out\install.txt"
+    /bind-address:127.0.0.1 /port:$port /gfx-av1 /gfx-av2:off -gfx-avc444 /quic /quic-web:http://localhost:8082 /log-level:DEBUG 2>&1 | Tee-Object "$Out\install.txt"
 Check "service: install" ($LASTEXITCODE -eq 0) "exit $LASTEXITCODE"
 $svc = Get-Service FreeRDPShadow -ErrorAction SilentlyContinue
 Check "service: running" ($svc -and $svc.Status -eq "Running") "$($svc.Status)"
@@ -629,6 +629,19 @@ $av1 = if ($driver -match "av1 decoders configured: (.+)") { $Matches[1].Trim() 
 Check "web: the page started the client with a user" ($pageLog -match " /u:($user|\*\*\*) ")
 Check "web: the page decodes AV1 (a WebCodecs decoder configured)" ($av1 -match "profile \d") $av1
 Check "web: the decoder rejected no frame" (-not ($pageLog -match "Corrupt frame"))
+
+# the same login with no gateway: the browser opens the web client from a ready link and goes straight to the
+# service's server over WebTransport, as a Windows user, not as the account the service runs as; the page is one
+# of its /quic-web pages. The certificate hashes are in SYSTEM's profile (administrators only)
+$hashes = Get-ChildItem "$env:WINDIR\System32\config\systemprofile\AppData\Roaming" -Recurse -Filter hashes.json -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+Check "webtransport session: the service's server has its certificate hashes" ([bool]$hashes) "$($hashes.FullName)"
+if ($hashes) {
+    & node "$KitTest\webtransport-session.mjs" "http://localhost:8082/index.html" "127.0.0.1:$port" $hashes.FullName $user $pass "$Out\webtransport-session" 2>&1 | ForEach-Object {
+        $line = "$_"
+        if ($line -match "^(PASS|FAIL)  (webtransport session: [^(]*?)(  \((.*)\))?$") { Check $Matches[2] ($Matches[1] -eq "PASS") $Matches[4] } else { $line }
+    }
+}
 
 # a demo video of the same: the web client on this Windows host
 # (wasm-demo.mjs, SERVER=windows), finished as the site's other videos are
@@ -987,6 +1000,21 @@ $said = Get-Content "$logs\service.log" -Raw -ErrorAction SilentlyContinue
 Check "service stop: its server ended as asked, not by force" (($said -match "ended as asked") -and -not ($said -match "by force"))
 Check "service stop: the QUIC client was told (it ended within 10 s, its own timeout is 30 s)" ($seen -and $told) ("{0:N1} s after the stop" -f $after)
 Stop $s
+# and a server that no longer answers (every thread of it suspended): ended by force after 5 s, so the stop
+# always ends and no server is left behind
+Add-Type -Namespace Kit -Name Hang -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);' -ErrorAction SilentlyContinue
+Start-Service FreeRDPShadow -ErrorAction SilentlyContinue
+$up = Until 30 { Listening $port }
+$cli = Get-Process freerdp-shadow-cli -ErrorAction SilentlyContinue | Select-Object -First 1
+$hung = if ($cli) { [Kit.Hang]::NtSuspendProcess($cli.Handle) } else { "no server" }
+$t = Get-Date
+Stop-Service FreeRDPShadow -ErrorAction SilentlyContinue
+$took = ((Get-Date) - $t).TotalSeconds
+$left = @(Get-Process freerdp-shadow-cli -ErrorAction SilentlyContinue).Count
+Check "service stop: a server that hangs is ended by force after 5 s, none is left" `
+    ($up -and $hung -eq 0 -and $left -eq 0 -and $took -ge 4 -and $took -lt 15 -and
+     (Get-Service FreeRDPShadow -ErrorAction SilentlyContinue).Status -eq "Stopped" -and
+     (Get-Content "$logs\service.log" -Raw -ErrorAction SilentlyContinue) -match "did not end as asked: by force") ("{0:N1} s; suspend {1}; {2} left" -f $took, $hung, $left)
 
 & "$HostDir\freerdp-shadow-service.exe" uninstall 2>&1 | Tee-Object -Append "$Out\install.txt"
 Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
