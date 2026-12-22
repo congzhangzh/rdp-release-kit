@@ -107,6 +107,15 @@ def find_hashes(roots):
     return None
 
 
+def read_hashes(roots):
+    found = find_hashes(roots)
+    try:
+        with open(found or "", encoding="utf-8") as f:
+            return re.findall(r"\b[0-9a-f]{64}\b", f.read())
+    except OSError:  # not there yet, or just being replaced
+        return []
+
+
 def listening(port):
     try:
         socket.create_connection(("127.0.0.1", port), 1).close()
@@ -139,12 +148,20 @@ def main():
             end = time.time() + 30
             while run.poll() is None and time.time() < end and not listening(port):
                 time.sleep(0.2)
-            found = find_hashes(roots)
-            if found:
-                with open(found, encoding="utf-8") as f:
-                    page_server.hashes[:] = re.findall(r"\b[0-9a-f]{64}\b", f.read())
+            # the port answers a moment before the list is written (the certificates are made first)
+            t = time.time()
+            while True:
+                page_server.hashes[:] = read_hashes(roots)
+                if page_server.hashes or run.poll() is not None or time.time() - t > 15:
+                    break
+                time.sleep(0.1)
             check("the server runs with /quic /quic-web and has its certificate hashes",
-                  run.poll() is None and len(page_server.hashes) > 0, f"{len(page_server.hashes)} hashes")
+                  run.poll() is None and len(page_server.hashes) > 0,
+                  f"{len(page_server.hashes)} hashes, {time.time() - t:.1f} s after its port answered")
+            if not page_server.hashes:
+                with open(os.path.join(out, "server.log"), encoding="utf-8", errors="replace") as f:
+                    for line in [x.strip() for x in f if "WebTransport" in x or "webtransport" in x][-5:]:
+                        print("INFO  webtransport: the server said: " + line, flush=True)
             if page_server.hashes and run.poll() is None:
                 browse(chrome, allowed, said, out)
                 # X.224 Connection Confirm: TPKT 03 00, code d0 (whatever security it chose)
