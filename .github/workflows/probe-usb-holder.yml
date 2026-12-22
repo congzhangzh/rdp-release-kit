@@ -1,0 +1,101 @@
+# Probe (branch probe-usb-one-holder only; publishes nothing, uploads logs): an app comes back while the
+# server still has its old session. Is its USB disk ever plugged in twice, how fast does the old one go,
+# is the data written before the cut still there? test/usb-holder/usb-holder.sh, in a small virtual
+# machine with a USB disk of QEMU's own. The control is a released server: at least one of
+# its dead QUIC rounds must have the disk in two ports, or the run proves nothing. The limits stand in
+# holder.py, the rules of the verdict in verdict.py.
+name: probe-usb-holder
+
+on:
+  push:
+    branches: [probe-usb-one-holder]
+
+permissions:
+  contents: read
+
+env:
+  FREERDP_SHA: 010b9a5360f351bb8fbbb2d2a4067bd19cf4a9a7
+  FREERDP_VERSION: 20261222.2-usbholder
+  RELEASED: "20261222.1"  # the control: a server that still plugs the disk in twice
+
+jobs:
+  usb-holder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+
+      - name: FreeRDP, the probed commit
+        run: |
+          for pin in freerdp freerdp_linux_host; do
+              sed -E -i "s/^($pin +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}\$/\1$FREERDP_VERSION\2$FREERDP_SHA/" sources.lock
+              grep -E "^$pin .* $FREERDP_SHA\$" sources.lock
+          done
+
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-linux-host-${{ runner.arch }}-usbholder-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-host-${{ runner.arch }}-
+            ccache-linux-${{ runner.arch }}-
+
+      - name: Build the server as a release does
+        env:
+          CCACHE_MAXSIZE: 1G
+          HOST: "1"
+        run: |
+          ./build.sh dist
+          mkdir -p next
+          tar -C next --strip-components=1 -xJf "$(ls dist/freerdp-host-*.tar.xz | head -1)"
+          grep -a -q "comes back in a moment" next/bin/freerdp-shadow-cli
+
+      - name: Build the app with the waking fix (the sleeping rounds only)
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: |
+          ./build.sh dist-app
+          mkdir -p app-next
+          tar -C app-next --strip-components=1 -xJf "$(ls dist-app/sdl3-freerdp-*.tar.xz | head -1)"
+          grep -a -c -F "com.freerdp.channels.urbdrc.client" app-next/bin/sdl-freerdp
+
+      - name: The released server (the control) and the released app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$RELEASED" --repo "$GITHUB_REPOSITORY" --pattern 'freerdp-host-*-linux-x86_64.tar.xz' --pattern 'sdl3-freerdp-*-linux-x86_64.tar.xz' --dir dl
+          rm -f dl/*-gpl-*
+          ls dl | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p released app
+          tar -C released --strip-components=1 -xJf "$(ls dl/freerdp-host-*.tar.xz | head -1)"
+          tar -C app --strip-components=1 -xJf "$(ls dl/sdl3-freerdp-*.tar.xz | head -1)"
+          grep -a -c -F "com.freerdp.channels.urbdrc.client" app/bin/sdl-freerdp
+
+      - name: The rounds
+        run: |
+          sudo chmod 666 /dev/kvm
+          mkdir -p "$RUNNER_TEMP/vm"
+          TMPDIR="$RUNNER_TEMP/vm" ENGINE=docker VM_MB=2048 CLIENT_NEXT=app-next test/usb-holder/usb-holder.sh out 4200 app released=released next=next -- \
+              released:dead-tcp:2 released:dead-quic:3 released:gone-tcp:3 released:dead-quic-fat:1 \
+              next:dead-tcp:3 next:dead-quic:3 next:gone-tcp:5 next:sleep-quic:3 next:dead-quic-fat:1 next:kill-quic:1 \
+              next+sesman:dead-quic:1 next+sesman:sleep-quic:1
+          python3 -I -X utf8 test/usb-holder/verdict.py out/result.json
+
+      - name: Summary
+        if: always()
+        run: |
+          { echo '```'; cat out/console.txt 2> /dev/null || tail -30 out/serial.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: usb-holder
+          path: out/
+          retention-days: 90
