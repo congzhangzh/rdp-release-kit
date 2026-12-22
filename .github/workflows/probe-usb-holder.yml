@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  FREERDP_SHA: "not-set-yet"  # the commit to prove: the release manager names it
+  FREERDP_SHA: 30b66f6c414d115dfc7378ba918bb7aa8d3af92c
   BEFORE_SHA: 010b9a5360f351bb8fbbb2d2a4067bd19cf4a9a7  # the server of run 51179475230, without the port rule
   FREERDP_VERSION: 20261222.2-usbholder
   RELEASED: "20261222.1"  # the control: a server that still plugs the disk in twice
@@ -98,7 +98,7 @@ jobs:
         run: |
           sudo chmod 666 /dev/kvm
           mkdir -p "$RUNNER_TEMP/vm"
-          TMPDIR="$RUNNER_TEMP/vm" ENGINE=docker VM_MB=2048 CLIENT_NEXT=app-next test/usb-holder/usb-holder.sh out 6000 app released=released before=before next=next -- \
+          TMPDIR="$RUNNER_TEMP/vm" ENGINE=docker VM_MB=2048 CLIENT_NEXT=app-next test/usb-holder/usb-holder.sh out 8400 app released=released before=before next=next -- \
               released:dead-tcp:2 released:dead-quic:3 before:slow-quic:3 before:slow-quic-changed:1 \
               next:slow-quic:5 next:slow-quic-changed:2 next:slow-quic-fat:1 next:hand-quic:3 \
               next:dead-tcp:3 next:dead-quic:3 next:dead-quic-fat:2 next:gone-tcp:5 next:sleep-quic:3 next:kill-quic:1 \

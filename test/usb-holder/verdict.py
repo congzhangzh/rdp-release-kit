@@ -6,8 +6,9 @@ The rules, set before the run (the second one: 2026-12-22, after run 51179475230
          plugged it into a port whose old disk Linux still knew
 - void:  no dead QUIC round of the released server (the control) had the disk in two ports, no dead QUIC
          round of the next server met the old session, or a gate round is void or went over the wrong
-         transport; a slow or hand round of the next server in which the kernel was not busy with the old
-         disk; no slow round of the server before the port rule ("before") plugged into such a port: then
+         transport; a slow or hand round of the next server whose case did not come up in three attempts
+         (the kernel busy with the old disk while the new session has the stick; the attempts before the
+         last one are shown and count for nothing, a broken limit is never done again); no slow round of the server before the port rule ("before") plugged into such a port: then
          the reading of the kernel's source is wrong, or the round does not make the case
 - TCP:   a dead session is gone by itself after about 10 s. When no dead TCP round of the released server
          had the disk in two ports, the dead TCP rounds of the next server are information
@@ -51,6 +52,8 @@ for r in rounds:
     if not run(r):
         print(head, "VOID:", r["void"])
         continue
+    if r.get("done_again"):
+        head += " MISSED (its case did not come up, done again):"
     print(head, f"together {r['ports_in_use_together_s']} s, old end to kernel {r['old_end_to_kernel_disconnect']} s, disk back {r['start_to_disk_again']} s,",
           f"bad files {len(r['bad_files'])} of {r['files']}, file system check {r['fsck']}, over {r['over']}, old one ended by \"{r['old_ended_by']}\",",
           *([f"PLUGGED INTO THE OLD DISK'S PORT, {r['files_written_through_the_old_disk_after_that']} files written through the old disk after that,"] if r.get("plugged_into_occupied_port") else []),
@@ -68,7 +71,7 @@ if of("before"):
           f"the old disk worked again over the new connection in {len([r for r in taken if r['files_written_through_the_old_disk_after_that']])}")
 
 told = [r for r in of("next") if way(r).startswith("kill-") or (way(r) == "dead-tcp" and not tcp)]
-gate = [r for r in of("next") if r not in told]
+gate = [r for r in of("next") if r not in told and not (r.get("done_again") and not r["fails"])]
 for r in told:
     print("information:", r["round"], "| broken limits:", r.get("fails", r.get("void")), "|", r.get("fsck_says", ""))
 for r in of("next"):
@@ -91,7 +94,7 @@ if not any(way(r) == "dead-quic" for r in met):
     void.append("no dead QUIC round of the next server met the old session")
 if any(r in of("next") for r in slow) and not taken:
     void.append("the server before the port rule did not plug into the old disk's port: the case is not shown")
-void += [f"{r['round']}: the kernel was not busy with the old disk" for r in slow if r in gate and run(r) and not r["slow_met"]]
+void += [f"{r['round']}: its case did not come up: the kernel was not busy with the old disk when the new session had the stick" for r in slow if r in gate and run(r) and not r["slow_met"]]
 void += [f"{r['round']}: {r['void']}" for r in gate if not run(r)] + [f"{r['round']}: over {r['over']}" for r in gate if run(r) and not right(r)]
 if red:
     print("RED", red)

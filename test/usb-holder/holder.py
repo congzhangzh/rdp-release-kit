@@ -28,6 +28,12 @@ way:    gone-<tcp|quic>   the app closes its session properly in the middle of a
         ...-fat           a FAT stick (dead, slow)
         ...-changed       the stick's files change on the user's computer between the cut and the return
 
+A slow or hand round proves something only if its case came up: the kernel kept the old device for more
+than 1 s after the end of the old session, and the new session shared the stick in that time
+("slow_met"). ADDED on 2026-12-22, before the run it is for: when the case did not come up the round is
+done again, three attempts at most; every attempt stays in the results. An attempt of the next server
+that broke a limit counts and is never done again. Three misses: void.
+
 A takeover (written down before the first run that looks for it): the new session's stick is plugged
 into a port while the kernel still has the old device there (the same device number, no "USB
 disconnect" for it yet). It is complete when the old disk works again over the new connection: files
@@ -50,6 +56,7 @@ UNPLUG_MAX_S = 1.0  # from the end of the old connection at the server to the em
 BACK_MAX_S = {"gone": 15.0, "dead": 45.0, "slow": 45.0, "hand": 45.0, "kill": 45.0, "sleep": 15.0}  # from the app's new start (or from its waking) to the disk at the host
 SLEEP_S = 40
 SLOW_S = 28  # the storage driver's patience in the slow and hand rounds
+ATTEMPTS = 3  # of a slow or hand round whose case did not come up
 USER, PASSWORD = "tester", "usb-holder"
 NETS = {1: "192.0.2", 2: "198.51.100"}  # the two networks the app comes from; the server is .1, the app .2
 
@@ -469,11 +476,16 @@ def one(way, n, server_name):
         fails.append("data written before the cut is missing or changed")
     if facts["fsck"] != 0 and not fat:  # FAT keeps no journal: the mark of the cut and the file being written then stay; the files decide
         fails.append("the file system has errors")
-    if kind in ("slow", "hand"):  # was the kernel really still busy with the old device?
-        facts["slow_met"] = bool(ended and (kernel is None or kernel - ended > 1.0) and (kind == "slow" or (shared and (kernel is None or shared < kernel))))
+    if kind in ("slow", "hand"):  # was the kernel really still busy with the old device when the new session had the stick to plug in?
+        facts["slow_met"] = bool(ended and (kernel is None or kernel - ended > 1.0) and shared and (kernel is None or shared < kernel))
     facts["fails"] = fails
     facts["gate"] = kind != "kill"
     return facts
+
+
+def missed(r):
+    """The case of a slow or hand round did not come up. The next server's broken limits count all the same."""
+    return "void" not in r and r.get("slow_met") is False and not (r["round"].startswith("next") and r["fails"])
 
 
 def main():
@@ -497,13 +509,18 @@ def main():
     results = []
     for arg in sys.argv[1:]:
         server_name, way, rounds = (arg.split(":") + ["1"])[:3]
-        for n in range(1, int(rounds) + 1):
+        todo = [(str(n), 1) for n in range(1, int(rounds) + 1)]
+        while todo:
+            n, attempt = todo.pop(0)
             try:
                 r = one(way, n, server_name)
             except Exception as e:  # a round that breaks is void, never a pass
                 r = {"round": f"{server_name}-{way}-{n}", "void": repr(e)}
             results.append(r)
-            print("VOID" if "void" in r else "FAIL" if r["fails"] else "PASS", json.dumps(r), flush=True)
+            if attempt < ATTEMPTS and missed(r):
+                r["done_again"] = True  # its case did not come up: this attempt proves nothing, and it stays in the results
+                todo.insert(0, (f"{n.split('.')[0]}.{attempt + 1}", attempt + 1))
+            print("MISSED" if r.get("done_again") else "VOID" if "void" in r else "FAIL" if r["fails"] else "PASS", json.dumps(r), flush=True)
             if "void" not in r:
                 print(f"     the old session: ended {r['cut_to_old_end']} s after the cut by \"{r['old_ended_by']}\", {r['old_end_after_app_back']} s after the app was back;",
                       "the new one met it" if r["new_met_old"] else "the guard was NOT NEEDED: the old one was gone before the new one shared the stick" if r["new_met_old"] is False
