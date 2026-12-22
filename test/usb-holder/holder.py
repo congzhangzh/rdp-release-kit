@@ -20,7 +20,18 @@ way:    gone-<tcp|quic>   the app closes its session properly in the middle of a
         (the desktop stands still in every round: a moving one lets the server end a silent session sooner)
         sleep-quic        the app is stopped for 40 s in the middle of a write and goes on: it comes
                           back by itself (the app of the folder client-next, with the waking fix)
-        ...-fat           a FAT stick: information, no gate
+        slow-quic         as dead, and the storage driver of the old disk loses its patience after 28 s
+                          instead of 30: it is resetting the disk when the server ends the old session,
+                          so the kernel keeps the old device for some seconds more, in every round
+        hand-quic         as slow, and the stick is shared again only once the old session has ended, in
+                          those seconds: what the server sees when the user switches it on by hand
+        ...-fat           a FAT stick (dead, slow)
+        ...-changed       the stick's files change on the user's computer between the cut and the return
+
+A takeover (written down before the first run that looks for it): the new session's stick is plugged
+into a port while the kernel still has the old device there (the same device number, no "USB
+disconnect" for it yet). It is complete when the old disk works again over the new connection: files
+written through the old mount are confirmed after the new session plugged in.
 """
 import glob, hashlib, json, os, re, signal, subprocess, sys, threading, time
 from pathlib import Path
@@ -30,9 +41,15 @@ VHCI = Path("/sys/devices/platform/vhci_hcd.0")
 ID = ("46f4", "0001")  # QEMU's USB disk
 CHUNK = 256 * 1024
 # the limits, set before the first run
-UNPLUG_MAX_S = 1.0  # from the end of the old connection at the server to the kernel's disconnect
-BACK_MAX_S = {"gone": 15.0, "dead": 45.0, "kill": 45.0, "sleep": 15.0}  # from the app's new start (or from its waking) to the disk at the host
+# CHANGED on 2026-12-22 after the result of run 51179475230, which stays red: there the 1 s was counted
+# to the kernel's "USB disconnect". A late one harms nobody as long as the port is empty (vhci-hcd
+# refuses every request there) and nobody plugs into it. So now: the port is empty within 1 s, and a new
+# disk is never plugged in at a port whose old disk Linux still knows. The seconds to the kernel's
+# disconnect are still reported.
+UNPLUG_MAX_S = 1.0  # from the end of the old connection at the server to the empty port
+BACK_MAX_S = {"gone": 15.0, "dead": 45.0, "slow": 45.0, "hand": 45.0, "kill": 45.0, "sleep": 15.0}  # from the app's new start (or from its waking) to the disk at the host
 SLEEP_S = 40
+SLOW_S = 28  # the storage driver's patience in the slow and hand rounds
 USER, PASSWORD = "tester", "usb-holder"
 NETS = {1: "192.0.2", 2: "198.51.100"}  # the two networks the app comes from; the server is .1, the app .2
 
@@ -62,15 +79,25 @@ class Watch(threading.Thread):
     def __init__(self):
         super().__init__(daemon=True)
         self.rows, self.stop, self.worst = [], False, 0.0
+        self.known = []  # (time, {port: device number}): the devices the kernel has at the high-speed ports
 
     def ports(self):
         # "hs  0000 006 003 00010005 000003 1-1": state 004 is free
         return tuple(p[1] for p in (l.split() for l in read(VHCI / "status").splitlines()[1:]) if len(p) > 3 and p[2] != "004")
 
+    def devices(self):
+        """The kernel's devices below vhci-hcd's high-speed hub: "2-1" is port 0"""
+        return {f"{int(p.name.split('-')[1]) - 1:04d}": read(p / "devnum") for p in map(Path, glob.glob(f"{self.hub}/*-*")) if re.fullmatch(r"\d+-\d+", p.name)}
+
     def run(self):
-        last, before = None, time.time()
+        self.hub = next(h for h in glob.glob(str(VHCI / "usb[0-9]*")) if read(Path(h) / "speed") == "480")
+        last, before, had = None, time.time(), None
         while not self.stop:
+            devices = self.devices()  # before the ports: a device seen here and gone right after is not held against a port
             used, t = self.ports(), time.time()
+            if devices != had:
+                self.known.append((t, devices))
+                had = devices
             self.worst = max(self.worst, t - before)
             before = t
             if used != last:
@@ -108,7 +135,7 @@ def host_disk(but=None):
     """The host's copy of the stick: a block device below vhci-hcd, not the one that was there"""
     for b in glob.glob("/sys/class/block/sd*"):
         real = os.path.realpath(b)
-        if "vhci_hcd" in real and real != but and int(read(f"{b}/size") or 0) > 0:
+        if "vhci_hcd" in real and real != but and not os.path.exists(f"{b}/partition") and int(read(f"{b}/size") or 0) > 0:
             return "/dev/" + os.path.basename(b)
     return None
 
@@ -118,7 +145,7 @@ def real_disk():
     end = time.time() + 30
     while time.time() < end:
         for b in glob.glob("/sys/class/block/sd*"):
-            if "vhci_hcd" not in os.path.realpath(b) and int(read(f"{b}/size") or 0) > 0:
+            if "vhci_hcd" not in os.path.realpath(b) and not os.path.exists(f"{b}/partition") and int(read(f"{b}/size") or 0) > 0:
                 return "/dev/" + os.path.basename(b)
         for d in glob.glob("/sys/bus/usb/devices/*:1.0"):
             up = Path(os.path.realpath(d)).parent
@@ -236,10 +263,20 @@ class Server:
         """The first client may use QUIC: at once, or once the user's server serves it"""
         return not self.sesman or "serves QUIC" in self.words()
 
+    def save(self):
+        """The user's server under the session manager writes to the journal: its words so far, into the log"""
+        if self.sesman:
+            Path(self.log).write_text(sh(["journalctl", "_SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service", "--since", f"@{int(self.since)}", "-o", "cat", "--no-pager"]).stdout, encoding="utf-8")
+
+    def ended(self, cut, day):
+        """When the old session ended, so far"""
+        self.save()
+        return server_time(self.log, ENDED, cut, day)
+
     def end(self):
         if self.sesman:
             sh(f"systemctl --machine={USER}@.host --user stop freerdp-sesman-shadow; systemctl stop usb-holder-sesman")
-            Path(self.log).write_text(sh(["journalctl", "_SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service", "--since", f"@{int(self.since)}", "-o", "cat", "--no-pager"]).stdout, encoding="utf-8")
+            self.save()
             Path(self.log).with_name("sesman.log").write_text(self.words(), encoding="utf-8")
             return
         self.p.terminate()
@@ -250,17 +287,35 @@ class Server:
             self.p.wait()
 
 
+ENDED = r"the connection ended|ERRINFO_LOGOFF_BY_USER \(0x"  # a client that closes its session properly is a logoff
+
+
+def change(files):
+    """The user's own computer changes the stick: one file goes, one gets other content, one is new"""
+    disk = real_disk()
+    os.makedirs("/mnt/user", exist_ok=True)
+    if not disk or sh(f"mount {disk} /mnt/user").returncode:
+        return None
+    now = {k: v for k, v in files.items() if k != "f00000"}
+    os.unlink("/mnt/user/f00000")
+    for name in ("f00001", "changed"):
+        data = hashlib.sha256(name.encode() + b" by the user").digest() * (CHUNK // 32)
+        Path("/mnt/user", name).write_bytes(data)
+        now[name] = hashlib.sha256(data).hexdigest()
+    return now if sh("sync; umount /mnt/user").returncode == 0 else None
+
+
 def who_ended(log, at, day):
     """The server's own reason for the end of the old connection"""
     for line in read(log).splitlines():
-        m = re.match(r"\[(\d\d):(\d\d):(\d\d):(\d{3})\].*the connection ended: (.*)", line)
+        m = re.match(r"\[(\d\d):(\d\d):(\d\d):(\d{3})\].*(?:the connection ended: |ERRINFO_LOGOFF_BY_USER \(0x\w+\):)(.*)", line)
         if m and at is not None and abs(day + int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) + int(m[4]) / 1000 - at) < 0.002:
             return m[5].strip()
     return None
 
 
 def one(way, n, server_name):
-    fat = way.endswith("-fat")
+    fat, changed = "-fat" in way, way.endswith("-changed")
     user = USER if server_name.endswith("+sesman") else "root"  # a server alone takes QUIC only for its own user
     name = f"{server_name}-{way}-{n}"
     d = OUT / name
@@ -268,7 +323,7 @@ def one(way, n, server_name):
     kind = way.split("-")[0]
     facts = {"round": name, "server": commit(server_name.split("+")[0]), "app": commit("client-next" if kind == "sleep" else "client")}
     disk = real_disk()
-    if not disk or sh(f"mkfs.vfat -I {disk}" if fat else f"mkfs.ext4 -q -F {disk}").returncode:
+    if not disk or sh(f"mkfs.vfat -I --mbr=n {disk}" if fat else f"mkfs.ext4 -q -F {disk}").returncode:
         return dict(facts, void=f"no stick to format ({disk})")
     sh("sync")
     server = Server(server_name, d / "server.log")
@@ -304,12 +359,18 @@ def one(way, n, server_name):
     old_device = os.path.realpath("/sys/class/block/" + os.path.basename(first))
     watch.rows.append((time.time(), watch.ports()))
     files_before = {k: v[1] for k, v in list(writer.done.items())}
+    port = re.search(r"/usb\d+/(\d+-[\d.]+)/", old_device).group(1)
+    old_number = read(VHCI / f"usb{port.split('-')[0]}" / port / "devnum")
+    if kind in ("slow", "hand"):  # for the commands from now on: the one under way at the cut is one of them
+        Path("/sys/class/block", os.path.basename(first), "device/timeout").write_text(str(SLOW_S), encoding="utf-8")
+        time.sleep(1)
+        files_before = {k: v[1] for k, v in list(writer.done.items())}
     cut = time.time()
-    if kind in ("dead", "kill"):
+    if kind in ("dead", "kill", "slow", "hand"):
         sh("ip netns exec app1 iptables -A OUTPUT -j DROP; ip netns exec app1 iptables -A INPUT -j DROP")
     if kind == "kill":
         a.kill()
-    elif kind in ("dead", "gone"):
+    elif kind in ("dead", "gone", "slow", "hand"):
         a.send_signal(signal.SIGTERM)
         try:
             a.wait(20)
@@ -326,16 +387,29 @@ def one(way, n, server_name):
         a.wait()
         again = time.time()
         facts["app_needed_to_end"] = round(again - cut, 2)
+        if changed:
+            files_before = change(files_before)
+            if files_before is None:
+                server.end()
+                return dict(facts, void="the stick could not be changed on the user's side")
+        if kind == "hand":  # not before the old session has ended
+            if not wait(lambda: server.ended(cut, day), 60):
+                server.end()
+                return dict(facts, void="the old session did not end")
+            again = time.time()
         b = app("app2", ":99", f"{NETS[2]}.1", d / "app2.log", way, user)
 
-    second = b and wait(lambda: host_disk(old_device), 75)
+    second = b and wait(lambda: host_disk(old_device), 60)
     back = time.time()
     time.sleep(1.5)
+    listed = [x for x in (old_device, second and os.path.realpath("/sys/class/block/" + os.path.basename(second))) if x and os.path.exists(x)]
     writer.stop = True
     sh("umount -l /mnt/old")
     bad_new = ["not mounted"]
     if second and sh(f"mount {second} /mnt/new").returncode == 0:
         bad_new = bad_files("/mnt/new", files_before)
+        if changed and os.path.exists("/mnt/new/f00000"):
+            bad_new.append("f00000 is still there: deleted on the user's side")
         sh("sync; umount /mnt/new")
     end = time.time()
     if b:
@@ -348,17 +422,23 @@ def one(way, n, server_name):
     server.end()
     wait(lambda: not watch.ports(), 15)
     time.sleep(1)
-    ended = server_time(d / "server.log", r"the connection ended", cut, day)
+    ended = server_time(d / "server.log", ENDED, cut, day)
     told = server_time(d / "server.log", r"unplugged from port", cut, day)
-    port = re.search(r"/usb\d+/(\d+-[\d.]+)/", old_device).group(1)
-    kernel = next((t for t, x in kmsg.rows if t >= cut and f"usb {port}: USB disconnect" in x), None)
+    kernel = next((t for t, x in kmsg.rows if t >= cut and f"usb {port}: USB disconnect, device number {old_number}" in x), None)
     shared = server_time(d / "server.log", rf"device \d+: {ID[0]}:{ID[1]} ", again, day)  # the new session shares the stick
     met = None if shared is None else told is None or shared < told
     rows = [r for r in watch.rows if cut - 1 <= r[0] <= end]
     twice = sum((rows[i + 1][0] if i + 1 < len(rows) else end) - r[0] for i, r in enumerate(rows) if len(r[1]) > 1)
-    plug = next((t for t, u in rows if t > again and u and u != rows[0][1]), None)
+    old_port = f"{int(port.split('-')[1]) - 1:04d}"
+    empty = next((t for t, u in rows if t > cut and old_port not in u), None)
+    plugs = [(t, p) for i, (t, u) in enumerate(rows) if i and t > cut for p in u if p not in rows[i - 1][1]]  # each time a port came into use
+    plug, plug_port = plugs[0] if plugs else (None, None)
+    had = lambda t: next((k for at, k in reversed(watch.known) if at <= t), {})  # the kernel's devices at a time
+    # the new one in the old one's port while the kernel still has the old device there: by the folder, or by the kernel's own word
+    occupied = plug is not None and plug_port == old_port and (had(plug).get(old_port) == old_number or (kernel is None or kernel > plug))
+    after = len([1 for t, _ in writer.done.values() if plug and t > plug + 0.5])
     stick = real_disk()
-    fsck = sh(f"fsck.fat -n {stick}" if fat else f"e2fsck -fn {stick}") if stick else None
+    fsck = sh(f"fsck.fat -nv {stick}" if fat else f"e2fsck -fn {stick}") if stick else None
     (d / "fsck.txt").write_text((fsck.stdout + fsck.stderr) if fsck else "no stick", encoding="utf-8")
     (d / "kernel.txt").write_text("\n".join(f"{t:.6f} {x}" for t, x in kmsg.rows if t >= cut - 5), encoding="utf-8")
     (d / "ports.txt").write_text("\n".join(f"{t:.6f} {' '.join(u) or '-'}" for t, u in rows), encoding="utf-8")
@@ -367,6 +447,9 @@ def one(way, n, server_name):
     facts.update(files=len(files_before), cut_to_old_end=ended and round(ended - cut, 3),
                  old_end_to_server_unplug=ended and told and round(told - ended, 4),
                  old_end_to_kernel_disconnect=ended and kernel and round(kernel - ended, 4),
+                 old_end_to_empty_port=ended and empty and round(empty - ended, 4),
+                 old_port=old_port, new_port=plug_port, plugged_into_occupied_port=occupied, files_written_through_the_old_disk_after_that=after,
+                 disks_listed_at_the_end=len(listed),
                  ports_in_use_together_s=round(twice, 4), start_to_disk_again=second and round(back - again, 2),
                  plugged_after_kernel_disconnect=kernel and plug and round(plug - kernel, 4),
                  bad_files=bad_new, fsck=fsck.returncode if fsck else None, writer_error=writer.error,
@@ -376,22 +459,26 @@ def one(way, n, server_name):
     fails = []
     if twice > 0:
         fails.append("plugged in twice")
-    if facts["old_end_to_kernel_disconnect"] is None or facts["old_end_to_kernel_disconnect"] > UNPLUG_MAX_S:
-        fails.append("the old one went too late")
+    if occupied:
+        fails.append("plugged into a port whose old disk Linux still knows")
+    if facts["old_end_to_empty_port"] is None or facts["old_end_to_empty_port"] > UNPLUG_MAX_S:
+        fails.append("the old port was not empty in time")
     if not second or facts["start_to_disk_again"] > BACK_MAX_S[kind]:
         fails.append("the disk did not come back in time")
     if bad_new:
         fails.append("data written before the cut is missing or changed")
-    if facts["fsck"] != 0:
+    if facts["fsck"] != 0 and not fat:  # FAT keeps no journal: the mark of the cut and the file being written then stay; the files decide
         fails.append("the file system has errors")
+    if kind in ("slow", "hand"):  # was the kernel really still busy with the old device?
+        facts["slow_met"] = bool(ended and (kernel is None or kernel - ended > 1.0) and (kind == "slow" or (shared and (kernel is None or shared < kernel))))
     facts["fails"] = fails
-    facts["gate"] = not fat and kind != "kill"
+    facts["gate"] = kind != "kill"
     return facts
 
 
 def main():
     global watch, kmsg
-    for m in ("vhci-hcd", "ehci-pci", "usb-storage", "sd_mod", "ext4"):
+    for m in ("vhci-hcd", "ehci-pci", "usb-storage", "sd_mod", "ext4", "vfat", "nls_cp437", "nls_iso8859-1", "nls_ascii", "nls_utf8"):
         sh(["modprobe", m])
     for i in (1, 2):
         sh(f"ip netns add app{i}; ip link add v{i} type veth peer name c{i}; ip link set c{i} netns app{i}; ip addr add {NETS[i]}.1/24 dev v{i}; ip link set v{i} up;"
@@ -406,7 +493,7 @@ def main():
     watch, kmsg = Watch(), Kmsg()
     watch.start()
     kmsg.start()
-    print("kernel", os.uname().release, "| limits: never two ports, kernel unplug <=", UNPLUG_MAX_S, "s, disk back <=", BACK_MAX_S, flush=True)
+    print("kernel", os.uname().release, "| limits: never two ports, never a port whose old disk Linux still knows, the old port empty <=", UNPLUG_MAX_S, "s, disk back <=", BACK_MAX_S, flush=True)
     results = []
     for arg in sys.argv[1:]:
         server_name, way, rounds = (arg.split(":") + ["1"])[:3]

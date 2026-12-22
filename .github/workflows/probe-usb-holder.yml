@@ -2,8 +2,9 @@
 # server still has its old session. Is its USB disk ever plugged in twice, how fast does the old one go,
 # is the data written before the cut still there? test/usb-holder/usb-holder.sh, in a small virtual
 # machine with a USB disk of QEMU's own. The control is a released server: at least one of
-# its dead QUIC rounds must have the disk in two ports, or the run proves nothing. The limits stand in
-# holder.py, the rules of the verdict in verdict.py.
+# its dead QUIC rounds must have the disk in two ports, or the run proves nothing. A second control is
+# the server before the port rule (BEFORE_SHA): it must plug a new disk into a port whose old disk the
+# kernel still has. The limits stand in holder.py, the rules of the verdict in verdict.py.
 name: probe-usb-holder
 
 on:
@@ -14,14 +15,15 @@ permissions:
   contents: read
 
 env:
-  FREERDP_SHA: 010b9a5360f351bb8fbbb2d2a4067bd19cf4a9a7
+  FREERDP_SHA: "not-set-yet"  # the commit to prove: the release manager names it
+  BEFORE_SHA: 010b9a5360f351bb8fbbb2d2a4067bd19cf4a9a7  # the server of run 51179475230, without the port rule
   FREERDP_VERSION: 20261222.2-usbholder
   RELEASED: "20261222.1"  # the control: a server that still plugs the disk in twice
 
 jobs:
   usb-holder:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
 
@@ -55,7 +57,7 @@ jobs:
           ./build.sh dist
           mkdir -p next
           tar -C next --strip-components=1 -xJf "$(ls dist/freerdp-host-*.tar.xz | head -1)"
-          grep -a -q "comes back in a moment" next/bin/freerdp-shadow-cli
+          grep -a -q "the kernel still has the old one" next/bin/freerdp-shadow-cli
 
       - name: Build the app with the waking fix (the sleeping rounds only)
         env:
@@ -65,6 +67,20 @@ jobs:
           mkdir -p app-next
           tar -C app-next --strip-components=1 -xJf "$(ls dist-app/sdl3-freerdp-*.tar.xz | head -1)"
           grep -a -c -F "com.freerdp.channels.urbdrc.client" app-next/bin/sdl-freerdp
+
+      - name: Build the server before the port rule, the second control
+        env:
+          CCACHE_MAXSIZE: 1G
+          HOST: "1"
+        run: |
+          cp sources.lock sources.lock.next
+          sed -i "s/$FREERDP_SHA/$BEFORE_SHA/" sources.lock
+          ./build.sh dist-before
+          mv sources.lock.next sources.lock
+          mkdir -p before
+          tar -C before --strip-components=1 -xJf "$(ls dist-before/freerdp-host-*.tar.xz | head -1)"
+          grep -a -q "comes back in a moment" before/bin/freerdp-shadow-cli
+          ! grep -a -q "the kernel still has the old one" before/bin/freerdp-shadow-cli
 
       - name: The released server (the control) and the released app
         env:
@@ -82,10 +98,11 @@ jobs:
         run: |
           sudo chmod 666 /dev/kvm
           mkdir -p "$RUNNER_TEMP/vm"
-          TMPDIR="$RUNNER_TEMP/vm" ENGINE=docker VM_MB=2048 CLIENT_NEXT=app-next test/usb-holder/usb-holder.sh out 4200 app released=released next=next -- \
-              released:dead-tcp:2 released:dead-quic:3 released:gone-tcp:3 released:dead-quic-fat:1 \
-              next:dead-tcp:3 next:dead-quic:3 next:gone-tcp:5 next:sleep-quic:3 next:dead-quic-fat:1 next:kill-quic:1 \
-              next+sesman:dead-quic:1 next+sesman:sleep-quic:1
+          TMPDIR="$RUNNER_TEMP/vm" ENGINE=docker VM_MB=2048 CLIENT_NEXT=app-next test/usb-holder/usb-holder.sh out 6000 app released=released before=before next=next -- \
+              released:dead-tcp:2 released:dead-quic:3 before:slow-quic:3 before:slow-quic-changed:1 \
+              next:slow-quic:5 next:slow-quic-changed:2 next:slow-quic-fat:1 next:hand-quic:3 \
+              next:dead-tcp:3 next:dead-quic:3 next:dead-quic-fat:2 next:gone-tcp:5 next:sleep-quic:3 next:kill-quic:1 \
+              next+sesman:slow-quic:2 next+sesman:hand-quic:1 next+sesman:dead-quic:1 next+sesman:sleep-quic:1
           python3 -I -X utf8 test/usb-holder/verdict.py out/result.json
 
       - name: Summary
