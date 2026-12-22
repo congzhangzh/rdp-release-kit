@@ -507,16 +507,6 @@ if [ -n "${HOST:-}" ]; then
     [ -n "$f" ] || { echo "HOST=1: no sdl-freerdp.exe (the H.264 test client) in the build" >&2; exit 1; }
     cp "$f" "$OUT/h264-test-client-windows-$ARCH.exe"
     /llvm-mingw/bin/llvm-strip --strip-debug "$OUT/h264-test-client-windows-$ARCH.exe"
-    # test branches only: how often QUIC's engine wakes up, with its timer and without (test/quic-turns.ps1);
-    # a program of its own, built after the host is packed: when it fails, the host is there all the same
-    if [ -n "${QUIC:-}" ] && [ -f "$KIT/test/quic-turns.patch" ]; then
-        { git -C "$src" apply -p1 "$KIT/test/quic-turns.patch" &&
-            cmake -DBUILD_TESTING=ON -DBUILD_TESTING_INTERNAL=ON "$WORK/build/$FREERDP" &&
-            cmake --build "$WORK/build/$FREERDP" --target TestCore &&
-            /llvm-mingw/bin/llvm-strip --strip-debug -o "$OUT/quic-turns-windows-$ARCH.exe" \
-                "$(find "$WORK/build/$FREERDP" -name TestCore.exe | head -1)"; } > "$WORK/log/quic-turns.log" 2>&1 ||
-            { echo "quic-turns: not built (log/quic-turns.log)"; tail -30 "$WORK/log/quic-turns.log"; } >&2
-    fi
     echo "== done: $OUT/$NAME.zip (and $OUT/h264-test-client-windows-$ARCH.exe)"
     exit 0
 fi

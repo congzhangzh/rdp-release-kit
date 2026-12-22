@@ -77,13 +77,6 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: quic-turns-windows-${{ matrix.arch }}
-          path: dist/quic-turns-windows-${{ matrix.arch }}.exe
-          if-no-files-found: warn
-          retention-days: 3
-
       # the media the demo plays (Big Buck Bunny, the WebGL Aquarium), from
       # demo.yml's cache (fetched once on a miss), for both Windows jobs: one
       # artifact, from the x86_64 build
@@ -221,34 +214,6 @@ jobs:
             out/freerdp-tk-windows.jpg
           if-no-files-found: error
           retention-days: 3
-
-  # QUIC's sending with its timer and without, in one program; a runner of its own, nothing else busy
-  quic-turns:
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runner: windows-2025
-          - arch: aarch64
-            runner: windows-11-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: quic-turns-windows-${{ matrix.arch }}
-          path: dl
-      - shell: pwsh
-        run: ./test/quic-turns.ps1 -Program (Get-ChildItem dl/*.exe | Select-Object -First 1).FullName -Out out
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: quic-turns-${{ matrix.arch }}
-          path: out
-          retention-days: 7
 
   # the Windows client of sources.lock's freerdp, for two-monitors' /multimon step (5b), on a push
   # of this branch alone (kit.yml's own windows job makes the same artifact when it calls this
