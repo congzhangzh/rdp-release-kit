@@ -1,0 +1,131 @@
+# rdp-kit-server's own Windows and macOS tests with hosts that are in no kit release yet: the ones earlier runs
+# of this repo built. Only on a server-hosts-<topic> test branch; builds no host, publishes nothing.
+# Set the three values below for each round.
+name: server-hosts-branch
+on:
+  push:
+    branches: ['server-hosts-*']
+permissions:
+  contents: read
+  actions: read  # the other runs' artifacts
+env:
+  WINDOWS_RUN: "51126205984"  # artifacts freerdp-host-windows-x86_64 and -aarch64
+  MACOS_RUN: "51126206040"    # artifact freerdp-host-macos-arm64
+  SERVER_REF: ba30396dbda07f57fdba7b1145e5455600368d10  # rdp-kit-server: a commit that is on GitHub
+  SERVER_REPO: congzhangzh/rdp-kit-server
+  UV_PYTHON_PREFERENCE: only-managed
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  wheels:
+    runs-on: ubuntu-latest
+    outputs:
+      kit: ${{ steps.pin.outputs.kit }}
+      old: ${{ steps.pin.outputs.old }}
+      mac: ${{ steps.hosts.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.SERVER_REPO }}
+          ref: ${{ env.SERVER_REF }}
+          path: server
+          fetch-depth: 0  # the version comes from the git tags
+      - uses: astral-sh/setup-uv@v7
+      - name: The hosts of the earlier runs (the Mac's when GitHub gave that run a machine)
+        id: hosts
+        run: |
+          for a in windows-x86_64 windows-aarch64; do
+            gh run download "$WINDOWS_RUN" -R "$GITHUB_REPOSITORY" -n "freerdp-host-$a" -D hosts
+          done
+          if gh run download "$MACOS_RUN" -R "$GITHUB_REPOSITORY" -n freerdp-host-macos-arm64 -D hosts; then
+            echo "mac=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no Mac host in run $MACOS_RUN yet: Windows only"
+          fi
+          ls -l hosts
+      - name: The wheels with these hosts inside
+        id: pin
+        run: |
+          kit=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          test/server-hosts-wheels.sh server hosts "$kit"
+          echo "kit=$kit" >> "$GITHUB_OUTPUT"
+          echo "old=$(sed -n 's/^ *OLD_RELEASE: "\(.*\)"$/\1/p' server/.github/workflows/test.yml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: server/dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  windows:
+    needs: wheels
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2025, arch: x86_64, tag: win_amd64 }
+          - { runner: windows-11-arm, arch: aarch64, tag: win_arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.SERVER_REPO }}
+          ref: ${{ env.SERVER_REF }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v7
+      - name: The latest release's client, the released rdp-kit-server
+        shell: bash
+        run: |
+          gh release download "${{ needs.wheels.outputs.kit }}" -R "$GITHUB_REPOSITORY" -D client -p "sdl3-freerdp-*-windows-${{ matrix.arch }}.zip"
+          (cd client && uv run --no-project python -m zipfile -e sdl3-freerdp-*.zip .)
+          uvx --from pip pip download -q --no-deps --only-binary=:all: --python-version 3.12 \
+            --platform ${{ matrix.tag }} -d wheels-old "rdp-kit-server==${{ needs.wheels.outputs.old }}"
+          ls client wheels-old
+      - name: test/windows.ps1
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory wheels | Out-Null
+          Copy-Item dist\*-${{ matrix.tag }}.whl wheels\
+          $client = (Get-ChildItem client -Recurse -Filter sdl-freerdp.exe | Select-Object -First 1).DirectoryName
+          ./test/windows.ps1 -Wheels wheels -ClientDir $client -Out out -OldWheels wheels-old
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-windows-${{ matrix.arch }}
+          path: out/
+          retention-days: 7
+
+  macos:
+    needs: wheels
+    if: needs.wheels.outputs.mac == 'yes'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.SERVER_REPO }}
+          ref: ${{ env.SERVER_REF }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v7
+      - name: The latest release's client
+        run: |
+          gh release download "${{ needs.wheels.outputs.kit }}" -R "$GITHUB_REPOSITORY" -D client -p "sdl3-freerdp-*-macos-arm64.tar.xz"
+          cd client && tar -xJf sdl3-freerdp-*.tar.xz && xattr -dr com.apple.quarantine . || true
+      - name: test/macos.sh
+        run: |
+          mkdir wheels && cp dist/*-macosx_13_0_arm64.whl wheels/
+          test/macos.sh wheels "$(dirname "$(ls client/*/bin/sdl-freerdp)")/.." out
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-macos-arm64
+          path: out/
+          retention-days: 7
