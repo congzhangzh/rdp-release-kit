@@ -196,12 +196,17 @@ function Client([string[]]$More, [string]$Log, [int]$Seconds, [switch]$Window) {
     if ($Seconds) { $p.WaitForExit($Seconds * 1000) | Out-Null }
     return $p
 }
+# the lines of a log of this run that match; none while the program has not made the file yet: Select-String ends
+# the script then, whatever its -ErrorAction (seen on windows-2025, a client whose log came a moment later)
+function InLog([string]$Log, [string]$Pattern) {
+    if (Test-Path -LiteralPath "$Out\$Log.wlog") { Select-String -LiteralPath "$Out\$Log.wlog" -Pattern $Pattern }
+}
 # the client's own word, never its exit code (/auth-only has ended with 1 after SUCCESS too), and only with NLA
 # (PROTOCOL_HYBRID): there the password is checked while connecting. Over TLS alone /auth-only ends before the
 # server has checked any, and a wrong password "logs in" as well
 function AuthWord([string]$Log) {
-    $word = Select-String -Path "$Out\$Log.wlog" -Pattern "Authentication only, exit status ([A-Z_]+)" -ErrorAction SilentlyContinue | Select-Object -Last 1
-    $nla = Select-String -Path "$Out\$Log.wlog" -Pattern "nego_security_connect with PROTOCOL_HYBRID" -Quiet -ErrorAction SilentlyContinue
+    $word = InLog $Log "Authentication only, exit status ([A-Z_]+)" | Select-Object -Last 1
+    $nla = [bool](InLog $Log "nego_security_connect with PROTOCOL_HYBRID")
     "$(if ($word) { $word.Matches[0].Groups[1].Value } else { 'no word' })$(if (-not $nla) { ', without NLA' })"
 }
 function Logins([string]$Way) {
@@ -557,7 +562,7 @@ Start-Sleep -Seconds 20
 $held = -not $s.HasExited
 Stop $s
 Stop $clock
-$n = @(Select-String -Path "$Out\quic-session.wlog" -Pattern "Got GFX RDPGFX_CODECID_" -ErrorAction SilentlyContinue).Count
+$n = @(InLog "quic-session" "Got GFX RDPGFX_CODECID_").Count
 Check "quic: a client with QUIC only holds its session 20 s" $held
 Check "quic: and gets the picture over it" ($n -ge 1) "$n frames; $((Codecs 'quic-session') -join ', ')"
 Check "quic: the server still runs" (-not $quicserver.HasExited)
@@ -996,17 +1001,19 @@ Stop $session
 # the service's stop: it asks its server to end (win_stop.h), so a client on QUIC, which has no
 # connection the system closes for it, is told at once instead of waiting for its own timeout (30 s)
 $s = Client @("/p:$pass", "/gfx:AV2:off", "/transport:quic", "-auto-reconnect", "/size:1024x768") "service-stop" 0 -Window
-$seen = Until 40 { [bool](Select-String -Path "$Out\service-stop.wlog" -Pattern "Got GFX RDPGFX_CODECID_" -Quiet -ErrorAction SilentlyContinue) }
+$seen = Until 40 { [bool](InLog "service-stop" "Got GFX RDPGFX_CODECID_") }
 Check "service stop: a QUIC client is connected to the service's server" ($seen -and -not $s.HasExited)
 $t = Get-Date
 Stop-Service FreeRDPShadow -ErrorAction SilentlyContinue
 $took = ((Get-Date) - $t).TotalSeconds
-$told = $s.WaitForExit(10000)
+# the client's log says when it was told: its process stays after that, its "connection lost" window waits for a click
+$told = Until 10 { [bool](InLog "service-stop" "the connection ended: QUIC: the server closed the connection") }
 $after = ((Get-Date) - $t).TotalSeconds
 Check "service stop: the service stopped" ((Get-Service FreeRDPShadow -ErrorAction SilentlyContinue).Status -eq "Stopped") ("{0:N1} s" -f $took)
 $said = Get-Content "$logs\service.log" -Raw -ErrorAction SilentlyContinue
 Check "service stop: its server ended as asked, not by force" (($said -match "ended as asked") -and -not ($said -match "by force"))
-Check "service stop: the QUIC client was told (it ended within 10 s, its own timeout is 30 s)" ($seen -and $told) ("{0:N1} s after the stop" -f $after)
+Check "service stop: the QUIC client was told (within 10 s, its own timeout is 30 s)" ($seen -and $told) `
+    ("{0:N1} s after the stop; {1}" -f $after, (InLog "service-stop" "the connection ended: .*" | ForEach-Object { $_.Matches[0].Value } | Select-Object -First 1))
 Stop $s
 # and a server that no longer answers (every thread of it suspended): ended by force after 5 s, so the stop
 # always ends and no server is left behind
