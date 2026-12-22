@@ -496,7 +496,7 @@ builds as easily as on local ones; xrdp with GNOME on Xorg.
 by hand, from a kit release: *Run workflow* on `site` (the release, default
 the latest; tick **publish**). `build/site.sh <release> <dir>` assembles it:
 the release's web client and page, its demo videos with their lasting
-addresses (`build/site-anchors.json`), `RELEASE`. Before it goes live,
+addresses (`build/site-anchors.json`) and groups (`build/demo-show.json`), `RELEASE`. Before it goes live,
 freerdp-web's page test (`test-page.mjs` at the page's commit) and a browser
 login from exactly those files to the release's xrdp, Asyncify and JSPI;
 then it goes to freerdp-web's branch `gh-pages` as a commit of its own (a

@@ -1,0 +1,74 @@
+{
+ "_": "The demo groups of the page (freerdp-web, demo-groups.js), the only place for groups and order; the product plan's drafts/web-in-step.v3.md. Each group has two lists, the two sides of the page's switch: \"web\" (the demo shows the web page) and \"app\" (the desktop app); at most six demos in a list, a name of at most three words. \"id\" is a video's lasting address (build/site-anchors.json); an entry without one, or whose video a release doesn't have, is shown grey, \"not recorded yet\". build/site.sh puts them into the site's demo.json (build/demo-show.py); demo.yml orders the recorded entries by them. A new demo goes into a group here.",
+ "groups": [
+  {
+   "id": "anywhere", "title": "Your computer from anywhere",
+   "i18n": {"zh": {"title": "随处使用你的电脑"}, "ja": {"title": "どこからでも自分のパソコン"}, "fr": {"title": "Votre ordinateur, de partout"}},
+   "web": [
+    {"id": "windows-host", "title": "Windows", "i18n": {"zh": {"title": "Windows"}, "ja": {"title": "Windows"}, "fr": {"title": "Windows"}}},
+    {"id": "mac-host", "title": "Mac", "i18n": {"zh": {"title": "Mac"}, "ja": {"title": "Mac"}, "fr": {"title": "Mac"}}},
+    {"title": "Linux", "i18n": {"zh": {"title": "Linux"}, "ja": {"title": "Linux"}, "fr": {"title": "Linux"}}}
+   ],
+   "app": [
+    {"id": "windows-shadow-native-client", "title": "Windows", "i18n": {"zh": {"title": "Windows"}, "ja": {"title": "Windows"}, "fr": {"title": "Windows"}}},
+    {"title": "Mac", "i18n": {"zh": {"title": "Mac"}, "ja": {"title": "Mac"}, "fr": {"title": "Mac"}}},
+    {"id": "linux-shadow-two-screens", "title": "Linux, two screens", "i18n": {"zh": {"title": "Linux，双屏"}, "ja": {"title": "Linux、2 画面"}, "fr": {"title": "Linux, deux écrans"}}}
+   ]
+  },
+  {
+   "id": "work", "title": "Work as if you were there",
+   "i18n": {"zh": {"title": "如同坐在电脑前"}, "ja": {"title": "目の前にあるように使う"}, "fr": {"title": "Travailler comme sur place"}},
+   "web": [
+    {"id": "web-clip-text", "title": "Text and pictures", "i18n": {"zh": {"title": "文字和图片"}, "ja": {"title": "テキストと画像"}, "fr": {"title": "Texte et images"}}},
+    {"id": "web-clip-files", "title": "Files", "i18n": {"zh": {"title": "文件"}, "ja": {"title": "ファイル"}, "fr": {"title": "Fichiers"}}},
+    {"id": "web-camera", "title": "Camera", "i18n": {"zh": {"title": "摄像头"}, "ja": {"title": "カメラ"}, "fr": {"title": "Caméra"}}},
+    {"id": "web-usb", "title": "USB device", "i18n": {"zh": {"title": "USB 设备"}, "ja": {"title": "USB デバイス"}, "fr": {"title": "Appareil USB"}}}
+   ],
+   "app": [
+    {"id": "desktop-clip-text", "title": "Text and pictures", "i18n": {"zh": {"title": "文字和图片"}, "ja": {"title": "テキストと画像"}, "fr": {"title": "Texte et images"}}},
+    {"id": "desktop-clip-files", "title": "Files", "i18n": {"zh": {"title": "文件"}, "ja": {"title": "ファイル"}, "fr": {"title": "Fichiers"}}},
+    {"id": "desktop-camera", "title": "Camera", "i18n": {"zh": {"title": "摄像头"}, "ja": {"title": "カメラ"}, "fr": {"title": "Caméra"}}},
+    {"id": "desktop-usb", "title": "USB device", "i18n": {"zh": {"title": "USB 设备"}, "ja": {"title": "USB デバイス"}, "fr": {"title": "Appareil USB"}}}
+   ]
+  },
+  {
+   "id": "fast", "title": "Sharp and fast",
+   "i18n": {"zh": {"title": "清晰又快速"}, "ja": {"title": "くっきり、速く"}, "fr": {"title": "Net et rapide"}},
+   "web": [
+    {"id": "web-codecs", "title": "Picture forms", "i18n": {"zh": {"title": "画面格式"}, "ja": {"title": "映像の形式"}, "fr": {"title": "Formats d’image"}}},
+    {"id": "web-stats", "title": "Live numbers", "i18n": {"zh": {"title": "实时数据"}, "ja": {"title": "リアルタイムの数値"}, "fr": {"title": "Chiffres en direct"}}}
+   ],
+   "app": [
+    {"id": "desktop-codecs", "title": "Picture forms", "i18n": {"zh": {"title": "画面格式"}, "ja": {"title": "映像の形式"}, "fr": {"title": "Formats d’image"}}},
+    {"id": "desktop-stats", "title": "Live numbers", "i18n": {"zh": {"title": "实时数据"}, "ja": {"title": "リアルタイムの数値"}, "fr": {"title": "Chiffres en direct"}}}
+   ]
+  },
+  {
+   "id": "connect", "title": "Ways to connect",
+   "i18n": {"zh": {"title": "连接方式"}, "ja": {"title": "接続方法"}, "fr": {"title": "Modes de connexion"}},
+   "web": [
+    {"id": "web-connect-wt", "title": "Direct", "i18n": {"zh": {"title": "直接连接"}, "ja": {"title": "直接接続"}, "fr": {"title": "En direct"}}},
+    {"id": "web-connect-ws", "title": "Through a gateway", "i18n": {"zh": {"title": "经过网关"}, "ja": {"title": "ゲートウェイ経由"}, "fr": {"title": "Par une passerelle"}}},
+    {"id": "web-connect-iwa", "title": "Installed app", "i18n": {"zh": {"title": "已安装的应用"}, "ja": {"title": "インストール版"}, "fr": {"title": "Application installée"}}}
+   ],
+   "app": [
+    {"id": "desktop-quic", "title": "QUIC", "i18n": {"zh": {"title": "QUIC"}, "ja": {"title": "QUIC"}, "fr": {"title": "QUIC"}}},
+    {"id": "desktop-udp", "title": "TCP + UDP", "i18n": {"zh": {"title": "TCP + UDP"}, "ja": {"title": "TCP + UDP"}, "fr": {"title": "TCP + UDP"}}},
+    {"id": "desktop-tcp", "title": "TCP", "i18n": {"zh": {"title": "TCP"}, "ja": {"title": "TCP"}, "fr": {"title": "TCP"}}}
+   ]
+  },
+  {
+   "id": "others", "title": "Other servers",
+   "i18n": {"zh": {"title": "其他服务器"}, "ja": {"title": "ほかのサーバー"}, "fr": {"title": "Autres serveurs"}},
+   "web": [
+    {"id": "xrdp-gnome", "title": "xrdp, GNOME", "i18n": {"zh": {"title": "xrdp, GNOME"}, "ja": {"title": "xrdp, GNOME"}, "fr": {"title": "xrdp, GNOME"}}},
+    {"id": "xrdp-gnome-screens", "title": "xrdp, two screens", "i18n": {"zh": {"title": "xrdp，双屏"}, "ja": {"title": "xrdp、2 画面"}, "fr": {"title": "xrdp, deux écrans"}}},
+    {"id": "xrdp-kde", "title": "xrdp, KDE", "i18n": {"zh": {"title": "xrdp, KDE"}, "ja": {"title": "xrdp, KDE"}, "fr": {"title": "xrdp, KDE"}}},
+    {"id": "xrdp-xfce", "title": "xrdp, Xfce", "i18n": {"zh": {"title": "xrdp, Xfce"}, "ja": {"title": "xrdp, Xfce"}, "fr": {"title": "xrdp, Xfce"}}},
+    {"id": "gnome-remote-desktop", "title": "GNOME Remote Desktop", "i18n": {"zh": {"title": "GNOME Remote Desktop"}, "ja": {"title": "GNOME Remote Desktop"}, "fr": {"title": "GNOME Remote Desktop"}}},
+    {"id": "windows-rdp", "title": "Windows Remote Desktop", "i18n": {"zh": {"title": "Windows 远程桌面"}, "ja": {"title": "Windows リモート デスクトップ"}, "fr": {"title": "Bureau à distance Windows"}}}
+   ],
+   "app": []
+  }
+ ]
+}

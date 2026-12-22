@@ -19,6 +19,11 @@ toolchain) gets an entry here in the same commit.
   - *Web clients* are told of QUIC only while the server really serves it.
   - *Known.* A client connected over QUIC at the moment of the restart notices after 30 s; with automatic reconnect it comes back by itself, over QUIC.
 - **The archive of pruned pre-releases** is packed without the name of the account that runs the script.
+- **The page's demos stand in five groups, sorted by a visitor's question.** `build/demo-show.json` is the only place for groups, order and names (four
+  languages); `build/site.sh` puts them into the site's `demo.json` as `groups`. A clip missing in one round turns grey on the page, "not recorded yet",
+  and never stops a release; an unknown address fails in the `scripts` job (`test/demo-show.sh`). `test/demo-groups/groups.json` keeps only what the
+  recorder needs.
+- **Every demo says when and with which FreeRDP it was recorded** (`recorded.date`, `recorded.version` in `demo.json`); the stray comma in `recorded.host` is gone.
 
 ## 2026-12-18
 

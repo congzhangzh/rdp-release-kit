@@ -138,23 +138,24 @@ else
 fi
 # this entry's piece of demo.json: what it was recorded with, read from the inputs themselves
 python3 - "$HERE/groups.json" "$ENTRY" "$OUT" "$PAGE/MANIFEST" "$OUT/bed/MANIFEST" "${KIT_COMMIT:-$(git -C "$KIT" rev-parse HEAD)}" << 'EOF'
-import json, re, sys
+import datetime, json, re, sys
 groups_file, entry, out, page_manifest, host_manifest, kit = sys.argv[1:7]
 g = json.load(open(groups_file, encoding="utf-8"))
 e = g["entries"][entry]
-group = next(x for x in g["groups"] if entry in x["entries"])
 def first(path, rx):
     try:
         m = re.search(rx, open(path, encoding="utf-8", errors="replace").read(), re.M)
         return m.group(1) if m else ""
     except OSError:
         return ""
-recorded = {"kit": kit, "page": first(page_manifest, r"^page: freerdp-web (\S+)"),
-            "freerdp": first(page_manifest, r"^\s+freerdp\s+(\S+)"), "host": first(host_manifest, r"(\S*20\d{6}\.\d+\S*)")}
+# date, version: what the page shows under the video; the host's name in its MANIFEST may end with a comma
+recorded = {"date": f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%d}", "version": first(page_manifest, r"^\s+freerdp\s+(\d{8}\.\d+)"),
+            "kit": kit, "page": first(page_manifest, r"^page: freerdp-web (\S+)"),
+            "freerdp": first(page_manifest, r"^\s+freerdp\s+(\S+)"), "host": first(host_manifest, r"(\S*20\d{6}\.\d+[^\s,;]*)")}
 checks = [l.rstrip("\n") for l in open(f"{out}/checks.txt", encoding="utf-8") if l.startswith(("PASS", "NOTE"))]
 piece = {"recorded": {"kit": kit}, "videos": [{"title": e["title"], "src": f"demo/{entry}.mp4", "poster": f"demo/{entry}.jpg",
-         "caption": e["caption"], "group": {"id": group["id"], "title": group["title"]}, "recorded": recorded, "checks": checks}]}
+         "caption": e["caption"], "recorded": recorded, "checks": checks}]}
 json.dump(piece, open(f"{out}/demo.json", "w", encoding="utf-8"), indent=2, ensure_ascii=False)
-print(f"== {entry}: {group['title']} / {e['title']}")
+print(f"== {entry}: {e['title']}")
 EOF
 echo "PASS  the $ENTRY demo: $OUT/$ENTRY.mp4"

@@ -1,49 +1,5 @@
 {
- "_": "The demo groups (Boss Cong's words, the product plan's drafts/demo-groups.v5.md): the page shows them after the shadow server's demos, in this order, each group's desktop client entries first, then the web page's. One FreeRDP shadow server on GNOME Wayland, port 3388 (test/demo-groups/bed.sh), Linux to Linux. test/demo-groups/record.sh records one entry and writes its demo.json piece from here; demo.yml's publish job adds the recorded ones to demo.json in this order. An entry not recorded (it failed, or cannot run on the CI machine) is left out with its note, never published under another label. Titles and captions in the page's other languages: build/demo-i18n.json, keyed by the English text here. Each video's lasting address: build/site-anchors.json.",
- "groups": [
-  {
-   "id": "connects",
-   "title": "How it connects",
-   "entries": [
-    "desktop-tcp",
-    "desktop-udp",
-    "desktop-quic",
-    "web-connect-ws",
-    "web-connect-iwa",
-    "web-connect-wt"
-   ]
-  },
-  {
-   "id": "devices",
-   "title": "Devices",
-   "entries": [
-    "desktop-camera",
-    "desktop-usb",
-    "web-camera",
-    "web-usb"
-   ]
-  },
-  {
-   "id": "clipboard",
-   "title": "Clipboard",
-   "entries": [
-    "desktop-clip-text",
-    "desktop-clip-files",
-    "web-clip-text",
-    "web-clip-files"
-   ]
-  },
-  {
-   "id": "codecs",
-   "title": "Codecs and stats",
-   "entries": [
-    "desktop-stats",
-    "desktop-codecs",
-    "web-stats",
-    "web-codecs"
-   ]
-  }
- ],
+ "_": "What test/demo-groups/record.sh records (Boss Cong's words, the product plan's drafts/demo-groups.v5.md); where each stands on the page: build/demo-show.json. One FreeRDP shadow server on GNOME Wayland, port 3388 (test/demo-groups/bed.sh), Linux to Linux. test/demo-groups/record.sh records one entry and writes its demo.json piece from here; demo.yml's publish job adds the recorded ones to demo.json. An entry not recorded (it failed, or cannot run on the CI machine) is left out with its note, never published under another label. Titles and captions in the page's other languages: build/demo-i18n.json, keyed by the English text here. Each video's lasting address: build/site-anchors.json.",
  "entries": {
   "web-connect-ws": {
    "title": "Web page, WebSocket through a gateway",

@@ -212,14 +212,17 @@ for server in client-release client-uvx; do
     fi
 done > "$OUT/clients.tsv"
 python3 - "$OUT" "$COMMIT" "$WEB" "$XRDP" "${PIPEWIRE:-}" << 'EOF'
-import json, sys
+import datetime, json, re, sys
 out, commit, web, xrdp, pw = sys.argv[1:6]
+# what the page shows under each video: the day, and the FreeRDP release of the web client (web-<release>-<kit>)
+version = re.match(r"web-(\d{8}\.\d+)", web)
+when = {"date": f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%d}", **({"version": version[1]} if version else {})}
 def read(tsv):
     videos = []
     for line in open(f"{out}/{tsv}", encoding="utf-8"):
         name, title, caption = line.rstrip("\n").split("\t")
         videos.append({"title": title, "src": f"demo/{name}.mp4",
-                       "poster": f"demo/{name}.jpg", "caption": caption})
+                       "poster": f"demo/{name}.jpg", "caption": caption, "recorded": when})
     return videos
 videos, clients = read("videos.tsv"), read("clients.tsv")
 recorded = {"kit": commit, "web": web, "xrdp": xrdp}

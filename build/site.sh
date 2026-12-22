@@ -14,7 +14,8 @@
 # install.json, what the page's "Get a server" and "Get a client" show
 # (releases from 2026-10-28 on; without it the page links to the kit's
 # releases), with RDP Kit Client's videos (demo.json's "clients", on Get a client)
-# and the Windows host's ("windows", on Get a server).
+# and the Windows host's ("windows", on Get a server). The demos' groups
+# ("groups") come from build/demo-show.json.
 # Every file is checked against the release's SHA256SUMS. Prints the page's
 # freerdp-web commit (its MANIFEST), whose test-page.mjs checks the files.
 #
@@ -81,5 +82,7 @@ json.dump(demo, open(f"{out}/demo.json", "w", encoding="utf-8"), indent=2, ensur
 print(f"site.sh: {len(demo['videos'])} demo videos, {len(demo.get('clients', []))} of RDP Kit Client, "
       f"{len(demo.get('windows', []))} of the Windows host", file=sys.stderr)
 EOF
+# the page's demo groups ("groups"), here and nowhere else: this is where every video is in and has its address
+"$KIT/build/demo-show.py" "$SITE/demo/demo.json" >&2
 echo "site.sh: $TAG, page freerdp-web ${page:0:12}, in $SITE" >&2
 echo "$page"

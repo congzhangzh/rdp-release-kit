@@ -41,6 +41,7 @@ jobs:
       - run: test/publish.sh
       - run: test/changes.sh
       - run: test/site-go.sh
+      - run: test/demo-show.sh
       - run: test/web-hidpi-verdict.sh
       - name: freerdp-web is pinned by a release (vX.Y.Z)
         run: build/check-release-pins.sh
@@ -2257,6 +2258,13 @@ jobs:
           # the titles and captions in the page's other languages (zh, ja, fr), as "i18n" on
           # every entry; an English text with no translation stays English (build/demo-i18n.py)
           build/demo-i18n.py dist/demo/demo.json
+          # the hosts' clips, recorded by this run's jobs with this run's FreeRDP: the day and the version
+          # the page shows under them (the others have their own; an older reused clip says its own day)
+          jq --arg date "$(date -u +%F)" --arg version "$(awk '$1 == "freerdp" { print $2 }' sources.lock)" \
+            '.videos |= map(if .src | IN("demo/windows-host.mp4", "demo/windows-rdp.mp4", "demo/mac-host.mp4")
+                            then .recorded = {date: $date, version: $version}
+                            elif .recorded.recorded then .recorded.date = .recorded.recorded[:10] else . end)' \
+            dist/demo/demo.json > dist/demo/demo.json.new && mv dist/demo/demo.json.new dist/demo/demo.json
           # assets are flat and GitHub turns '~' and '+' into '.': name the
           # files so first, so SHA256SUMS matches what is downloaded. The xrdp packages'
           # corresponding source (dist/gpl-source/gpl-source-*.tar.xz, x264 is GPL) is a .tar.xz too
