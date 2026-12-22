@@ -88,8 +88,8 @@ export CC=/usr/bin/clang CXX=/usr/bin/clang++
 . "$KIT/build/lib.sh"
 # shellcheck source=build/quic.sh
 . "$KIT/build/quic.sh"
-# QUIC in the client; not yet in the host (build/quic.sh)
-if [ -z "${HOST:-}" ]; then quic_setup on; else quic_setup off; fi
+# QUIC in the client and the host (build/quic.sh)
+quic_setup on
 mkdir -p "$OUT"
 
 # lib.sh's on_error finds the newest log with GNU find's -printf
@@ -138,7 +138,7 @@ if ! built openssl; then
          make install_sw) > "$WORK/log/openssl.log" 2>&1
     stamp openssl
 fi
-# the client's QUIC: ngtcp2 with its OpenSSL backend
+# QUIC: ngtcp2 with its OpenSSL backend
 quic_ngtcp2 "${MAC[@]}"
 
 cmake_dep opus "${MAC[@]}" -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF
@@ -458,6 +458,7 @@ if [ -n "${HOST:-}" ]; then
         cp "$f" "$dest/"
         strip -S "$dest/$tool"
     done
+    quic_program_check "$APP/Contents/MacOS/freerdp-shadow-cli"
     sed "s/@VERSION@/${VERSION[$FREERDP]}/; s/@MACOS_MIN@/$MACOS_MIN/" \
         "$KIT/build/macos/host-Info.plist" > "$APP/Contents/Info.plist"
     # the id is written in host-Info.plist itself: it must be HOST_ID (the plists' labels)
@@ -482,7 +483,7 @@ if [ -n "${HOST:-}" ]; then
     codesign --force --sign - --identifier "$HOST_ID" "$APP"
     codesign --verify --strict --deep "$APP"
     codesign --verify --strict "$APP/Contents/MacOS/freerdp-shadow-agent"
-    licenses "$PKG/licenses" freerdp_mac_host openssl opus dav1d aom avm kvazaar zlib jansson
+    licenses "$PKG/licenses" freerdp_mac_host openssl ${QUIC:+ngtcp2} opus dav1d aom avm kvazaar zlib jansson
     {
         echo "FreeRDP's shadow server for macOS ${VERSION[$FREERDP]}, $ARCH, built $(date -u +%F)"
         echo "build environment: macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion))," \
@@ -492,7 +493,7 @@ if [ -n "${HOST:-}" ]; then
         manifest_kit_line
         manifest_upstream_line
         echo "sources (sources.lock):"
-        for name in freerdp_mac_host openssl opus dav1d aom avm kvazaar zlib jansson; do
+        for name in freerdp_mac_host openssl ${QUIC:+ngtcp2} opus dav1d aom avm kvazaar zlib jansson; do
             printf '  %-16s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
     } > "$PKG/MANIFEST"
