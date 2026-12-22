@@ -98,9 +98,9 @@ else
         stamp openssl
     fi
 fi
-# QUIC in the client (build/quic.sh): ngtcp2 with its OpenSSL backend, which LibreSSL has not;
-# not yet in the host
-if [ -z "${HOST:-}" ] && [ "$WIN_TLS" = openssl ]; then quic_setup on; else quic_setup off; fi
+# QUIC in the client and the host (build/quic.sh): ngtcp2 with its OpenSSL backend, which LibreSSL
+# has not
+if [ "$WIN_TLS" = openssl ]; then quic_setup on; else quic_setup off; fi
 if [ -n "$QUIC" ]; then
     quic_ngtcp2 "${CROSS[@]}"
     # FreeRDP finds ngtcp2 by pkg-config, which the cross toolchain does not find on its own:
@@ -462,6 +462,7 @@ if [ -n "${HOST:-}" ]; then
             grep -a -q -F "proposing a reliable UDP tunnel" "$PKG/freerdp-shadow-cli.exe" ||
             { echo "HOST=1: no UDP (/multitransport) in freerdp-shadow-cli.exe" >&2; exit 1; }
     fi
+    quic_program_check "$PKG/freerdp-shadow-cli.exe"
     # the camera's media source: Frame Server loads it, where Media Foundation is (mfplat.dll
     # is Windows' own)
     f=$(find "$STAGE" -name "freerdp-shadow-camera-source.dll" | head -1)
@@ -480,7 +481,7 @@ if [ -n "${HOST:-}" ]; then
     if grep -a -q -F "FREERDP_H264_MF" "$PKG/freerdp-shadow-cli.exe"; then
         echo "HOST=1: H.264 on the GPU through Media Foundation: in freerdp-shadow-cli.exe"
     fi
-    licenses "$PKG/licenses" freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar zlib jansson llvm_mingw
+    licenses "$PKG/licenses" freerdp_host "$WIN_TLS" ${QUIC:+ngtcp2} opus dav1d aom avm kvazaar zlib jansson llvm_mingw
     # FFmpeg's LGPL texts only: its tarball also carries the GPL ones, for code not built here
     mkdir -p "$PKG/licenses/ffmpeg"
     cp "$WORK/src/ffmpeg/LICENSE.md" "$WORK/src/ffmpeg/COPYING.LGPLv2.1" "$PKG/licenses/ffmpeg/"
@@ -492,7 +493,7 @@ if [ -n "${HOST:-}" ]; then
         manifest_kit_line
         manifest_upstream_line
         echo "sources (sources.lock):"
-        for name in freerdp_host "$WIN_TLS" opus dav1d aom avm kvazaar ffmpeg zlib jansson llvm_mingw; do
+        for name in freerdp_host "$WIN_TLS" ${QUIC:+ngtcp2} opus dav1d aom avm kvazaar ffmpeg zlib jansson llvm_mingw; do
             printf '  %-12s %-10s %s %s\n' "$name" "${VERSION[$name]}" "${SHA[$name]}" "$(manifest_url "$name")"
         done
         echo "ffmpeg: LGPL 2.1, the hevc_d3d12va and av1_d3d12va encoders (D3D12 Video Encode; with the kit's HEVC 4:4:4 patch, build/patches/ffmpeg/host/), libavcodec libavutil"

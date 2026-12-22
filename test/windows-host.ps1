@@ -531,6 +531,39 @@ if (($buildconfig -split "\s+") -notcontains "WITH_RDPEUDP=ON") {
     $port = 4489
 }
 
+# RDP over QUIC, the same port's UDP (/quic; opt-in as on Linux): the kit's client with QUIC only
+# (/transport:quic, no TCP to fall back to), so a session that holds is a session on QUIC. Then a
+# browser straight to the server over WebTransport, no gateway (test/host-webtransport.py)
+$env:WLOG_FILEAPPENDER_OUTPUT_FILE_NAME = "server-quic.wlog"
+$quicserver = Start-Process -FilePath "$HostDir\freerdp-shadow-cli.exe" -PassThru -NoNewWindow `
+    -ArgumentList "/bind-address:127.0.0.1", "/port:4498", "/gfx-av1", "/gfx-av2:off", "-gfx-avc444", "/quic"
+for ($i = 0; $i -lt 30 -and -not (Listening 4498) -and -not $quicserver.HasExited; $i++) { Start-Sleep -Seconds 1 }
+Check "quic: the server with /quic listens on 127.0.0.1:4498" (Listening 4498)
+$quic = @(Get-NetUDPEndpoint -LocalPort 4498 -OwningProcess $quicserver.Id -ErrorAction SilentlyContinue)
+Check "quic: its UDP socket is on the TCP port's own address (127.0.0.1:4498)" `
+    ([bool]($quic | Where-Object { $_.LocalAddress -eq "127.0.0.1" })) (($quic | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort)" }) -join " ")
+$port = 4498
+$clock = Start-Process powershell -PassThru -ArgumentList "-NoProfile", "-Command", "while (`$true) { Get-Date -Format 'HH:mm:ss.fff'; Start-Sleep -Milliseconds 50 }"
+$s = Client @("/p:$pass", "/gfx:AV2:off", "/transport:quic", "/size:1280x720") "quic-session" 0 -Window
+Start-Sleep -Seconds 20
+$held = -not $s.HasExited
+Stop $s
+Stop $clock
+$n = @(Select-String -Path "$Out\quic-session.wlog" -Pattern "Got GFX RDPGFX_CODECID_" -ErrorAction SilentlyContinue).Count
+Check "quic: a client with QUIC only holds its session 20 s" $held
+Check "quic: and gets the picture over it" ($n -ge 1) "$n frames; $((Codecs 'quic-session') -join ', ')"
+Check "quic: the server still runs" (-not $quicserver.HasExited)
+Stop $quicserver
+$port = 4489
+New-Item -ItemType Directory -Force "$Out\webtransport" | Out-Null
+$appender = $env:WLOG_APPENDER
+$env:WLOG_APPENDER = "CONSOLE"
+& python "$PSScriptRoot\host-webtransport.py" "$HostDir\freerdp-shadow-cli.exe" "$Out\webtransport" 4499 2>&1 | ForEach-Object {
+    $line = "$_"
+    if ($line -match "^(PASS|FAIL)  (webtransport: [^(]*?)(  \((.*)\))?$") { Check $Matches[2] ($Matches[1] -eq "PASS") $Matches[4] } else { $line }
+}
+$env:WLOG_APPENDER = $appender
+
 # ---- 2. the service
 $port = 4490
 $logs = "$Out\service"

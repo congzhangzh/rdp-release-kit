@@ -158,6 +158,27 @@ if [ $ok = 1 ]; then
     check "udp-on: the server still runs" $ok
 fi
 kill $USRV 2> /dev/null; sleep 2
+# RDP over QUIC, the same port's UDP (/quic; opt-in as on Linux): the kit's client with QUIC only
+# (/transport:quic, no TCP to fall back to), so a session that holds is a session on QUIC. Then a
+# browser straight to the server over WebTransport, no gateway (test/host-webtransport.py)
+WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server-quic.wlog "$SERVER" /bind-address:127.0.0.1 /port:4493 \
+    /sec:tls /gfx-av1 /gfx-av2:off -gfx-avc444 /quic -auth > "$OUT/server-quic.out" 2>&1 &
+QSRV=$!
+for i in $(seq 1 30); do listening 4493 && break; sleep 1; done
+listening 4493 && ok=1 || ok=0
+check "quic: the server with /quic listens" $ok
+if [ $ok = 1 ]; then
+    udp=$(lsof -nP -a -p $QSRV -iUDP 2> /dev/null | tail -n +2)
+    echo "$udp" | grep -q "127.0.0.1:4493" && ok=1 || ok=0
+    check "quic: its UDP socket is on the TCP port's own address (127.0.0.1:4493)" $ok \
+        "$(echo "$udp" | awk '{ print $9 }' | tr '\n' ' ')"
+    PORT=4493 session quic AV1 /gfx:AV2:off /transport:quic
+    kill -0 $QSRV 2> /dev/null && ok=1 || ok=0
+    check "quic: the server still runs" $ok
+fi
+kill $QSRV 2> /dev/null; sleep 2
+mkdir -p "$OUT/webtransport"
+WLOG_APPENDER=CONSOLE python3 "$KIT_TEST/host-webtransport.py" "$SERVER" "$OUT/webtransport" 4506 || fails=$((fails + $?))
 # AV1 4:2:0 (AV1 profile 0): the client asks for it (/gfx:AV1:i420: FRDP_1 with
 # AV1_I444_DISABLED), the server confirms 4:4:4 off and encodes I420; its encoder's own
 # numbers at the end name it ("AV1 WxH I420: N frames", every other session is 4:4:4 or AV2)

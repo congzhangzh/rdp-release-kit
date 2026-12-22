@@ -2,10 +2,11 @@
 # QUIC_OPTS is read by the scripts that source this file
 # shellcheck disable=SC2034
 # QUIC in the products (Boss Cong, 2026-12-03): FreeRDP's RDP over QUIC (-DWITH_QUIC=ON, ngtcp2
-# static with its OpenSSL backend) in the Linux host and the SDL clients (Linux, Windows, macOS).
+# static with its OpenSSL backend) in the hosts and the SDL clients (Linux, Windows, macOS; the
+# Windows and macOS hosts since 2026-12-22: "so all support connect from web directly").
 # It stays opt-in when they run: /quic on the client, /quic on the shadow server or --quic on the
-# session manager. Off in the web client (a browser has no UDP; build-wasm does not source this)
-# and, for now, in the Windows and macOS hosts. ngtcp2 is pinned in sources.lock.
+# session manager. Off in the web client (a browser has no UDP; build-wasm does not source this).
+# ngtcp2 is pinned in sources.lock.
 # Sourced after build/lib.sh by build/build-sdl3-client.sh, build-windows-client.sh and
 # build-macos-client.sh.
 
@@ -51,6 +52,21 @@ quic_cache_check() {
             { echo "QUIC: no WITH_QUIC:BOOL=ON in $cache (log/freerdp.log)" >&2; return 1; }
     elif grep -q -x -F "WITH_QUIC:BOOL=ON" "$cache"; then
         echo "WITH_QUIC:BOOL=ON in $cache: this build keeps QUIC off" >&2
+        return 1
+    fi
+}
+
+# quic_program_check <freerdp-shadow-cli>: with QUIC the program has the listener itself, not only
+# its switch, and WebTransport for browsers (/quic-web); without it neither
+quic_program_check() {
+    local text="listening for RDP over QUIC through a relay"
+    if [ -n "$QUIC" ]; then
+        if ! grep -a -q -F "$text" "$1" || ! grep -a -q -F "quic-web-host" "$1"; then
+            echo "HOST=1: no QUIC (/quic, /quic-web) in $(basename "$1")" >&2
+            return 1
+        fi
+    elif grep -a -q -F "$text" "$1"; then
+        echo "HOST=1: QUIC in $(basename "$1"): this build keeps it off" >&2
         return 1
     fi
 }
