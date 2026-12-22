@@ -554,6 +554,15 @@ Check "quic: a client with QUIC only holds its session 20 s" $held
 Check "quic: and gets the picture over it" ($n -ge 1) "$n frames; $((Codecs 'quic-session') -join ', ')"
 Check "quic: the server still runs" (-not $quicserver.HasExited)
 Stop $quicserver
+# how fast the server sends: its own measurement at a session's start (shadow_autodetect.c), QUIC here
+# beside the TCP sessions above. A record, not a check: Windows' waits end on a clock tick of up to
+# 15.6 ms, which would show here as a QUIC burst far slower than TCP's
+foreach ($way in @("QUIC", "TCP")) {
+    $from = if ($way -eq "QUIC") { "$Out\server-quic.wlog" } else { "$Out\server-*.wlog" }
+    $sent = @(Get-ChildItem $from -ErrorAction SilentlyContinue | Where-Object { ($way -eq "QUIC") -or ($_.Name -ne "server-quic.wlog") } |
+        Select-String -Pattern "bandwidth \d+ kbit/s.*" -ErrorAction SilentlyContinue | ForEach-Object { $_.Matches[0].Value } | Select-Object -First 5)
+    "INFO  sending speed over ${way}: $(if ($sent) { $sent -join '; ' } else { 'not measured' })" | Tee-Object -FilePath "$Out\checks.txt" -Append
+}
 $port = 4489
 New-Item -ItemType Directory -Force "$Out\webtransport" | Out-Null
 $appender = $env:WLOG_APPENDER
@@ -568,7 +577,7 @@ $env:WLOG_APPENDER = $appender
 $port = 4490
 $logs = "$Out\service"
 & "$HostDir\freerdp-shadow-service.exe" install --log $logs --allow-sas -- `
-    /bind-address:127.0.0.1 /port:$port /gfx-av1 /gfx-av2:off -gfx-avc444 /log-level:DEBUG 2>&1 | Tee-Object "$Out\install.txt"
+    /bind-address:127.0.0.1 /port:$port /gfx-av1 /gfx-av2:off -gfx-avc444 /quic /log-level:DEBUG 2>&1 | Tee-Object "$Out\install.txt"
 Check "service: install" ($LASTEXITCODE -eq 0) "exit $LASTEXITCODE"
 $svc = Get-Service FreeRDPShadow -ErrorAction SilentlyContinue
 Check "service: running" ($svc -and $svc.Status -eq "Running") "$($svc.Status)"
@@ -962,6 +971,22 @@ Start-Sleep -Seconds 10
 Check "locked: the server followed to Winlogon" (([regex]::Matches((ServerLog), "to Winlogon")).Count -gt $before)
 Check "locked: the session holds" (-not $session.HasExited)
 Stop $session
+
+# the service's stop: it asks its server to end (win_stop.h), so a client on QUIC, which has no
+# connection the system closes for it, is told at once instead of waiting for its own timeout (30 s)
+$s = Client @("/p:$pass", "/gfx:AV2:off", "/transport:quic", "-auto-reconnect", "/size:1024x768") "service-stop" 0 -Window
+$seen = Until 40 { [bool](Select-String -Path "$Out\service-stop.wlog" -Pattern "Got GFX RDPGFX_CODECID_" -Quiet -ErrorAction SilentlyContinue) }
+Check "service stop: a QUIC client is connected to the service's server" ($seen -and -not $s.HasExited)
+$t = Get-Date
+Stop-Service FreeRDPShadow -ErrorAction SilentlyContinue
+$took = ((Get-Date) - $t).TotalSeconds
+$told = $s.WaitForExit(10000)
+$after = ((Get-Date) - $t).TotalSeconds
+Check "service stop: the service stopped" ((Get-Service FreeRDPShadow -ErrorAction SilentlyContinue).Status -eq "Stopped") ("{0:N1} s" -f $took)
+$said = Get-Content "$logs\service.log" -Raw -ErrorAction SilentlyContinue
+Check "service stop: its server ended as asked, not by force" (($said -match "ended as asked") -and -not ($said -match "by force"))
+Check "service stop: the QUIC client was told (it ended within 10 s, its own timeout is 30 s)" ($seen -and $told) ("{0:N1} s after the stop" -f $after)
+Stop $s
 
 & "$HostDir\freerdp-shadow-service.exe" uninstall 2>&1 | Tee-Object -Append "$Out\install.txt"
 Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
