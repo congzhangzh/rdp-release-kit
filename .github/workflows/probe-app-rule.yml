@@ -1,0 +1,36 @@
+# Probe (branch probe-app-rule only; publishes nothing, uploads logs): FreeRDP's TestQuic with the rule of
+# before, which must fail, and as it is, which must pass; the USB/IP client's test. How: test/app-wakes/rule.sh.
+name: probe-app-rule
+
+on:
+  push:
+    branches: [probe-app-rule]
+
+permissions:
+  contents: read
+
+env:
+  APP_SHA: e6a2b63dc047061a588ae4dfe7d9aff6c32318ae
+
+jobs:
+  # the test of the rule that notices a sleep: with the rule of before it must fail, with the app's it must pass
+  rule:
+    runs-on: ubuntu-24.04
+    container: debian:testing
+    timeout-minutes: 60
+    steps:
+      - name: What FreeRDP builds with
+        run: |
+          sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates cmake ninja-build gcc g++ pkg-config python3 libssl-dev zlib1g-dev libusb-1.0-0-dev libngtcp2-dev libngtcp2-crypto-ossl-dev > /dev/null
+          DEBIAN_FRONTEND=noninteractive apt-get build-dep -y -qq --no-install-recommends freerdp3 > /dev/null
+      - uses: actions/checkout@v7
+      - name: Both rules
+        run: test/app-wakes/rule.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rule
+          path: rule/
+          retention-days: 90

@@ -4,7 +4,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); O=$PWD/rule; mkdir -p "$O" src build
 git -C src init -q; git -C src fetch -q --depth 1 https://github.com/congzhangzh/FreeRDP.git "$APP_SHA"; git -C src checkout -q FETCH_HEAD; git -C src rev-parse HEAD | tee "$O/commit.txt"
 OFF=(); for x in SERVER CLIENT_SDL X11 WAYLAND SAMPLE MANPAGES FFMPEG SWSCALE CAIRO ALSA PULSE OSS CUPS PCSC KRB5 FUSE OPENH264 OPUS GFX_AV1 WEBVIEW AAD WINPR_JSON LIBSYSTEMD PKCS11 PLATFORM_SERVER PROXY SHADOW CCACHE; do OFF+=("-DWITH_$x=OFF"); done
-cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DBUILD_TESTING_INTERNAL=ON -DWITH_QUIC=ON -DWITH_RDPEUDP=ON -DWITH_CLIENT=ON -DWITH_CLIENT_COMMON=ON -DWITH_CLIENT_CHANNELS=ON -DCHANNEL_URBDRC=ON -DWITH_UNICODE_BUILTIN=ON "${OFF[@]}" > "$O/cmake.txt" 2>&1 || { tail -40 "$O/cmake.txt"; exit 1; }
+cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=ON -DBUILD_TESTING_INTERNAL=ON -DWITH_QUIC=ON -DWITH_RDPEUDP=ON -DWITH_CLIENT=ON -DWITH_CLIENT_COMMON=ON -DWITH_CLIENT_CHANNELS=ON -DCHANNEL_URBDRC=ON -DWITH_UNICODE_BUILTIN=ON "${OFF[@]}" > "$O/cmake.txt" 2>&1 || { tail -40 "$O/cmake.txt"; exit 1; }
 one() { # <name> <program> <test>
   ninja -C build "$2" > "$O/build-$1.txt" 2>&1 || { grep -E 'error|FAILED' "$O/build-$1.txt" | head -30; return 9; }
   local rc=0; timeout 900 "build/Testing/$2" "$3" > "$O/$1.txt" 2>&1 || rc=$?
