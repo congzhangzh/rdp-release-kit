@@ -468,6 +468,8 @@ Stop $i420server
 # (shadow_client.c, AV1_I444_DISABLED in the confirmed caps)
 Check "av1-i420: the server selects 4:4:4 off (its log: selected GFX caps FRDP_1 ... AV1_I444_DISABLED)" `
     ([bool](Select-String -Path "$Out\server-i420.wlog" -Pattern "selected GFX caps RDPGFX_CAPVERSION_FRDP_1 .*AV1_I444_DISABLED" -Quiet -ErrorAction SilentlyContinue))
+Check "started by a person: copy and paste isn't limited to text" ((Test-Path "$Out\server-i420.wlog") -and
+    -not (Select-String -Path "$Out\server-i420.wlog" -SimpleMatch -Pattern "copy and paste: text only" -Quiet))
 # and its encoder's numbers, printed once frames have come for 5 s: the ARM64 runner captures a
 # few frames in a burst (11 in 20 s, branch run 44982663301), so there it is a record
 $i420 = Select-String -Path "$Out\server-i420.wlog" -Pattern "AV1 [0-9]+x[0-9]+ I420: [0-9]+ frames in [^,]*" -ErrorAction SilentlyContinue |
@@ -553,6 +555,9 @@ function Until([int]$seconds, [scriptblock]$cond) {
     while ((Get-Date) -lt $end) { if (& $cond) { return $true }; Start-Sleep -Milliseconds 500 }
     return [bool](& $cond)
 }
+# the service's server copies text only (it says so once, at its start); one a person started copies files too
+[void](Until 15 { (ServerLog) -match "copy and paste: text only, no files" })
+Check "service: copy and paste is text only" ((ServerLog) -match "copy and paste: text only, no files, because the server runs as a service")
 Logins "windows-account"
 
 # this job's console desktop is what the server shares (and what the demo
