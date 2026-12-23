@@ -256,11 +256,12 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: AUDIO_TAP });
 await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
 // Windows' own Remote Desktop takes TLS 1.2 from our client, not 1.3 (run 41176456545's
 // probe: 1.3 fails, "tlsv1 alert internal error"): until a client release fixes it, the
-// demo passes /tls:enforce:1.2 as a user would, in Extra options (the page's ?extra=)
-// the extra options a user would type: Windows' own Remote Desktop needs TLS 1.2; our shadow servers
+// demo passes /tls:enforce:1.2 as a user would, typed into Extra options
+const TYPED = WINDOWS_RDP ? "/tls:enforce:1.2" : "";
+// what the page's link brings (?extra=): our shadow servers
 // (Windows, Mac) get AV1 4:2:0, our road and what a GPU encodes (the product owner, 2026-11-25:
 // "ours is a 4:2:0 road everywhere"; FRDP_1 with AV1_I444_DISABLED, as the item C test asks)
-const EXTRA = WINDOWS_RDP ? "/tls:enforce:1.2" : (WINDOWS || MAC) ? "/gfx:AV2:off,AV1:i420" : "";
+const EXTRA = (WINDOWS || MAC) ? "/gfx:AV2:off,AV1:i420" : "";
 await send("Page.navigate", { url: EXTRA ? url + (url.includes("?") ? "&" : "?") + "extra=" + encodeURIComponent(EXTRA) : url });
 if (!await load()) {
   // why: isolation, the page's status line, and its console (kit run 41188821119 said only this)
@@ -270,6 +271,7 @@ if (!await load()) {
   done(1);
 }
 await ev(`document.getElementById('gateway').value = ${JSON.stringify(gateway)}; true`);
+if (TYPED) await ev(`(e => { e.value = ${JSON.stringify(TYPED)}; e.dispatchEvent(new Event("input", { bubbles: true })); return true; })(document.getElementById("extra"))`);
 await record();
 await sleep(600);
 
