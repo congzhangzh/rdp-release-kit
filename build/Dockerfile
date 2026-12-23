@@ -16,7 +16,7 @@ RUN for try in 1 2 3; do \
         dnf -y install dnf-plugins-core epel-release \
         && dnf config-manager --set-enabled crb \
         && dnf -y install \
-            gcc gcc-c++ make cmake ninja-build meson nasm pkgconf-pkg-config ccache \
+            gcc gcc-c++ libasan make cmake ninja-build meson nasm pkgconf-pkg-config ccache \
             perl-core python3 xz bzip2 file diffutils binutils rsync git-core \
             libX11-devel libXext-devel libXrandr-devel libXcursor-devel libXi-devel \
             libXfixes-devel libXrender-devel libXScrnSaver-devel libXtst-devel \

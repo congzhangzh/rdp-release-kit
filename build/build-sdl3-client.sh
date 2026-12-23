@@ -609,6 +609,9 @@ if overridden freerdp; then
         DEV=(-UCMAKE_INTERPROCEDURAL_OPTIMIZATION)
     fi
 fi
+# this branch only: FreeRDP with GCC's address sanitizer (the libraries of /deps are as in a release)
+DEV=(-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF -DWITH_SANITIZE_ADDRESS=ON)
+export ASAN_OPTIONS=detect_leaks=0  # the build runs the client for its /buildconfig
 # PKG_CONFIG_LIBDIR: pkg-config sees /deps only, so FreeRDP does not find
 # the host's wayland-client either.
 # FFmpeg: HEVC through the GFX channel's Azure extension (WITH_GFX_AZURE), decoded by
@@ -661,6 +664,7 @@ configure "$WORK/build/freerdp" env PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig" \
     -DWITH_MANPAGES=OFF "${CAMERA_CLIENT_OPTS[@]}" "${UDP_CLIENT_OPTS[@]}" "${DEV[@]}" \
     "${QUIC_OPTS[@]}" > "$WORK/log/freerdp.log" 2>&1
 quic_cache_check "$WORK/build/freerdp"
+grep -q -x -F "WITH_SANITIZE_ADDRESS:BOOL=ON" "$WORK/build/freerdp/CMakeCache.txt"
 grep -q -e "AV1 decoder: dav1d" -e "configuration kept" "$WORK/log/freerdp.log"
 # the camera channel and its V4L2 backend; no libusb, movie or GStreamer backend (a FreeRDP
 # without these options would build no camera: CMake only warns about an option it does not know)
@@ -712,6 +716,8 @@ rm -rf "$WORK/pkg"
 mkdir -p "$PKG/bin" "$PKG/licenses"
 cp "$STAGE/opt/freerdp/bin/sdl-freerdp" "$PKG/bin/"
 strip --strip-debug "$PKG/bin/sdl-freerdp"
+readelf -d "$PKG/bin/sdl-freerdp" | grep -F "[libasan.so"
+mkdir -p "$PKG/lib" && cp -L /usr/lib64/libasan.so.6 "$PKG/lib/"
 # the camera's V4L2 backend is in the client
 grep -a -q -F "rdpecam-v4l.client" "$PKG/bin/sdl-freerdp" ||
     { echo "freerdp: no rdpecam V4L2 backend in sdl-freerdp" >&2; exit 1; }
@@ -779,7 +785,7 @@ check_launcher "$PKG"
 } > "$PKG/MANIFEST"
 grep -q -x -F "WITH_FFMPEG_HWACCEL=ON" "$PKG/MANIFEST" ||
     { echo "freerdp: /buildconfig does not say WITH_FFMPEG_HWACCEL=ON" >&2; exit 1; }
-"$KIT/build/check-portable.sh" "$PKG/bin/sdl-freerdp"
+"$KIT/build/check-portable.sh" "$PKG/bin/sdl-freerdp" 2.34 'libasan\.so\.6'
 # a local build is compressed quickly: 0.5 s instead of 9 s, 10 % larger
 XZ_OPT=${OVERRIDES:+-1} tar -C "$WORK/pkg" -cJf "$OUT/$NAME.tar.xz" "$NAME"
 (cd "$OUT" && sha256sum "$NAME.tar.xz" > "$NAME.tar.xz.sha256")

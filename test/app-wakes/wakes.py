@@ -217,7 +217,8 @@ def one(app, how, n, stuck_s, limit_s):
         time.sleep(1)
         s = the_stick()
         usb = [f"/usb:addr:{int(read(s / 'busnum')):x}:{int(read(s / 'devnum')):x}"] if stick else []
-        env = dict(os.environ, DISPLAY=":98", LD_LIBRARY_PATH=str(IN / app / "lib"), HOME="/tmp", SDL_AUDIODRIVER="dummy", SDL_RENDER_DRIVER="software")
+        env = dict(os.environ, DISPLAY=":98", LD_LIBRARY_PATH=str(IN / app / "lib"), HOME="/tmp", SDL_AUDIODRIVER="dummy", SDL_RENDER_DRIVER="software",
+                   ASAN_OPTIONS="detect_leaks=0:halt_on_error=1:verbosity=1")
         a = subprocess.Popen(["ip", "netns", "exec", "app1", str(IN / app / "bin/sdl-freerdp"), f"/v:{NET}.1:3390", "/u:root", "/p:none", "/cert:ignore", "/sec:tls", *usb,
                               "/transport:quic", "+auto-reconnect" if sleeps else "-auto-reconnect", "/log-level:INFO"], env=env, stdout=open(d / "app.log", "wb"), stderr=subprocess.STDOUT)
         log = lambda: read(d / "app.log")
@@ -311,6 +312,8 @@ def one(app, how, n, stuck_s, limit_s):
                         facts["fails"].append("the app had to be killed at the end")
                     p.kill()
                     p.wait()
+        if a:
+            facts["app_rc"] = a.returncode
         sh("umount -l /mnt/old /mnt/new")
         wait(ports_free, 20)
         time.sleep(1)
@@ -326,6 +329,7 @@ def main():
     for x in (":1", ":98"):
         subprocess.Popen(["Xvfb", x, "-ac", "-noreset", "-screen", "0", "1024x768x24"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     wait(lambda: all(os.path.exists(f"/tmp/.X11-unix/X{x}") for x in (1, 98)), 60)
+    sh("echo 28 > /proc/sys/vm/mmap_rnd_bits")  # GCC 11's address sanitizer needs the smaller random range
     results = []
     for arg in sys.argv[1:]:
         app, how, rounds, stuck_s, limit_s = arg.split(":")
@@ -335,9 +339,14 @@ def main():
                 r = one(app, how, n, int(stuck_s), int(limit_s))
             except Exception as e:  # a round that breaks is void, never a pass
                 r = {"round": f"{app}-{how}-{n}", "void": repr(e)}
+            # an app built with the address sanitizer says so at its start; what it finds is a failure
+            said = read(OUT / f"{app}-{how}-{n}" / "app.log")
+            r["asan"] = "AddressSanitizer Init done" in said
+            if "ERROR: AddressSanitizer" in said:
+                r.setdefault("fails", []).append("the address sanitizer: " + said.split("ERROR: AddressSanitizer", 1)[1].split("\n")[0][:120])
             r["took_s"] = round(time.time() - t0)
             results.append(r)
-            print("VOID" if "void" in r else "FAIL" if r["fails"] else "PASS", json.dumps(r), flush=True)
+            print("FAIL" if r.get("fails") else "VOID" if "void" in r else "PASS", json.dumps(r), flush=True)
     (OUT / "result.json").write_text(json.dumps(results, indent=1), encoding="utf-8")
 
 

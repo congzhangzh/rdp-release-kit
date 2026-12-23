@@ -1,0 +1,96 @@
+# Probe (branch probe-app-asan only; publishes nothing, uploads logs): the app built with GCC's address sanitizer,
+# while USB disks leave as it closes or wakes: does it use memory it has given back? The server is the artifact of
+# an earlier run. How a round works: test/app-wakes/wakes.py.
+name: probe-app-asan
+
+on:
+  push:
+    branches: [probe-app-asan]
+
+permissions:
+  contents: read
+  actions: read  # the artifact of the other run
+
+env:
+  APP_SHA: e6a2b63dc047061a588ae4dfe7d9aff6c32318ae
+  FREERDP_VERSION: 20261222.2-asan
+  BUILT_BY: "51217486668"  # the run of probe-app-wakes that built the server 30b66f6c41
+  RELEASED: "20261222.1"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+
+      - name: FreeRDP, the commit to build
+        run: |
+          sha=$APP_SHA
+          for pin in freerdp freerdp_linux_host; do
+              sed -E -i "s/^($pin +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}\$/\1$FREERDP_VERSION\2$sha/" sources.lock
+              grep -E "^$pin .* $sha\$" sources.lock
+          done
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-linux-${{ runner.arch }}-asan-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-${{ runner.arch }}-asan-
+            ccache-linux-${{ runner.arch }}-
+
+      - name: Build as a release does, with the address sanitizer
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: |
+          ./build.sh dist || { tail -60 ~/.cache/rdp-release-kit/work-x86_64/log/freerdp.log; exit 1; }
+          mkdir -p up
+          cp "$(ls dist/sdl3-freerdp-*.tar.xz | head -1)" up/app.tar.xz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: up/
+          retention-days: 14
+
+  rounds:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: goneclose-1, rounds: "client-next:goneclose:7:20:40" }
+          - { name: goneclose-2, rounds: "client-next:goneclose:7:20:40" }
+          - { name: closing, rounds: "client-next:quiet:2:20:40 client-next:busy:6:20:40" }
+          - { name: gone, rounds: "client-next:gone:7:15:60" }
+          - { name: stick, rounds: "client-next:stick:4:15:60" }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+          path: built/app
+      - name: The server of the other run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$BUILT_BY" --repo "$GITHUB_REPOSITORY" -n server -D built/server
+          sha256sum built/*/*.tar.xz
+      - name: The rounds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test/app-wakes/ci.sh built "${{ matrix.rounds }}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rounds-${{ matrix.name }}
+          path: out/
+          retention-days: 90
