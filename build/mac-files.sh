@@ -19,7 +19,9 @@ jq -e --argjson w "$want" '(keys | sort) == ($w | sort)' <<< "$results" > /dev/n
     { echo "mac-files: want the results of $want, got $results" >&2; exit 1; }
 out() { echo "files=$1"; [ -z "${GITHUB_OUTPUT:-}" ] || echo "files=$1" >> "$GITHUB_OUTPUT"; }
 if jq -e 'all(.[]; . == "success")' <<< "$results" > /dev/null; then out yes; exit 0; fi
-if ! jq -e 'all(.[]; IN("success", "cancelled", "skipped"))' <<< "$results" > /dev/null; then
+# "abandoned" is what a needs.<job>.result says when GitHub gave the job no machine (kit run 51390203067);
+# the job list below calls the same job cancelled
+if ! jq -e 'all(.[]; IN("success", "cancelled", "abandoned", "skipped"))' <<< "$results" > /dev/null; then
     echo "mac-files: a macOS job failed: $results" >&2; exit 1
 fi
 # what the jobs themselves say, this attempt's; a job of the matrix is "macos (arm64, macos-15)"
