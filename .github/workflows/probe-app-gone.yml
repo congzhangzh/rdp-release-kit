@@ -1,0 +1,48 @@
+# Probe (branch probe-app-gone only; publishes nothing, uploads logs): a shared USB disk leaves the computer while
+# the app wakes, or while it closes its session: does the app connect again, and does it end by itself?
+# Builds nothing: the app and the server are the artifacts of an earlier run. How a round works: test/app-wakes/wakes.py.
+name: probe-app-gone
+
+on:
+  push:
+    branches: [probe-app-gone]
+
+permissions:
+  contents: read
+  actions: read  # the artifacts of the other run
+
+env:
+  BUILT_BY: "51217486668"  # the run of probe-app-wakes that built the app e6a2b63dc0 and the server 30b66f6c41
+  RELEASED: "20261222.1"
+
+jobs:
+  gone:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: app-gone-1, rounds: "client-next:gone:7:15:60" }
+          - { name: app-gone-2, rounds: "client-next:gone:7:15:60" }
+          - { name: app-goneclose, rounds: "client-next:goneclose:7:20:40" }
+          - { name: released-gone, rounds: "client:gone:4:185:200" }
+          - { name: released-goneclose, rounds: "client:goneclose:7:20:40" }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: The app and the server of the other run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for what in app server; do gh run download "$BUILT_BY" --repo "$GITHUB_REPOSITORY" -n "$what" -D "built/$what"; done
+          sha256sum built/*/*.tar.xz
+      - name: The rounds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test/app-wakes/ci.sh built "${{ matrix.rounds }}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rounds-${{ matrix.name }}
+          path: out/
+          retention-days: 90
