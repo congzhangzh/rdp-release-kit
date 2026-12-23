@@ -1,0 +1,53 @@
+# Does the web client's page become ready on a first visit? The page that is on the site against
+# this repository's newest one, on Windows 11 on ARM (test/first-visit/bed.mjs). Runs only on the
+# branch kit-first-visit and publishes nothing.
+name: first-visit
+
+on:
+  push:
+    branches: [kit-first-visit]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  visits:
+    strategy:
+      fail-fast: false
+      matrix:
+        busy: [0, 4]
+        part: [1, 2, 3]
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: congzhangzh/freerdp-web
+          ref: 5124da4615569c9da2d89f85cad479be97e89dda
+          path: site-live
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: wasm-build
+          path: dl/wasm
+          run-id: 51332440655
+          github-token: ${{ github.token }}
+      - name: Visits
+        shell: pwsh
+        run: |
+          $env:CHROME = (Get-Command chrome.exe -ErrorAction SilentlyContinue).Source
+          if (-not $env:CHROME) { $env:CHROME = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe" }
+          "Chrome $((Get-Item $env:CHROME).VersionInfo.ProductVersion), $env:NUMBER_OF_PROCESSORS processors"
+          python --version
+          node test/first-visit/bed.mjs out 40 ${{ matrix.busy }} live=site-live new=dl/wasm/web
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: first-visit-${{ matrix.busy }}-${{ matrix.part }}
+          path: out
+          retention-days: 14
