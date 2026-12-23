@@ -192,7 +192,7 @@ New-Item -ItemType Directory -Force -Path "$wd\site", "$wd\edge" | Out-Null
 Copy-Item "$KitTest\demo\media.html" "$wd\site\index.html"
 Copy-Item "$Media\bunny.webm" "$wd\site\"
 $site = Start-Process -FilePath python -PassThru -NoNewWindow -RedirectStandardOutput "$Out\http.log" `
-    -RedirectStandardError "$Out\http.err" -ArgumentList "-m", "http.server", "8000", "--bind", "127.0.0.1", "--directory", "$wd\site"
+    -RedirectStandardError "$Out\http.err" -ArgumentList "$KitTest\http-server.py", "8000", "$wd\site"
 [void](Until 10 { Listening 8000 })
 $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1

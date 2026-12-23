@@ -21,4 +21,5 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 port, directory = int(sys.argv[1]), sys.argv[2]
+http.server.ThreadingHTTPServer.request_queue_size = 128   # as in http-server.py
 http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Handler, directory=directory)).serve_forever()

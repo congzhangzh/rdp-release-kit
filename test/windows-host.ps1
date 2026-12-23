@@ -324,7 +324,7 @@ Stop $s
 $webAv2 = "$Out\web-av2"
 New-Item -ItemType Directory -Force -Path $webAv2 | Out-Null
 $http = Start-Process -FilePath python -PassThru -NoNewWindow -RedirectStandardOutput "$webAv2\http.log" -RedirectStandardError "$webAv2\http.err" `
-    -ArgumentList "-m", "http.server", "8081", "--bind", "127.0.0.1", "--directory", $WebDir
+    -ArgumentList "$KitTest\http-server.py", "8081", $WebDir
 # websockify without its dependencies: they serve only its token plugins, and one of them
 # (cryptography) has no wheel for Windows on ARM's Python, so pip failed to build it there and
 # installed nothing (kit run 44976734348); numpy only speeds it up, best effort
@@ -565,7 +565,7 @@ Start-Sleep -Seconds 2
 $web = "$Out\web"
 New-Item -ItemType Directory -Force -Path $web | Out-Null
 $http = Start-Process -FilePath python -PassThru -NoNewWindow -RedirectStandardOutput "$web\http.log" -RedirectStandardError "$web\http.err" `
-    -ArgumentList "-m", "http.server", "8080", "--bind", "127.0.0.1", "--directory", $WebDir
+    -ArgumentList "$KitTest\http-server.py", "8080", $WebDir
 & python -m pip install --quiet --no-deps websockify 2>&1 | Out-File "$web\pip.log"
 & python -m pip install --quiet numpy 2>&1 | Out-File -Append "$web\pip.log"
 $gw = Start-Process -FilePath python -PassThru -NoNewWindow -RedirectStandardOutput "$web\websockify.log" -RedirectStandardError "$web\websockify.err" `
@@ -624,7 +624,7 @@ if ($Media -and (Test-Path "$Media\bunny.webm") -and (Test-Path $firefox)) {
         "@if not exist `"%LOCALAPPDATA%\webdemo-firefox`" mkdir `"%LOCALAPPDATA%\webdemo-firefox`" && copy `"$wd\firefox\user.js`" `"%LOCALAPPDATA%\webdemo-firefox\`" > nul",
         "@start `"`" `"$firefox`" -no-remote -profile `"%LOCALAPPDATA%\webdemo-firefox`" -width 1500 -height 820 http://127.0.0.1:8000/?video-only")
     $site = Start-Process -FilePath python -PassThru -NoNewWindow -RedirectStandardOutput "$demo\webdemo-http.log" `
-        -RedirectStandardError "$demo\webdemo-http.err" -ArgumentList "-m", "http.server", "8000", "--bind", "127.0.0.1", "--directory", "$wd\site"
+        -RedirectStandardError "$demo\webdemo-http.err" -ArgumentList "$KitTest\http-server.py", "8000", "$wd\site"
     for ($i = 0; $i -lt 10 -and -not (Listening 8000); $i++) { Start-Sleep -Seconds 1 }
 }
 DemoCheck "demo: webdemo ready (the media page on 127.0.0.1:8000, Firefox)" ($site -and (Listening 8000)) `
