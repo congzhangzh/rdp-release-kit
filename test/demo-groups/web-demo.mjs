@@ -331,9 +331,20 @@ async function codecs() {
   for (const p of parts) {
     const P = PARTS[p];
     if (!P) { check(`the part ${p}`, false, "unknown"); continue; }
-    if (!await load(wtUrl(P.extra))) return end(1);
+    // the same host for every part: it is saved after the first, and a saved host keeps its own options
+    // whatever a link says, so they are typed into the form, as a user changes them
+    if (!await load(wtUrl(""))) return end(1);
     if (!recording) { await S.record(); recording = true; }
     await caption(`${P.title}: Extra options ${P.extra}`);
+    await ev("document.getElementById('advancedPanel').open = true, true");
+    await sleep(600);
+    await clickOn("#extra"); await ev("document.getElementById('extra').select(), true");
+    await typeInPage(P.extra, 45);
+    await ev("document.getElementById('extra').dispatchEvent(new Event('change', { bubbles: true })), true");
+    const typed = await ev("document.getElementById('extra').value");
+    if (!check(`${P.title}: the form's Extra options hold ${P.extra}`, typed === P.extra, JSON.stringify(typed))) return end(1);
+    await sleep(1500);
+    await ev("document.getElementById('advancedPanel').open = false, true");
     await sleep(2500);
     if (!await connect()) return end(1);
     await moving();
@@ -512,6 +523,9 @@ async function clipText() {
 // from this computer's own clipboard; a file from the session comes with the page's Save bar: into a folder the
 // visitor picks where the browser can (File System Access), else as a download (this headless Chromium has no
 // pickers, as Firefox and Safari: a download)
+// Files starts again with a folder: a new one started while the old one still leaves the session bus asks
+// the old one to open the window and dies with it ("Failed to register ... recipient disconnected")
+const openFiles = folder => `pkill -x nautilus; for i in $(seq 50); do pgrep -x nautilus > /dev/null || break; sleep 0.2; done; (systemd-run --user --unit=demo-files-$RANDOM nautilus --new-window ${folder} > /dev/null 2>&1)`;
 async function clipFiles() {
   const origin = "http://127.0.0.1:8199";
   await grant(origin, ["clipboardReadWrite", "clipboardSanitizedWrite"]);
@@ -544,7 +558,7 @@ async function clipFiles() {
   await send("DOM.setFileInputFiles", { files: [join(up, name)], backendNodeId: chooser.params.backendNodeId });
   const listed = await until(async () => { const t = (await server("wl-paste -l 2> /dev/null")).out; return /uri-list|gnome-copied-files|portal\.files/.test(t) && t; }, 15000);
   check("the file is on GNOME's clipboard (wl-paste -l)", !!listed, (listed || "").trim().replace(/\n/g, " "));
-  await server("rm -rf ~/Documents/arrived; mkdir -p ~/Documents/arrived; pkill -x nautilus; (systemd-run --user --unit=demo-files-$RANDOM nautilus --new-window ~/Documents/arrived > /dev/null 2>&1)");
+  await server("rm -rf ~/Documents/arrived; mkdir -p ~/Documents/arrived; " + openFiles("~/Documents/arrived"));
   if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", ...RIGHT);
   await sleep(1500);
   let fw = await waitWindow(/Nautilus/i);
@@ -566,7 +580,7 @@ async function clipFiles() {
   // 2. a file from the remote desktop to this computer
   const rname = "report-from-gnome.txt";
   const rtext = `A report written on the remote desktop\n${new Date().toISOString().slice(0, 19)}Z, GNOME on Wayland\n`;
-  await server(`rm -rf ~/Documents/from-gnome; mkdir -p ~/Documents/from-gnome; echo ${Buffer.from(rtext).toString("base64")} | base64 -d > ~/Documents/from-gnome/${rname}; pkill -x nautilus; (systemd-run --user --unit=demo-files-$RANDOM nautilus --new-window ~/Documents/from-gnome > /dev/null 2>&1)`);
+  await server(`rm -rf ~/Documents/from-gnome; mkdir -p ~/Documents/from-gnome; echo ${Buffer.from(rtext).toString("base64")} | base64 -d > ~/Documents/from-gnome/${rname}; ${openFiles("~/Documents/from-gnome")}`);
   await closeWindows(`/^${name.replace(/[.]/g, "\\.")}/`);
   check("the remote file is there", (await server(`cat ~/Documents/from-gnome/${rname}`)).out === rtext);
   if (await waitWindow(/Nautilus/i)) await place("org.gnome.Nautilus", ...RIGHT);
