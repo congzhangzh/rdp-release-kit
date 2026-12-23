@@ -1,0 +1,71 @@
+# Does a release really go on when a macOS job was cancelled? The same needs and conditions as in kit.yml,
+# with stand-in jobs; publishes nothing. Runs only on the branch kit-mac-optional-test.
+name: mac-optional-test
+on:
+  push:
+    branches: [kit-mac-optional-test]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  releases:
+    runs-on: ubuntu-24.04
+    outputs:
+      scope: ${{ steps.s.outputs.scope }}
+    steps:
+      - id: s
+        run: echo scope=all >> "$GITHUB_OUTPUT"
+  # the time limit cancels it, as GitHub cancels a job that gets no machine
+  macos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: sleep 600
+  mac-host:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: "true"
+  mac-host-test:
+    needs: [macos, mac-host]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: "true"
+  mac-sign:
+    needs: [macos, mac-host]
+    runs-on: ubuntu-24.04
+    outputs:
+      signed: "yes"
+    steps:
+      - run: "true"
+  mac-files:
+    needs: [releases, macos, mac-host, mac-host-test, mac-sign]
+    if: >-
+      !cancelled() && needs.releases.result == 'success' && needs.releases.outputs.scope == 'all'
+    runs-on: ubuntu-24.04
+    outputs:
+      files: ${{ steps.decide.outputs.files }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: >-
+            {"macos": "${{ needs.macos.result }}", "mac-host": "${{ needs.mac-host.result }}",
+             "mac-host-test": "${{ needs.mac-host-test.result }}", "mac-sign": "${{ needs.mac-sign.result }}"}
+        # this run's jobs were cancelled by a time limit, which the script refuses; it is given the jobs of
+        # a round in which GitHub had no Mac instead
+        run: |
+          echo "$RESULTS"
+          if build/mac-files.sh "$RESULTS"; then echo "a time limit passed for a missing machine" >&2; exit 1; fi
+          mkdir shim; real=$(command -v gh)
+          printf '#!/bin/bash\na=(); for x in "$@"; do a+=("${x/runs\\/%s\\/jobs/runs/51332440655/attempts/2/jobs}"); done; exec %s "${a[@]}"\n' "$GITHUB_RUN_ID" "$real" > shim/gh
+          chmod +x shim/gh; PATH=$PWD/shim:$PATH build/mac-files.sh "$RESULTS"
+  release:
+    needs: [releases, mac-sign, mac-files]
+    if: >-
+      !cancelled() && needs.releases.result == 'success' && needs.mac-files.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo "files=${{ needs.mac-files.outputs.files }} mac-sign=${{ needs.mac-sign.result }} signed='${{ needs.mac-sign.outputs.signed }}'"
+          [ "${{ needs.mac-files.outputs.files }}" = no ]
