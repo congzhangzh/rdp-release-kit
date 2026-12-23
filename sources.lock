@@ -246,7 +246,7 @@ freerdp     20261223.2 git+https://github.com/congzhangzh/FreeRDP.git           
 # 20261031.8: the keys a client leaves held are let go when it leaves or sends a
 # Synchronize (#13958; before, a client dropped mid-shortcut left Win/Alt down)
 # 20261031.11: integration-all, the one FreeRDP the clients and the Mac host build too
-freerdp_host 20261223.2 git+https://github.com/congzhangzh/FreeRDP.git                                     22142a44a488ae0d33c9fe45f51a880a07b42401
+freerdp_host 20261223.2-quichosts git+https://github.com/congzhangzh/FreeRDP.git                                     3916b9aeaec1bbeed8f39815fd236cd9e8a4b690
 # FreeRDP for the macOS host (FreeRDP-Shadow.app, build-macos-client.sh HOST=1):
 # freerdp-d0's release-20261031.4, picked from the fork's integration-shadow-mac,
 # FreeRDP master dae0390a4 plus the AV2 extension (#13925), the shadow server's
@@ -259,7 +259,7 @@ freerdp_host 20261223.2 git+https://github.com/congzhangzh/FreeRDP.git          
 # lookup), rdpsnd's server no longer pads Opus waves (#13952), and -sec-nla also
 # turns EXT off (#13953); 20261031.11: integration-all, the one FreeRDP the clients and
 # the Windows host build too
-freerdp_mac_host 20261223.2 git+https://github.com/congzhangzh/FreeRDP.git                                22142a44a488ae0d33c9fe45f51a880a07b42401
+freerdp_mac_host 20261223.2-quichosts git+https://github.com/congzhangzh/FreeRDP.git                                3916b9aeaec1bbeed8f39815fd236cd9e8a4b690
 # FreeRDP for the Linux host (freerdp-shadow-cli, build.sh HOST=1): the same
 # release-20261103.2 of integration-all, whose shadow server builds the Mutter
 # subsystem (GNOME, X11 or Wayland: Mutter's ScreenCast and RemoteDesktop APIs,

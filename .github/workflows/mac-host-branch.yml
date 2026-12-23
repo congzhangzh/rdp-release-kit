@@ -1,0 +1,152 @@
+# The macOS host alone, built and tested as in kit.yml (mac-host, demo-media, mac-host-test), with the
+# latest release's client and web client. Only on a windows-host-<topic> test branch, beside
+# windows-host.yml; publishes nothing.
+name: mac-host-branch
+on:
+  push:
+    branches: ['windows-host-*']
+permissions:
+  contents: read
+jobs:
+  mac-host:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache sources
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache/macos
+          key: ccache-macos-host-${{ matrix.arch }}-${{ github.sha }}
+          restore-keys: |
+            ccache-macos-host-${{ matrix.arch }}-
+            ccache-macos-${{ matrix.arch }}-
+
+      - name: Build tools
+        run: brew install bash meson nasm ccache
+
+      - name: Build
+        env:
+          CCACHE_MAXSIZE: 1G
+          HOST: "1"
+        run: ./build-macos.sh ${{ matrix.arch }}
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-host-log-${{ matrix.arch }}
+          path: ~/.cache/rdp-release-kit/macos-${{ matrix.arch }}/log
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: freerdp-host-macos-${{ matrix.arch }}
+          path: dist/freerdp-host-*.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  demo-media:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/demo
+          key: demo-media-${{ hashFiles('test/demo-assets.sh') }}
+      - run: |
+          # on a cache miss demo-assets.sh cuts the clip with ffmpeg, which the runner lacks: the
+          # CI-only static FFmpeg (build/ci-ffmpeg.sh; never in a release, check-no-ffmpeg.sh)
+          build/ci-ffmpeg.sh "$HOME/.cache/ci-ffmpeg" > /dev/null && PATH=$HOME/.cache/ci-ffmpeg/bin:$PATH
+          dir=$(test/demo-assets.sh)
+          mkdir -p dist/demo-media
+          cp "$dir/bunny.webm" dist/demo-media/
+          rsync -a --exclude .git "$dir/webgl" dist/demo-media/
+          du -sh dist/demo-media
+      - uses: actions/upload-artifact@v7
+        with:
+          name: demo-media
+          path: dist/demo-media
+          if-no-files-found: error
+          retention-days: 1
+
+  mac-host-test:
+    needs: [mac-host, demo-media]
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: demo-media
+          path: dl/media
+      # the web demo makes its MP4 with ffmpeg (test/wasm-demo.mjs); the image has none
+      - name: ffmpeg
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: command -v ffmpeg || brew install --quiet ffmpeg
+      - uses: actions/download-artifact@v8
+        with:
+          name: freerdp-host-macos-arm64
+          path: dl/host
+      - name: The latest release's client and web client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R "$GITHUB_REPOSITORY" -D dl/client -p 'sdl3-freerdp-*-macos-arm64.tar.xz'
+          gh release download -R "$GITHUB_REPOSITORY" -D dl/webzip -p 'freerdp-web-*.zip'
+          mkdir -p dl/wasm/web && ditto -x -k dl/webzip/freerdp-web-*.zip dl/wasm/web
+          ls dl/wasm/web/index.html
+      - name: Unpack
+        run: |
+          cd dl/host && ditto -x -k freerdp-host-*.zip . && cd ../client && tar -xf sdl3-freerdp-*.tar.xz
+          cd .. && xattr -dr com.apple.quarantine . || true
+          ls -d host/*/ client/*/
+      - name: The macOS host, with the macOS client
+        run: >
+          test/mac-host.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)"
+          "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out "$PWD/dl/wasm/web" "$PWD/dl/media"
+      # the daemon mode as a user installs it (install-daemon.sh with sudo: the runner's is
+      # passwordless), AV1 through the daemon on 127.0.0.1:3388, then uninstall-daemon.sh and
+      # nothing of ours left (test/mac-daemon.sh); after the app's test, even when that failed
+      - name: The macOS host's daemon mode, with the macOS client
+        if: ${{ !cancelled() }}
+        run: >
+          test/mac-daemon.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)"
+          "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out/daemon
+      # B1: the Mac in-session server refuses another account than the screen's owner, three
+      # times; each time the client must exit 9 and say what to check (test/mac-refused-login.sh)
+      - name: The macOS host refuses another account, and the client says why
+        if: ${{ !cancelled() }}
+        run: >
+          test/mac-refused-login.sh "$(ls -d dl/host/freerdp-host-*-macos-arm64)"
+          "$(ls -d dl/client/sdl3-freerdp-*-macos-arm64)" out/refused-login
+      # the move of the id (org.freerdp.shadow -> io.github.congzhangzh.freerdp-shadow, with B5a):
+      # the old layout from the kit's 20261129.5 (the last release before it), this round's
+      # install over it (the old daemon and agent removed, its port kept, the user's own no-root
+      # LaunchAgent kept), then uninstall and nothing of either id left (test/mac-migration.sh)
+      - name: The macOS host's id move, over the old layout
+        if: ${{ !cancelled() }}
+        run: |
+          git fetch --no-tags --depth=1 origin refs/tags/20261129.5:refs/tags/20261129.5
+          test/mac-migration.sh 20261129.5 "$(ls -d dl/host/freerdp-host-*-macos-arm64)" out/migration
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-host-test
+          path: out
+          retention-days: 7
