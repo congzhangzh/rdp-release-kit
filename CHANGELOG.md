@@ -13,6 +13,10 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+## 2026-12-23
+
+### 20261223.2
+
 - **On KDE Plasma the picture is there as soon as you connect; in the Linux app the window keeps the size you give it, and the sound catches up after a network hiccup. Update the server for KDE, and the app for the window and the sound.**
   - *KDE Plasma, black picture.* When nothing moved on the desktop, a connection could show a black picture, or one of two monitors was black, until something on the screen changed. Now the picture is there: 40 of 40 times with an Intel graphics card and 40 of 40 times on desktops started by the session manager. The last release was black in 10 of 12 and in 4 of 10.
   - *The window keeps its size.* When you tiled the window to half the screen, stretched it or dragged its corner, it could jump back to its first size, also after a reconnect. Now it stays. Tested with the Linux app on X11, openbox, GNOME and KDE, and with the Windows app in Wine, not on a real Windows computer. Nobody has tried the Mac app.
@@ -22,11 +26,12 @@ toolchain) gets an entry here in the same commit.
   - *Known, Linux app: late sound from the start.* With PulseAudio the sound can be about 1.4 s behind the picture from the beginning, when the computer's sound output was asleep as you connected, and it can stay so for the whole session. The last release does it too. The repair comes later.
   - *Known, KDE Plasma, sharing your own session.* The fix for clicks that land beside the pointer after you change a monitor's scale is not in this release yet, although the last notes said so. Restart the server after changing the scale.
   - *Known, desktop app: it can close right at its start.* This is rare; start it again. Earlier releases do it too. The repair comes later.
+  - *Downloads only, for now.* (Added after the release.) This release has no Mac files, because GitHub had no Mac free; use those of 20261223.1. The packages on PyPI don't have these repairs yet: `uvx` still brings an older server and app. Take the download if you need them.
   - *Known from the last release.* The other points named as "Known" in the notes of 20261223.1 are the same in this release.
 - **Releases without Mac files:** when GitHub has no Mac to build or sign them, a release goes out without them and says so; a Mac job that ran and failed still stops it.
 - **Pins:** FreeRDP 20261223.2 for the apps and the three servers (20261223.1 + 6).
 
-## 2026-12-23
+### 20261223.1
 
 - **A large picture no longer stops your typing for long, in the Linux app and on the web page; a shared USB device belongs to one session at a time; connections over QUIC come back sooner. Update the server as well as the app.**
   - *USB, please update the server.* When a connection broke and the app came back, a shared USB stick could be plugged in on the server while the old session still had it, and Linux could carry on with the old disk over the new connection. Now a device belongs to one session at a time. After a break it comes back once the old session has let it go: about 11 s over TCP and about 30 s over QUIC in our tests.
