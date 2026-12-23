@@ -1,0 +1,111 @@
+# Probe (branch probe-app-wakes only; publishes nothing, uploads logs): the app wakes after a sleep, does
+# it connect again? test/app-wakes/vm.sh, in a small virtual machine; how a round works: wakes.py.
+# The stacks of all threads of an app that doesn't are in the log.
+name: probe-app-wakes
+
+on:
+  push:
+    branches: [probe-app-wakes]
+
+permissions:
+  contents: read
+
+env:
+  APP_SHA: 30b66f6c414d115dfc7378ba918bb7aa8d3af92c  # the app under test: the one line to change
+  SERVER_SHA: 30b66f6c414d115dfc7378ba918bb7aa8d3af92c
+  FREERDP_VERSION: 20261222.2-wakes
+  RELEASED: "20261222.1"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [server, app]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+
+      - name: FreeRDP, the commit to build
+        run: |
+          sha=$([ "${{ matrix.what }}" = app ] && echo "$APP_SHA" || echo "$SERVER_SHA")
+          for pin in freerdp freerdp_linux_host; do
+              sed -E -i "s/^($pin +)[^ ]+( +git\+[^ ]+ +)[0-9a-f]{40}\$/\1$FREERDP_VERSION\2$sha/" sources.lock
+              grep -E "^$pin .* $sha\$" sources.lock
+          done
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-linux-${{ matrix.what == 'server' && 'host-' || '' }}${{ runner.arch }}-wakes-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-${{ matrix.what == 'server' && 'host-' || '' }}${{ runner.arch }}-wakes-
+            ccache-linux-${{ matrix.what == 'server' && 'host-' || '' }}${{ runner.arch }}-
+            ccache-linux-${{ runner.arch }}-
+
+      - name: Build as a release does
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: |
+          if [ "${{ matrix.what }}" = server ]; then HOST=1 ./build.sh dist; else ./build.sh dist; fi
+          mkdir -p up
+          cp "$(ls dist/${{ matrix.what == 'server' && 'freerdp-host' || 'sdl3-freerdp' }}-*.tar.xz | grep -v -e -gpl- | head -1)" "up/${{ matrix.what }}.tar.xz"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.what }}
+          path: up/
+          retention-days: 14
+
+  # needs no build: the released app closes its session, with and without other USB devices coming and going
+  closing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: The rounds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test/app-wakes/ci.sh released "client:quiet:3:20:40 client:busy:6:20:40"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rounds-closing
+          path: out/
+          retention-days: 90
+
+  waking:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: released-1, rounds: "client:stick:6:185:200" }
+          - { name: released-2, rounds: "client:stick:6:185:200" }
+          - { name: app-1, rounds: "client-next:stick:7:15:60" }
+          - { name: app-2, rounds: "client-next:stick:7:15:60" }
+          - { name: app-3, rounds: "client-next:stick:7:15:60" }
+          - { name: app-no-stick, rounds: "client-next:nostick:8:15:60" }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: built
+      - name: The rounds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test/app-wakes/ci.sh built "${{ matrix.rounds }}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rounds-${{ matrix.name }}
+          path: out/
+          retention-days: 90

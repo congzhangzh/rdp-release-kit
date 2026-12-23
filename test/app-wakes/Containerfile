@@ -1,0 +1,11 @@
+# The disk of the virtual machine of vm.sh: Debian's kernel (it has vhci-hcd and usb-storage), two X servers, and what the kit's Linux host and client take from the system.
+FROM docker.io/library/debian:13-slim
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+      linux-image-amd64 initramfs-tools kmod iproute2 iptables e2fsprogs libarchive13t64 python3 procps util-linux xvfb gdb \
+      systemd systemd-sysv dbus dbus-user-session libpam-systemd passwd \
+      libx11-6 libx11-xcb1 libxext6 libxfixes3 libxinerama1 libxtst6 libxdamage1 libxcursor1 libxi6 libxrandr2 libxss1 \
+      libxkbcommon0 libwayland-client0 libpam0g libsystemd0 libpipewire-0.3-0t64 libpulse0 qemu-system-x86 seabios \
+ && cp /boot/vmlinuz-* /vmlinuz.vm && cp /boot/initrd.img-* /initrd.vm && chmod 644 /vmlinuz.vm /initrd.vm && apt-get clean
+COPY init /labinit
+RUN chmod 755 /labinit && printf 'uninitialized\n' > /etc/machine-id && useradd -m -s /bin/bash tester && echo tester:usb-holder | chpasswd \
+ && groupadd -f freerdp-usb && usermod -aG freerdp-usb tester && mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/tester

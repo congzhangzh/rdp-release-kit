@@ -1,0 +1,13 @@
+#!/bin/bash
+# the machine's first process: unpacks the test, then systemd, which runs it as a service; at the end the results go to the third disk and the machine goes off
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+if [ "${1:-}" != test ]; then
+  mount -t proc p /proc; mount -t devtmpfs d /dev 2> /dev/null; mkdir -p /lab/in /lab/out; chmod 755 /lab /lab/in; tar -C /lab/in -xf /dev/vdb
+  printf '[Unit]\nAfter=multi-user.target\n[Service]\nType=oneshot\nExecStart=/labinit test\n' > /etc/systemd/system/wakes.service
+  mkdir -p /etc/systemd/system/default.target.wants; ln -sf ../wakes.service /etc/systemd/system/default.target.wants/wakes.service; ln -sf /usr/lib/systemd/system/multi-user.target /etc/systemd/system/default.target
+  umount /proc; exec /sbin/init
+fi
+export HOME=/root LANG=C.UTF-8; ip link set lo up
+# shellcheck disable=SC2046  # the words of args are the rounds
+( cd /lab/in && python3 -I -X utf8 wakes.py $(cat args) ) > /lab/out/console.txt 2>&1; echo "wakes.py ended with $?" >> /lab/out/console.txt
+dmesg > /lab/out/dmesg.txt; journalctl -b -o short-precise --no-pager > /lab/out/journal.txt; tar -C /lab/out -cf /dev/vdc . ; sync; echo o > /proc/sysrq-trigger; sleep 30
