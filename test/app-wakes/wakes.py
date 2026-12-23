@@ -8,9 +8,12 @@ Runs as root inside the virtual machine of vm.sh, with the server and the app in
 app:   the folder of an app's package (client, client-next)
 how:   stick     a USB disk of QEMU's own is shared and written to; the app is stopped for 40 s
        nostick   the same without any USB device
+       gone      as stick, and the disk itself leaves the computer at the waking and comes back a second
+                 later (its port is switched off); the app shares it by its id, not by its place
        quiet     no sleep: the disk is shared and written to, and the app closes its session
        busy      as quiet, while other USB devices leave and arrive (the kernel is asked to say so again
                  about an idle root hub; nothing is really unplugged)
+       goneclose as quiet, and the disk itself leaves while the session closes
 stuck after: the seconds without a new connection (quiet, busy: without an end) after which the stacks
        of all threads of the app are written down
 limit: a round fails after it
@@ -24,6 +27,7 @@ ID = ("46f4", "0001")  # QEMU's USB disk
 CHUNK = 256 * 1024
 SLEEP_S = 40
 NET = "192.0.2"  # the server is .1, the app .2
+MOMENTS = (0.0, 0.005, 0.02, 0.05, 0.1, 0.3, -0.3)  # when the disk leaves, in seconds after the waking (the closing)
 
 
 def sh(cmd, **kw):
@@ -129,6 +133,35 @@ class Busy(threading.Thread):
                 time.sleep(0.002)
 
 
+class Leaves(threading.Thread):
+    """The disk leaves the computer after some time and comes back a second later: its port is switched off and on"""
+
+    def __init__(self, after):
+        super().__init__(daemon=True)
+        self.after, self.stick, self.at, self.how = after, the_stick(), None, None
+
+    def run(self):
+        bus, port = self.stick.name.split("-")
+        switch = Path(f"/sys/bus/usb/devices/{bus}-0:1.0/usb{bus}-port{port}/disable")
+        controller = Path(os.path.realpath(f"/sys/bus/usb/devices/usb{bus}")).parent
+        time.sleep(self.after)
+        self.at = time.time()
+        try:
+            switch.write_text("1", encoding="utf-8")
+        except OSError as e:
+            self.how = repr(e)
+        if wait(lambda: not self.stick.exists(), 3):
+            self.how = "port"
+            time.sleep(1)
+            switch.write_text("0", encoding="utf-8")
+        else:  # no such switch in this kernel: the whole controller
+            self.how = f"controller ({self.how})"
+            driver = Path("/sys/bus/pci/drivers/ehci-pci")
+            (driver / "unbind").write_text(controller.name, encoding="utf-8")
+            time.sleep(1)
+            (driver / "bind").write_text(controller.name, encoding="utf-8")
+
+
 def bad_files(folder, files):
     bad = []
     for name, sha in files.items():
@@ -160,7 +193,8 @@ def one(app, how, n, stuck_s, limit_s):
     name = f"{app}-{how}-{n}"
     d = OUT / name
     d.mkdir()
-    stick, sleeps = how != "nostick", how in ("stick", "nostick")
+    stick, sleeps, leaves = how != "nostick", how in ("stick", "nostick", "gone"), how in ("gone", "goneclose")
+    moment = MOMENTS[(n - 1) % len(MOMENTS)]
     facts = {"round": name, "app": commit(app), "server": commit("server")}
     disk = real_disk()
     if not disk or (stick and sh(f"mkfs.ext4 -q -F {disk}").returncode):
@@ -168,13 +202,15 @@ def one(app, how, n, stuck_s, limit_s):
     sh("sync")
     env = dict(os.environ, DISPLAY=":1", HOME="/root", WLOG_LEVEL="INFO", FREERDP_SHADOW_USB="on", FREERDP_SHADOW_USB_ALLOW=":".join(ID))
     server = subprocess.Popen([str(IN / "server/bin/freerdp-shadow-cli"), "/port:3390", "-auth", "/subsystem:x11", "/quic"], env=env, stdout=open(d / "server.log", "wb"), stderr=subprocess.STDOUT)
-    a = writer = busy = None
+    a = writer = busy = away = None
     try:
         if not wait(lambda: "istening" in read(d / "server.log"), 60):
             return dict(facts, void="the server did not listen")
         time.sleep(1)
         s = the_stick()
         usb = [f"/usb:addr:{int(read(s / 'busnum')):x}:{int(read(s / 'devnum')):x}"] if stick else []
+        if leaves:
+            usb = ["/usb:id:" + ":".join(ID)]
         env = dict(os.environ, DISPLAY=":98", LD_LIBRARY_PATH=str(IN / app / "lib"), HOME="/tmp", SDL_AUDIODRIVER="dummy", SDL_RENDER_DRIVER="software")
         a = subprocess.Popen(["ip", "netns", "exec", "app1", str(IN / app / "bin/sdl-freerdp"), f"/v:{NET}.1:3390", "/u:root", "/p:none", "/cert:ignore", "/sec:tls", *usb,
                               "/transport:quic", "+auto-reconnect" if sleeps else "-auto-reconnect", "/log-level:INFO"], env=env, stdout=open(d / "app.log", "wb"), stderr=subprocess.STDOUT)
@@ -199,16 +235,23 @@ def one(app, how, n, stuck_s, limit_s):
                 busy = Busy()
                 busy.start()
                 time.sleep(1)
+            if leaves:
+                away = Leaves(max(0, moment))
+                away.start()
             t0 = time.time()
             a.terminate()
             ended = wait(lambda: a.poll() is not None, stuck_s)
             if not ended:
                 stacks(a.pid, d, "stuck")
                 ended = wait(lambda: a.poll() is not None, max(1, limit_s - (time.time() - t0)))
-            facts.update(ended_after_s=round(time.time() - t0, 1) if ended else None, messages=busy.said if busy else 0, fails=[] if ended else ["the app did not end"])
+            facts.update(ended_after_s=round(time.time() - t0, 1) if ended else None, messages=busy.said if busy else 0, left_at_s=round(away.at - t0, 3) if away and away.at else None, fails=[] if ended else ["the app did not end"])
             return facts
         a.send_signal(signal.SIGSTOP)
         time.sleep(SLEEP_S)
+        if leaves:
+            away = Leaves(max(0, moment))
+            away.start()
+            time.sleep(max(0, -moment))
         a.send_signal(signal.SIGCONT)
         again = time.time()
         back = wait(lambda: links() >= 2, stuck_s)
@@ -218,6 +261,11 @@ def one(app, how, n, stuck_s, limit_s):
         facts["back_after_s"] = round(time.time() - again, 1) if back else None
         facts.update(noticed_the_sleep="away for longer than" in log(), saw_the_end="Network disconnect!" in log())
         fails = [] if back else ["the app did not connect again"]
+        if away:
+            away.join(20)
+            facts.update(left_at_s=round(away.at - again, 3) if away.at else None, left_by=away.how)
+            if not away.at or not str(away.how).startswith(("port", "controller")):
+                return dict(facts, void="the disk did not leave")
         if stick and back:
             second = wait(lambda: host_disk(old), 45)
             writer.stop = True
@@ -226,8 +274,9 @@ def one(app, how, n, stuck_s, limit_s):
             if second and sh(f"mount {second} /mnt/new").returncode == 0:
                 bad = bad_files("/mnt/new", before)
                 sh("sync -f /mnt/new; umount /mnt/new")
-            facts.update(files=len(before), bad_files=bad)
-            if bad:
+            facts.update(files=len(before), bad_files=bad, disk_back=bool(second))
+            # a disk that left and isn't at the server again is told, not judged: this test asks for the app
+            if bad and (second or not leaves):
                 fails.append("the files")
         facts["fails"] = fails
         return facts
@@ -236,6 +285,8 @@ def one(app, how, n, stuck_s, limit_s):
             writer.stop = True
         if busy:
             busy.stop = True
+        if away:
+            away.join(20)
         for p, called in ((a, "app"), (server, "server")):
             if p and p.poll() is None:
                 p.terminate()

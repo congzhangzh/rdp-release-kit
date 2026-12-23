@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  APP_SHA: 30b66f6c414d115dfc7378ba918bb7aa8d3af92c  # the app under test: the one line to change
+  APP_SHA: e6a2b63dc047061a588ae4dfe7d9aff6c32318ae  # the app under test: the one line to change
   SERVER_SHA: 30b66f6c414d115dfc7378ba918bb7aa8d3af92c
   FREERDP_VERSION: 20261222.2-wakes
   RELEASED: "20261222.1"
@@ -63,21 +63,26 @@ jobs:
           path: up/
           retention-days: 14
 
-  # needs no build: the released app closes its session, with and without other USB devices coming and going
-  closing:
+  # the test of the rule that notices a sleep: with the rule of before it must fail, with the app's it must pass
+  rule:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    container: debian:testing
+    timeout-minutes: 60
     steps:
+      - name: What FreeRDP builds with
+        run: |
+          sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates cmake ninja-build gcc g++ pkg-config python3 libssl-dev zlib1g-dev libusb-1.0-0-dev libngtcp2-dev libngtcp2-crypto-ossl-dev > /dev/null
+          DEBIAN_FRONTEND=noninteractive apt-get build-dep -y -qq --no-install-recommends freerdp3 > /dev/null
       - uses: actions/checkout@v7
-      - name: The rounds
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: test/app-wakes/ci.sh released "client:quiet:3:20:40 client:busy:6:20:40"
+      - name: Both rules
+        run: test/app-wakes/rule.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: rounds-closing
-          path: out/
+          name: rule
+          path: rule/
           retention-days: 90
 
   waking:
@@ -86,12 +91,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: released-1, rounds: "client:stick:6:185:200" }
-          - { name: released-2, rounds: "client:stick:6:185:200" }
           - { name: app-1, rounds: "client-next:stick:7:15:60" }
           - { name: app-2, rounds: "client-next:stick:7:15:60" }
           - { name: app-3, rounds: "client-next:stick:7:15:60" }
           - { name: app-no-stick, rounds: "client-next:nostick:8:15:60" }
+          - { name: app-gone-1, rounds: "client-next:gone:7:15:60" }
+          - { name: app-gone-2, rounds: "client-next:gone:7:15:60" }
+          - { name: app-closing, rounds: "client-next:quiet:2:20:40 client-next:busy:6:20:40 client-next:goneclose:7:20:40" }
+          - { name: released-gone, rounds: "client:gone:4:185:200" }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
