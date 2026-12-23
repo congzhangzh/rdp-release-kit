@@ -35,6 +35,9 @@ class H(http.server.SimpleHTTPRequestHandler):
             say("aborted", name, type(e).__name__)
 
 
+# python keeps 5 connections waiting; Windows refuses the next one (ERR_CONNECTION_REFUSED in the page),
+# Linux lets it try again. QUEUE sets another length.
+http.server.ThreadingHTTPServer.request_queue_size = int(os.environ.get("QUEUE", "5"))
 s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=site))
 s.daemon_threads = True
 with open(portfile + ".new", "w", encoding="utf-8") as f:

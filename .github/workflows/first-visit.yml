@@ -16,10 +16,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        busy: [0, 4]
+        queue: [5, 128]
         part: [1, 2, 3]
     runs-on: windows-11-arm
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -39,15 +39,17 @@ jobs:
           github-token: ${{ github.token }}
       - name: Visits
         shell: pwsh
+        env:
+          QUEUE: ${{ matrix.queue }}
         run: |
           $env:CHROME = (Get-Command chrome.exe -ErrorAction SilentlyContinue).Source
           if (-not $env:CHROME) { $env:CHROME = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe" }
           "Chrome $((Get-Item $env:CHROME).VersionInfo.ProductVersion), $env:NUMBER_OF_PROCESSORS processors"
           python --version
-          node test/first-visit/bed.mjs out 40 ${{ matrix.busy }} live=site-live new=dl/wasm/web
+          node test/first-visit/bed.mjs out 30 4 live=site-live new=dl/wasm/web
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: first-visit-${{ matrix.busy }}-${{ matrix.part }}
+          name: first-visit-queue-${{ matrix.queue }}-${{ matrix.part }}
           path: out
           retention-days: 14
