@@ -42,6 +42,7 @@ jobs:
       - run: test/changes.sh
       - run: test/site-go.sh
       - run: test/demo-show.sh
+      - run: test/mac-files.sh
       - run: test/web-hidpi-verdict.sh
       - name: freerdp-web is pinned by a release (vX.Y.Z)
         run: build/check-release-pins.sh
@@ -2060,20 +2061,43 @@ jobs:
   # xrdp is optional (Boss Cong: "xrdp is optional, shadow server and sesman first"): every
   # other job must pass, as always; a failed xrdp build publishes the release without its
   # packages, and its notes and install.json point at the release whose xrdp packages still work
+  # Does the release carry the macOS files? No, when GitHub gave a macOS build or the signing no machine
+  # (Boss Cong, 2026-12-22: "if github mac starvation, make mac optional"); a macOS job that ran and failed
+  # still stops the release (build/mac-files.sh, test/mac-files.sh)
+  mac-files:
+    needs: [releases, macos, mac-host, mac-host-test, mac-sign]
+    if: >-
+      !cancelled() && needs.releases.result == 'success' && needs.releases.outputs.scope == 'all' &&
+      github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      files: ${{ steps.decide.outputs.files }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: >-
+            {"macos": "${{ needs.macos.result }}", "mac-host": "${{ needs.mac-host.result }}",
+             "mac-host-test": "${{ needs.mac-host-test.result }}", "mac-sign": "${{ needs.mac-sign.result }}"}
+        run: build/mac-files.sh "$RESULTS"
+
   release:
     if: >-
       github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       !cancelled() &&
       needs.build.result == 'success' && needs.windows.result == 'success' && needs.windows-hevc.result == 'success' &&
-      needs.windows-camera.result == 'success' && needs.macos.result == 'success' && needs.mac-host.result == 'success' &&
-      needs.mac-host-test.result == 'success' && needs.mac-sign.result == 'success' && needs.linux-host.result == 'success' &&
+      needs.windows-camera.result == 'success' && needs.mac-files.result == 'success' && needs.linux-host.result == 'success' &&
       needs.linux-host-gpl.result == 'success' && needs.linux-host-test.result == 'success' &&
       needs.linux-camera.result == 'success' && needs.linux-camera-dkms.result == 'success' &&
       needs.hevc-session.result == 'success' && needs.hevc-10bit-tests.result == 'success' &&
       needs.hevc-h2a-tests.result == 'success' && needs.mutter.result == 'success' && needs.wasm.result == 'success' &&
       needs.demo.result == 'success' && needs.windows-host.result == 'success' &&
       (needs.xrdp.result == 'success' || needs.xrdp.result == 'failure')
-    needs: [build, windows, windows-hevc, windows-camera, macos, mac-host, mac-host-test, mac-sign, linux-host, linux-host-gpl, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, hevc-10bit-tests, hevc-h2a-tests, xrdp, mutter, wasm, demo, windows-host]
+    needs: [build, windows, windows-hevc, windows-camera, mac-sign, mac-files, linux-host, linux-host-gpl, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, hevc-10bit-tests, hevc-h2a-tests, xrdp, mutter, wasm, demo, windows-host]
     runs-on: ubuntu-24.04
     # one at a time across commits: each counts N from the releases before it,
     # so two pushes close together get .1 and .2, not both .1 (the second
@@ -2126,7 +2150,7 @@ jobs:
       # checksums below, SHA256SUMS, are made from these)
       - name: The macOS archives, signed and notarized (mac-sign)
         # MACOS_SIGNING off: mac-sign passes with no artifact, and the ad hoc archives stay
-        if: needs.mac-sign.outputs.artifact != ''
+        if: needs.mac-files.outputs.files == 'yes' && needs.mac-sign.outputs.artifact != ''
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT: ${{ needs.mac-sign.outputs.artifact }}
@@ -2140,6 +2164,11 @@ jobs:
           fi
           for f in $signed; do cp "mac-signed/$f" "dist/$f"; done
           (cd mac-signed && sha256sum -- *)
+      # all of the macOS files or none: without the signed ones, nothing of what the other macOS job built
+      - name: No macOS files in this release (GitHub had no Mac)
+        if: needs.mac-files.outputs.files == 'no'
+        run: |
+          find dist -type f \( -name 'sdl3-freerdp-*-macos-*' -o -name 'freerdp-host-*-macos-*' \) -print -delete
       # the videos, each from its job's newest attempt: after `gh run rerun --failed` a name
       # has one artifact per attempt, and download-artifact by name took the first one
       # (20261103.11 lost the rerun's KDE video); build/newest-artifact.sh takes the newest.
@@ -2209,6 +2238,8 @@ jobs:
           fi
 
       - name: The files
+        env:
+          MAC_FILES: ${{ needs.mac-files.outputs.files }}
         run: |
           # and the intro's last video ("videos"; build/site-anchors.json gives its address)
           jq '{title: "FreeRDP Web on a Windows host, AV1",
@@ -2299,6 +2330,8 @@ jobs:
           MAC_SIGNED: ${{ needs.mac-sign.outputs.artifact }}
           # xrdp is optional: "success", or "failure" (the release goes out without its packages)
           XRDP_BUILD: ${{ needs.xrdp.result }}
+          # "no": GitHub had no Mac for a build or the signing, the release goes out without the macOS files
+          MAC_FILES: ${{ needs.mac-files.outputs.files }}
         run: |
           if [ -n "$MAC_SIGNED" ]; then
             mac_start="unpack, then double-click \`RDP Kit Client.app\` (keep it in its folder); or, from Terminal, \`./rdp-kit-client.command\` or \`bin/sdl-freerdp /v:server /u:user\`. Signed and notarized by Apple."
@@ -2323,6 +2356,8 @@ jobs:
             # its own key: a rerun whose xrdp passes publishes the next release, with the packages
             key="FreeRDP $freerdp clients, no xrdp packages (kit ${GITHUB_SHA:0:12})"
           fi
+          # its own key too: a rerun that got its Macs publishes the next release, with the files
+          [ "$MAC_FILES" = yes ] || key="$key, no macOS files"
           tag=$(build/prerelease-tag.sh release "$key")
           # every download carries this release's own number (Boss Cong, 2026-11-28: the files named
           # after FreeRDP's version did not match the release they came in); FreeRDP's version stays
@@ -2337,6 +2372,18 @@ jobs:
           host_arm=$(cd upload && ls freerdp-host-*-windows-aarch64.zip)
           linux_host=$(cd upload && ls freerdp-host-*-linux-x86_64.tar.xz)
           linux_host_arm=$(cd upload && ls freerdp-host-*-linux-aarch64.tar.xz)
+          if [ "$MAC_FILES" = yes ]; then
+            mac_host=$(cd upload && ls freerdp-host-*-macos-arm64.zip)
+            mac_row="| macOS Apple Silicon | \`sdl3-freerdp-$tag-macos-arm64.tar.xz\` | $mac_start |"
+            mac_host_row="| macOS host Apple Silicon | \`$mac_host\` | share a Mac's own screen, the login window included (H.265 from VideoToolbox in hardware, AV1, and AV2 for a client that asks for it first, its sound): unzip, then \`sudo bash ./install-daemon.sh\` (a root LaunchDaemon on 127.0.0.1:3388, its agent at the login window and in each session), then allow Screen & System Audio Recording and Accessibility for \`freerdp-shadow-agent\`; without root, the LaunchAgent app (\`io.github.congzhangzh.freerdp-shadow.plist\`) as before (README.txt; $mac_host_sign; CI installs the daemon mode, the grants and the login window are not testable there) |"
+            mac_products=(macos) mac_host_products=(mac_host) mac_clients='sdl3-freerdp-*-macos-*.tar.xz'
+          else
+            mac_host='' mac_products=() mac_host_products=() mac_clients=''
+            before=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName 2> /dev/null || true)
+            mac_row="| macOS Apple Silicon | not in this release: GitHub had no Mac to build them on. They come with a later release; until then use [${before:-the release before}](https://github.com/$GITHUB_REPOSITORY/releases${before:+/tag/$before}) | |"
+            mac_host_row='| macOS host Apple Silicon | not in this release, as the macOS app above | |'
+            echo "::warning::release $tag goes out without the macOS files"
+          fi
           title="RDP All in One (browser, clients, server) $tag"
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
           if [ "$XRDP_BUILD" = success ]; then
@@ -2369,7 +2416,7 @@ jobs:
           # shellcheck disable=SC2046 # one argument per client archive
           build/xrdp-install-notes.sh --json "${xrdp_args[@]}" |
             jq --arg r "$tag" --arg u "https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" --arg b "$base" --arg h "$host" \
-               --arg ma "$(cd upload && ls freerdp-host-*-macos-arm64.zip)" \
+               --arg ma "$mac_host" \
                --arg lx "$linux_host" --arg la "$linux_host_arm" '
               def platform: capture("-(?<os>linux|windows|macos)-(?<arch>[a-z0-9_]+)\\.") |
                 ({linux: "Linux", windows: "Windows", macos: "macOS"}[.os]) + " " +
@@ -2382,7 +2429,7 @@ jobs:
                 command: ("Invoke-WebRequest " + $b + "/" + $h + " -OutFile freerdp-host.zip; Expand-Archive freerdp-host.zip; Set-Location freerdp-host\\freerdp-host-*; .\\freerdp-shadow-service.exe install --allow-sas -- /bind-address:127.0.0.1 /port:3388 /gfx-av1 /gfx-av2 -gfx-avc444"),
                 remove: ".\\freerdp-shadow-service.exe uninstall"}} +
               # the macOS host: share a Mac'"'"'s own screen, one entry per architecture (build/macos/host-README.txt)
-              {mac: [[$ma, "Apple Silicon"]] | map(.[0] as $f | {platform: .[1], file: $f, url: ($b + "/" + $f),
+              {mac: [[$ma, "Apple Silicon"] | select(.[0] != "")] | map(.[0] as $f | {platform: .[1], file: $f, url: ($b + "/" + $f),
                 command: ("curl -LO " + $b + "/" + $f + " && ditto -x -k " + $f + " . && cd " + ($f | rtrimstr(".zip")) + " && sudo bash ./install-daemon.sh"),
                 then: "Then allow freerdp-shadow-agent (in /Applications/FreeRDP-Shadow.app/Contents/MacOS) in System Settings > Privacy & Security, under Screen & System Audio Recording and Accessibility, and run as yourself: launchctl kickstart -k gui/$(id -u)/io.github.congzhangzh.freerdp-shadow.agent. It listens on 127.0.0.1:3388 and shows the login window too: reach it over SSH (ssh -L 13388:127.0.0.1:3388 user@mac).",
                 kickstart: "launchctl kickstart -k gui/$(id -u)/io.github.congzhangzh.freerdp-shadow.agent",
@@ -2408,7 +2455,7 @@ jobs:
                 ssh: "ssh -L 13388:127.0.0.1:3388 user@server",
                 log: "sudo journalctl -u freerdp-shadow-sesman",
                 remove: "sudo systemctl disable --now freerdp-shadow-sesman.service; sudo rm /etc/systemd/system/freerdp-shadow-sesman.service; sudo rm -r /opt/freerdp-host"}}' \
-              --args $(cd upload && ls sdl3-freerdp-*-linux-*.tar.xz sdl3-freerdp-*-windows-*.zip sdl3-freerdp-*-macos-*.tar.xz) \
+              --args $(cd upload && ls sdl3-freerdp-*-linux-*.tar.xz sdl3-freerdp-*-windows-*.zip $mac_clients) \
             > upload/install.json
           (cd upload && sha256sum install.json >> SHA256SUMS)
           summary="Rolling release $tag of rdp-release-kit, built and tested from $GITHUB_SHA: FreeRDP's SDL3 client for Linux, Windows and macOS, built from our release of FreeRDP master ($freerdp, commit ${freerdp_commit:0:12}, with the fixes upstream has merged since its last release, such as the Opus microphone), each with RDP Kit Client (rdp-kit-client, formerly freerdp-tk: a window to save and open connections) and the Python that runs it$xrdp_summary
@@ -2421,9 +2468,9 @@ jobs:
           | Linux ARM64 | \`sdl3-freerdp-$tag-linux-aarch64.tar.xz\` | the same |
           | Windows x86_64 | \`sdl3-freerdp-$tag-windows-x86_64.zip\` | unzip, then double-click \`rdp-kit-client.cmd\` (the old \`freerdp-tk.cmd\` still works; or \`sdl-freerdp.exe /v:server /u:user\`) |
           | Windows ARM64 | \`sdl3-freerdp-$tag-windows-aarch64.zip\` | the same |
-          | macOS Apple Silicon | \`sdl3-freerdp-$tag-macos-arm64.tar.xz\` | $mac_start |
+          $mac_row
           $xrdp_row
-          | macOS host Apple Silicon | \`$(cd upload && ls freerdp-host-*-macos-arm64.zip)\` | share a Mac's own screen, the login window included (H.265 from VideoToolbox in hardware, AV1, and AV2 for a client that asks for it first, its sound): unzip, then \`sudo bash ./install-daemon.sh\` (a root LaunchDaemon on 127.0.0.1:3388, its agent at the login window and in each session), then allow Screen & System Audio Recording and Accessibility for \`freerdp-shadow-agent\`; without root, the LaunchAgent app (\`io.github.congzhangzh.freerdp-shadow.plist\`) as before (README.txt; $mac_host_sign; CI installs the daemon mode, the grants and the login window are not testable there) |
+          $mac_host_row
           | Windows host x86_64 | \`$host\` | share a Windows PC's own screen (logon and lock screens included, AV2 and AV1, its sound): unzip, then in an administrator's PowerShell \`.\\freerdp-shadow-service.exe install --allow-sas -- /bind-address:127.0.0.1 /port:3388 /gfx-av1 /gfx-av2 -gfx-avc444\` (AV1 only: leave out \`/gfx-av2\`; README.txt) |
           | Windows host ARM64 | \`$host_arm\` | the same, on Windows 11 on ARM (Snapdragon PCs) |
           | Linux host x86_64 | \`$linux_host\` | share a Linux desktop's own screen (AV2 and AV1, its sound). First way, the session manager (GNOME 45 or newer, on Wayland or X11): as root, unpack it in \`/opt\` as \`/opt/freerdp-host\` (owned by root), copy its \`freerdp-shadow-sesman.service\` to \`/etc/systemd/system/\`, then \`sudo systemctl daemon-reload && sudo systemctl enable --now freerdp-shadow-sesman.service\`: one port, 127.0.0.1:3388, each connection to the GNOME session of the user it names (a headless one for the group \`freerdp-headless\`). Without root, and for other X11 desktops: the user unit, the folder in \`~/.local/opt/freerdp-host\` and its \`freerdp-shadow.service\` in \`~/.config/systemd/user/\`, then \`systemctl --user daemon-reload && systemctl --user enable --now freerdp-shadow.service\`. Install one or the other: both take 3388. Keep it on 127.0.0.1 and reach it over SSH (\`ssh -L 13388:127.0.0.1:3388 user@server\`); the login is the account whose session it is (README.txt) |
@@ -2435,7 +2482,7 @@ jobs:
 
           The demo videos (\`xrdp-original-*.mp4\` with xrdp's upstream release as Debian 13 ships it, \`xrdp-gnome*.mp4\`, \`xrdp-kde.mp4\` with $xrdp_demo, \`grd-gnome.mp4\`, \`demo.json\`) are this build's web client and $xrdp_demo_short, recorded on throwaway servers: everything shown is synthetic. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."
           # shellcheck disable=SC2086 # no xrdp product without its packages
-          notes=$(build/release-notes.sh "$summary" linux windows macos web $xrdp_product windows_host mac_host linux_host)$'\n\n'"<!-- kit-key: $key -->"
+          notes=$(build/release-notes.sh "$summary" linux windows "${mac_products[@]}" web $xrdp_product windows_host "${mac_host_products[@]}" linux_host)$'\n\n'"<!-- kit-key: $key -->"
           LATEST=1 build/publish-prerelease.sh "$tag" "$title" "$notes" upload/*
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       # only with the go named when this run was started; the site workflow's own
@@ -2469,7 +2516,7 @@ jobs:
       # tests and publishes by its own rule. Without the secret it says so and does nothing;
       # it never fails the release
       - name: Tell rdp-kit-client about this release
-        if: steps.publish.outputs.tag != ''
+        if: steps.publish.outputs.tag != '' && needs.mac-files.outputs.files == 'yes'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.DOWNSTREAM_FREERDP_TK_DISPATCH_TOKEN }}

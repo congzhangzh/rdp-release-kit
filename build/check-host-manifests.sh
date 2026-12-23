@@ -4,11 +4,17 @@
 # 20261218.1 went out with servers of the release before; check-release-pins.sh keeps the pins together.)
 #
 #   build/check-host-manifests.sh <folder with the archives>     LOCK=<file> another sources.lock
+#   MAC_FILES=no: a release without the macOS files (build/mac-files.sh): then none may be there
 set -euo pipefail
 LOCK=${LOCK:-$(dirname "$0")/../sources.lock}
 DIR=${1:?the folder with the archives}
 status=0
+if [ "${MAC_FILES:-yes}" = no ] && compgen -G "$DIR/*macos*" > /dev/null; then
+    echo "FAIL  macOS files in a release without them: $(cd "$DIR" && echo *macos*)"
+    status=1
+fi
 while read -r pattern row; do
+    [ "${MAC_FILES:-yes}" != no ] || [ "$row" != freerdp_mac_host ] || continue
     files=("$DIR"/$pattern)
     if [ ${#files[@]} != 1 ] || [ ! -f "${files[0]}" ]; then
         echo "FAIL  $pattern: want one archive in $DIR, found: ${files[*]}"
