@@ -5,6 +5,9 @@
 //
 //   node webtransport-session.mjs <page url> <host:port> <hashes.json> <user> <password> <out dir>
 //
+// Or a ready link as `rdp-kit-server install` prints it, for <page url>: it is opened as it stands, only its user
+// becomes <user>; <hashes.json> is then "-", the link has them.
+//
 // The page's origin must be one of the server's /quic-web pages and cross-origin isolated (coi-http.py serves it
 // so). CHROME=<binary> picks the browser. Prints PASS and FAIL lines, exits with the number of FAIL lines;
 // webtransport-session.png and -info.json are the record.
@@ -27,12 +30,28 @@ const stop = async () => { try { await S.finish(null); } catch (e) { console.log
 process.on("unhandledRejection", async e => { check("the visit ran", false, String(e?.message || e)); await stop(); });
 const row = async name => await ev(`[...document.querySelectorAll("#infoTable tr")].find(r => r.cells[0]?.innerText.trim() === ${JSON.stringify(name)})?.cells[1]?.innerText.trim() ?? ""`);
 
-const hashes = JSON.parse(readFileSync(hashesFile, "utf8")).hashes.map(h => h.sha256);
+const link = page.includes("#wt=");
+const hashes = link ? page.match(/[#&]hashes=([0-9a-f,]+)/)[1].split(",").filter(Boolean) : JSON.parse(readFileSync(hashesFile, "utf8")).hashes.map(h => h.sha256);
+const url = link ? page.replace("#", "?fs=0#").replace(/&user=[^&]*/, "") + `&user=${encodeURIComponent(user)}`
+  : `${page}?fs=0#wt=${address}&hashes=${hashes.join(",")}&user=${encodeURIComponent(user)}`;
 // the page speaks the browser's language; this check reads its words (a Mac in Chinese never said "ready")
 await send("Emulation.setUserAgentOverride", { userAgent: await ev("navigator.userAgent"), acceptLanguage: "en-US" });
-await send("Page.navigate", { url: `${page}?fs=0#wt=${address}&hashes=${hashes.join(",")}&user=${encodeURIComponent(user)}` });
+// a page of the internet may reach a private address only after Chrome asked its user ("Local network access"); nobody
+// is here to press Allow, and headless Chrome takes that for a no. The permission has changed its name between versions
+if (link) {
+  const origin = new URL(url).origin, given = [];
+  for (const name of ["local-network-access", "local-network", "loopback-network"])
+    await send("Browser.setPermission", { origin, permission: { name }, setting: "granted" }).then(() => given.push(name), () => {});
+  console.log(`INFO  Chrome's question about the local network answered with Allow, as a visitor must: ${given.join(", ") || "this browser doesn't know it"}`);
+}
+await send("Page.navigate", { url });
 if (!check("the page is ready", !!await waitFor("self.crossOriginIsolated === true && document.getElementById('status')?.textContent === 'ready'", 120000, 300),
   `${hashes.length} certificate hashes; status "${await ev("document.getElementById('status')?.textContent")}", isolated ${await ev("self.crossOriginIsolated")}, language ${await ev("navigator.language")}`)) await stop();
+// a first visit to the public page shows its tour over the form: a click would land on it
+if (await waitFor("!!document.getElementById('splashSkip')?.offsetParent", 3000, 200)) {
+  console.log("INFO  the page's tour lay over the form: skipped, as a visitor would");
+  await clickOn("#splashSkip"); await sleep(500);
+}
 await clickOn("#pass"); await typeInPage(password, 20);
 const t0 = Date.now();
 await clickOn("#go");
