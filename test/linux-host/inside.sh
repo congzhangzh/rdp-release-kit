@@ -719,13 +719,12 @@ screens_pick() {
         '[ "$line" = "server screens: 1: 1280x800 at 0,0 (primary, shared); 2: 1024x768 at 0,0" ]' "$line"
     kill $CPID 2> /dev/null; sleep 2
 }
-# Piece 3, the top bar (the SDL client's /sdl-topbar, FreeRDP 20261202.20 and newer), pinned so it is
-# open from the start (the plan's done-when: a CI screenshot of the bar). Its layout lines in the
-# client's log (DEBUG, com.freerdp.client.SDL.topbar: 'top bar item "<text>" at x,y', each item's
-# centre in the window's pixels); a screenshot of the client's own window in the artifact
-# (topbar.png); one pixel: the "Pinned" item's top edge is its blue, 0x1E5A9A at alpha 0xE0 over the
-# bar's dark at 0xE8, which leaves about 29,82,140 over any desktop (black 28,81,138, white
-# 31,84,141): not the session under it, a blue wallpaper included
+# Piece 3, the round button (it took the top bar's place in the Linux client; /sdl-topbar is its option), pinned
+# so it never fades (the plan's done-when: a CI screenshot of it). Its places are in the client's log (DEBUG,
+# com.freerdp.client.SDL.panel: 'panel button at x,y' and 'panel row "<text>" at x,y', each one's centre in the
+# window's pixels); a screenshot of the client's own window in the artifact (topbar.png); two pixels: the button's
+# centre is its middle line, 0xF2F2F4, and 11 px left of it its ground, 0x1C1F24 at alpha 0xF4, which leaves
+# 27,30,34 to 38,41,45 over any desktop: not the session under it. Then a click opens the panel (topbar-open.png)
 topbar_pinned() {
     if ! "$CLIENT" /help 2>&1 | grep -q "sdl-topbar"; then
         record "topbar: the client has no /sdl-topbar (older than FreeRDP 20261202.20), nothing to show"
@@ -733,20 +732,30 @@ topbar_pinned() {
     fi
     connect topbar /gfx:AV2:off /sdl-topbar:pin
     sleep 15
-    local wid xy x px
+    local wid xy x y px rows
     wid=$(DISPLAY=:99 xdotool search --pid $CPID 2> /dev/null | tail -1)
     DISPLAY=:99 import -window "${wid:-root}" "$OUT/topbar.png" 2> /dev/null
-    xy=$(grep -oE 'top bar item "Pinned" at [0-9]+,[0-9]+' "$OUT/topbar.wlog" 2> /dev/null | tail -1 |
+    xy=$(grep -oE 'panel button at [0-9]+,[0-9]+' "$OUT/topbar.wlog" 2> /dev/null | tail -1 |
         grep -oE '[0-9]+,[0-9]+$')
     x=${xy%,*}
-    px=$(convert "$OUT/topbar.png" -crop "1x1+${x:-0}+2" \
-        -format "%[fx:int(255*r)] %[fx:int(255*g)] %[fx:int(255*b)]" info: 2> /dev/null)
-    check "topbar: /sdl-topbar:pin lays the bar out (its \"Pinned\" item in the client's log)" '[ -n "$xy" ]' \
-        "$(grep -c 'top bar item' "$OUT/topbar.wlog" 2> /dev/null) item lines, Pinned at ${xy:-none}"
-    check "topbar: the screenshot shows the pinned bar (topbar.png: the Pinned item's blue at its top edge)" \
-        'read -r tb_r tb_g tb_b <<< "$px" && [ -n "$tb_b" ] &&
-         [ $(( (tb_r - 29) * (tb_r - 29) + (tb_g - 82) * (tb_g - 82) + (tb_b - 140) * (tb_b - 140) )) -le 300 ]' \
-        "pixel ${x:-?},2 in the window: ${px:-none} (window ${wid:-not found, the root})"
+    y=${xy#*,}
+    px=$(convert "$OUT/topbar.png" -format "%[fx:int(255*p{${x:-0},${y:-0}}.r)] %[fx:int(255*p{${x:-0},${y:-0}}.g)] \
+%[fx:int(255*p{${x:-0},${y:-0}}.b)] %[fx:int(255*p{$((${x:-11} - 11)),${y:-0}}.r)] \
+%[fx:int(255*p{$((${x:-11} - 11)),${y:-0}}.g)] %[fx:int(255*p{$((${x:-11} - 11)),${y:-0}}.b)]" info: 2> /dev/null)
+    check "topbar: /sdl-topbar:pin shows the round button (its place in the client's log)" '[ -n "$xy" ]' \
+        "button at ${xy:-none}"
+    check "topbar: the screenshot shows the button there (topbar.png: its light line on its dark ground)" \
+        'read -r tb_r tb_g tb_b tb_r2 tb_g2 tb_b2 <<< "$px" && [ -n "$tb_b2" ] &&
+         [ $(( (tb_r - 242) * (tb_r - 242) + (tb_g - 242) * (tb_g - 242) + (tb_b - 244) * (tb_b - 244) )) -le 300 ] &&
+         [ $(( (tb_r2 - 32) * (tb_r2 - 32) + (tb_g2 - 35) * (tb_g2 - 35) + (tb_b2 - 40) * (tb_b2 - 40) )) -le 300 ]' \
+        "pixels at ${xy:-?} and 11 left of it: ${px:-none} (window ${wid:-not found, the root})"
+    DISPLAY=:99 xdotool mousemove ${wid:+--window "$wid"} "${x:-0}" "${y:-0}" click 1 2> /dev/null
+    sleep 2
+    DISPLAY=:99 import -window "${wid:-root}" "$OUT/topbar-open.png" 2> /dev/null
+    rows=$(grep -oE 'panel row "(Full screen|Ctrl\+Alt\+Del|Disconnect|Live statistics)" at [0-9]+,[0-9]+' \
+        "$OUT/topbar.wlog" 2> /dev/null | sed 's/ at [0-9,]*$//' | sort -u | wc -l)
+    check "topbar: a click on the button opens the panel, its rows laid out (topbar-open.png)" \
+        'grep -q "panel: opened" "$OUT/topbar.wlog" && [ "$rows" = 4 ]' "$rows of 4 rows"
     kill $CPID 2> /dev/null; sleep 2
 }
 
