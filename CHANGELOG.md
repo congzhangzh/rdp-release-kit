@@ -13,6 +13,9 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261224.2: a key or mouse button no longer stays pressed on GNOME, and repairs for shared folders.**
+- **Pins:** FreeRDP 20261224.2 for the apps and the three servers (20261224.1 + 6).
+
 ## 2026-12-24
 
 ### 20261224.1
