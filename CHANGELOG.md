@@ -13,12 +13,30 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
-- **20261224.2: a key or mouse button no longer stays pressed on GNOME, and repairs for shared folders.**
-- **Pins:** FreeRDP 20261224.2 for the apps and the three servers (20261224.1 + 6).
 - **AV1 from a server without a graphics card: no magenta block any more.** Right after connecting, a small magenta block could stay over the button at the top left of a GNOME desktop. AV1 with full (4:4:4) and with normal colour (4:2:0) alike; AV1 encoded on a graphics card doesn't use this library.
   - `build/patches/aom/0002-Extend-IntraBC-frame-borders-with-2-threads.patch`: libaom's own repair (3ca3bea9a39b, 2026-10-12), in no release yet; drop it when the pinned libaom contains it. In 40 recorded connections the block came 12 times before and never with it, at the same size. In a made picture of moving text, through the encoder alone, it also ends wrong pixels where text comes in over the edge; nobody has seen that in a real session.
 
 ## 2026-12-24
+
+### 20261224.2
+
+- **Shared folders: deleting no longer takes files it shouldn't. Please update the app on every computer you share folders from, and the server on Linux.**
+  - *Full folders.* `rmdir` in the session on a shared folder that isn't empty is now refused, as on an ordinary disk. Before, it deleted what was in the folder, on your own computer, and Git did this by itself.
+  - *Links.* `rm -r` in the session no longer deletes the files behind a link to another folder. For now the session can't delete a file through such a link ("Permission denied"), and can't remove the link itself or the folder that holds it either; do that on your own computer. Opening, saving and renaming through a link work as before.
+  - *Why both.* The repair for links is in the app. With an old app they are not protected, even if the server is new.
+  - *Known.* A shared folder can look empty and still say "Directory not empty", when it holds a link whose target is gone. Earlier releases do it too. Delete that folder on your own computer.
+  - *Known, Windows app.* On a shared folder a file that was just renamed can't be opened for a moment, so making a Git repository there can fail now and then with "Permission denied". Run the command again. No file is lost. Earlier releases do it too.
+- **On a GNOME desktop a key or mouse button no longer stays pressed after you let go of it. Please update the server on Linux.**
+  - *GNOME: a stuck key or mouse button.* When you clicked or let go of a key in the moment the desktop's virtual mouse or keyboard was being replaced, it could stay pressed on the desktop, and connecting again didn't help; only a restart of the server did. It could happen in everyday use. Now it comes up by itself: in the last test nothing stayed pressed in 24 of 24 tries, and none of 60 ordinary clicks and 60 letters was lost. When we forced that moment, the release before held it 12 of 12 times.
+  - *New: when another device connects to the same desktop,* a second person's or your own phone, a key or mouse button that is being held at that moment is let go, a drag too. Press it again. This is what makes connecting again always help.
+  - *Known, GNOME: a small magenta block.* In some connections, 2 of 20 in our last test, a small block in the top left corner of the picture turns magenta and can stay for the whole connection; words in it stay readable. It appears when something small in that corner changes right after connecting, so connect again: most connections don't have it. It happens with AV1 encoded without a graphics card, and earlier releases do it too, at least since 20261222.1. The repair is being tested.
+  - *Tested on GNOME.* KDE Plasma, sway and X11 were not tried for this; if a key or button sticks there, please tell us.
+  - *How to update.* The app: `uvx rdp-kit-client@latest`; if you installed it, `uv tool install rdp-kit-client@latest`. The server: `uvx rdp-kit-server@latest install`; it keeps your settings, and `uvx rdp-kit-server rollback` brings the version before it back.
+  - *If you can't update yet:* restart the desktop server with `uvx rdp-kit-server restart` when it happens. Your programs keep running; the connection drops for a few seconds.
+  - *Everything else* is as in 20261224.1, with its security repairs. If you haven't installed that one, this release brings both.
+  - *What changes:* the server for Linux and the apps for Linux and Windows. Built anew without a change: the web page and the server for Windows.
+  - *No Mac files.* GitHub had no Mac free, so this release is for Linux and Windows; they come later. Until then on a Mac connect only over SSH, a VPN or a network you trust.
+- **Pins:** FreeRDP 20261224.2 for the apps and the three servers (20261224.1 + 6).
 
 ### 20261224.1
 
