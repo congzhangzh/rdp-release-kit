@@ -13,6 +13,9 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261224.1: repairs for the apps and the three servers, named in the notes once it is out.**
+- **Pins:** FreeRDP 20261224.1 for the apps and the three servers (20261223.2 + 43), freerdp-web 20261224.1.
+
 ## 2026-12-23
 
 ### 20261223.2
