@@ -1,0 +1,57 @@
+From 3ca3bea9a39ba0d3d6f49b8433d78ee8dcaa762d Mon Sep 17 00:00:00 2001
+From: Ihor Buhaiov <freedbrt@gmail.com>
+Date: Mon, 12 Oct 2026 14:03:44 +0200
+Subject: [PATCH] Extend IntraBC frame borders with 2+ threads
+
+Kit note: upstream libaom commit 3ca3bea9a3 on main (2026-10-12), in no release
+yet (not 3.15.3). Only its code change is carried; its test change
+(test/encode_api_test.cc) does not apply to 3.15.3 and the kit builds libaom
+without tests. Why the kit carries it: a host that encodes AV1 without a
+graphics card uses intra block copy and up to 4 threads. After such a key frame
+the encoder refers to picture borders nobody has drawn, and the client shows
+wrong pixels until the next key frame: a magenta block of 128x32 pixels at the
+top left of a GNOME desktop, in 12 of 40 quick connections (0 of 40 with this
+patch, 4:4:4 and 4:2:0, at the same size). Drop this patch when the pinned
+libaom release contains 3ca3bea9a39b.
+
+Upstream message:
+
+    With IntraBC on and 2 or more threads, the encoder's reconstruction
+    stops matching the decoder output from the first inter frame after an
+    IntraBC frame until the next key frame. The encoder codes each of
+    those frames against references the decoder doesn't have, so the
+    decoded video drifts.
+
+    Inter frames that point past the frame edge read the border of the
+    reference frame. On IntraBC frames the encoder skips
+    loopfilter_frame(), so CDEF never runs. extend_frame_borders() still
+    asks extend_borders_mt() whether the CDEF workers already extended the
+    borders, and the MOD_CDEF case only checks is_cdef_used(). With 2 or
+    more threads it returns 1, so nothing extends the borders and they
+    keep stale pixels. The decoder pads out of frame references per block,
+    so it isn't affected.
+
+    Return 0 for MOD_CDEF on IntraBC frames, so extend_frame_borders()
+    extends the borders itself.
+
+    The new test pans a screen texture after an IntraBC key frame at 2
+    threads and compares the encoder reconstruction with the decoder
+    output. Without this change frames 1 to 4 differ.
+
+    Change-Id: I2359bba7ac07b40cc7aedd5ebe57c3cbad16743e
+
+---
+diff --git a/av1/encoder/encoder.c b/av1/encoder/encoder.c
+index 731ec35..0250f97 100644
+--- a/av1/encoder/encoder.c
++++ b/av1/encoder/encoder.c
+@@ -2800,7 +2800,8 @@ static inline int extend_borders_mt(const AV1_COMP *cpi,
+     // of the current and above superblock row is complete.
+     case MOD_LPF: return 0;
+     case MOD_CDEF:
+-      return is_cdef_used(cm) && !cpi->ppi->rtc_ref.non_reference_frame &&
++      return is_cdef_used(cm) && !cm->features.allow_intrabc &&
++             !cpi->ppi->rtc_ref.non_reference_frame &&
+              !is_restoration_used(cm) && !av1_superres_scaled(cm);
+     case MOD_LR:
+       return is_restoration_used(cm) &&
