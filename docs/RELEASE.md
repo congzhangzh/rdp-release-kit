@@ -196,6 +196,10 @@ the site, and the page is fixed and released after it.
   from main (`gh workflow run kit.yml --ref main`): it builds everything and,
   like a push, records the demos and publishes a rolling release, which the
   site workflow then publishes.
+- **A go for the finished files**: with `-f gate=true` the release job stops before it publishes and waits up to
+  90 minutes for the go, a ref named after the run and the first 16 digits of the sha256 of its Linux x86_64 client,
+  given after those files were checked: `git push origin HEAD:refs/gates/<run id>-<digits>`
+  (`build/wait-for-go.sh`). Without a go nothing is published.
 - **The site**: published at tag level, never for every submit (the owner, 2026-11-05). There are
   two ways, and each is an act of the owner's: `site.yml` by hand from a release, or one go
   for a page tag once the kit has pinned it:

@@ -26,6 +26,10 @@ on:
         description: "The go: a freerdp-web tag, to publish the site from this run's release if every test passes. It must be the pinned page. Empty: no publish"
         type: string
         default: ""
+      gate:
+        description: "Publish the release only after the go for its finished files (build/wait-for-go.sh)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -2115,6 +2119,9 @@ jobs:
           pattern: sdl3-freerdp-*
           path: dist
           merge-multiple: true
+      - name: The go for these files (only when the run was started with gate)
+        if: github.event_name == 'workflow_dispatch' && inputs.gate
+        run: build/wait-for-go.sh "$GITHUB_RUN_ID" dist/sdl3-freerdp-*-linux-x86_64.tar.xz
       # the xrdp packages and PipeWire's xrdp module (Fedora), with the kit's Mutter (xrdp-mutter-*);
       # only Mutter when the xrdp build failed (some of its jobs may have left packages: none go out)
       - uses: actions/download-artifact@v8
