@@ -13,10 +13,12 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261224.5: KDE Plasma unlocks with the RDP login; a locked desktop stays locked when the app reconnects by itself; GNOME comes back at once after a lock; seven safety repairs from the FreeRDP project for the app.**
 - **20261224.3: a repair for QUIC on the Linux server; on GNOME no more magenta block, and the mouse pointer stays where it is when somebody connects.**
 - **AV1 from a server without a graphics card: no magenta block any more.** Right after connecting, a small magenta block could stay over the button at the top left of a GNOME desktop. AV1 with full (4:4:4) and with normal colour (4:2:0) alike; AV1 encoded on a graphics card doesn't use this library.
   - `build/patches/aom/0002-Extend-IntraBC-frame-borders-with-2-threads.patch`: libaom's own repair (3ca3bea9a39b, 2026-10-12), in no release yet; drop it when the pinned libaom contains it. In 40 recorded connections the block came 12 times before and never with it, at the same size. In a made picture of moving text, through the encoder alone, it also ends wrong pixels where text comes in over the edge; nobody has seen that in a real session.
 - **Pins:** FreeRDP 20261224.3 for the apps and the three servers (20261224.2 + 3).
+- **Pins:** FreeRDP 20261224.5 for the apps and the three servers (20261224.3 + 12).
 
 ## 2026-12-24
 
