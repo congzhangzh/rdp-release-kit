@@ -117,7 +117,8 @@ up() {
         # the bed's own udevd stands for the boot's coldplug, so PipeWire's camera monitor finds a camera
         local whl=$out/rdp-kit-server.whl url
         url=$(curl -fsS https://pypi.org/pypi/rdp-kit-server/json | python3 -I -c 'import json, sys
-print([u["url"] for u in json.load(sys.stdin)["urls"] if u["filename"].endswith("-py3-none-any.whl")][0])') &&
+# a release made without a Mac has no "any" wheel: then the one for this machine, the same Python files inside
+print([u["url"] for urls in [json.load(sys.stdin)["urls"]] for end in ("-py3-none-any.whl", "_" + sys.argv[1] + ".whl") for u in urls if u["filename"].endswith(end)][0])' "$(uname -m)") &&
             curl -fsS -o "$whl" "$url" && $PODMAN cp "$whl" "$NAME:/tmp/rdp-kit-server.whl" && echo "rdp-kit-server: ${url##*/}" > "$out/devices.log"
         $PODMAN exec "$NAME" bash -c 'V=/sys/devices/platform/vhci_hcd.0
             if [ -d $V ]; then chmod 666 $V/attach $V/detach && echo "vhci-hcd: attach open to the user"; else echo "no vhci-hcd"; fi
