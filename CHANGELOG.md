@@ -15,8 +15,8 @@ toolchain) gets an entry here in the same commit.
 
 - **20261224.2: a key or mouse button no longer stays pressed on GNOME, and repairs for shared folders.**
 - **Pins:** FreeRDP 20261224.2 for the apps and the three servers (20261224.1 + 6).
-- **AV1 from a server without a graphics card: no magenta block, no wrong pixels along the edges.** Right after connecting, a small magenta block could stay over the button at the top left of a GNOME desktop, and when something moved in over the edge of the screen, its first rows could come out wrong, both until the next full picture. AV1 with full (4:4:4) and with normal colour (4:2:0) alike; AV1 encoded on a graphics card doesn't use this library.
-  - `build/patches/aom/0002-Extend-IntraBC-frame-borders-with-2-threads.patch`: libaom's own repair (3ca3bea9a39b, 2026-10-12), in no release yet; drop it when the pinned libaom contains it. In 40 recorded connections the block came 12 times before and never with it, at the same size.
+- **AV1 from a server without a graphics card: no magenta block any more.** Right after connecting, a small magenta block could stay over the button at the top left of a GNOME desktop. AV1 with full (4:4:4) and with normal colour (4:2:0) alike; AV1 encoded on a graphics card doesn't use this library.
+  - `build/patches/aom/0002-Extend-IntraBC-frame-borders-with-2-threads.patch`: libaom's own repair (3ca3bea9a39b, 2026-10-12), in no release yet; drop it when the pinned libaom contains it. In 40 recorded connections the block came 12 times before and never with it, at the same size. In a made picture of moving text, through the encoder alone, it also ends wrong pixels where text comes in over the edge; nobody has seen that in a real session.
 
 ## 2026-12-24
 
