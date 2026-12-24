@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Linux server on KDE Plasma: the mouse and keyboard go through libei**, KWin's own interface for a remote desktop, as on GNOME, instead of `fake_input`. The kit already links libei into the server. From KDE's protocol files `dpms.xml` (LGPL-2.1-or-later, the same package) replaces `fake-input.xml`: the server uses it to switch the screens on at a login. `NOTICE`, `build/lgpl-sources.sh` and KDE's test say so.
 - **20261224.5: KDE Plasma unlocks with the RDP login; a locked desktop stays locked when the app reconnects by itself; GNOME comes back at once after a lock; seven safety repairs from the FreeRDP project for the app.**
 - **20261224.3: a repair for QUIC on the Linux server; on GNOME no more magenta block, and the mouse pointer stays where it is when somebody connects.**
 - **AV1 from a server without a graphics card: no magenta block any more.** Right after connecting, a small magenta block could stay over the button at the top left of a GNOME desktop. AV1 with full (4:4:4) and with normal colour (4:2:0) alike; AV1 encoded on a graphics card doesn't use this library.

@@ -5,7 +5,7 @@
 #
 # The Linux host's server (freerdp-shadow-cli, FreeRDP's KWin subsystem) contains code that
 # wayland-scanner generates from two protocol files of KDE's plasma-wayland-protocols,
-# fake-input.xml and zkde-screencast-unstable-v1.xml, which are LGPL-2.1-or-later; it is linked
+# dpms.xml and zkde-screencast-unstable-v1.xml, which are LGPL-2.1-or-later; it is linked
 # into the static server. So whoever downloads the Linux host finds, in the same release, that
 # source: lgpl_source_names (build/lib.sh) names it, build-sdl3-client.sh writes the name into
 # the host archive's NOTICE.

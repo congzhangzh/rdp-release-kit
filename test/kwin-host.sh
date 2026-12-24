@@ -8,7 +8,7 @@
 # FreeRDP at KWIN_FREERDP=<commit> (fetched from the freerdp_linux_host row's repository), or
 # the freerdp_linux_host pin of sources.lock. Nothing of it is shipped: it lives in the image.
 # The checks (test/kwin-host/inside.sh): a headless Plasma comes up, the server picks KWin by
-# name and shares its output with input through fake_input (no permission setting: KWin 6.8
+# name and shares its output with input through libei (no permission setting: KWin 6.8
 # trusts a program that is not sandboxed), a PAM login gets AV1 frames, typed keys reach a
 # terminal in the session, and frames follow while it scrolls; the size follows the client's
 # window, an output per monitor, and the clipboard goes both ways (ext_data_control_v1).

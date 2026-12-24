@@ -6,7 +6,7 @@
 #
 # Checked: KWin 6.8 casts for a program that is not sandboxed (no permission setting), the server
 # picks the KWin subsystem (/subsystem:KWin) and shares KWin's output, a login gets AV1 frames, and
-# keys typed in the client reach a terminal in the Plasma session (fake_input).
+# keys typed in the client reach a terminal in the Plasma session (KWin's libei interface).
 # check() evaluates its condition itself: single quotes, variables read only there
 # shellcheck disable=SC2016
 set -u
@@ -75,7 +75,7 @@ check "a headless Plasma: plasmashell runs" 'pgrep -u tester -x plasmashell > /d
     "$(pgrep -u tester -l -x 'kwin_wayland|ksmserver|plasmashell|startplasma-wayland' | tr '\n' ' ')"
 sleep 5
 as "wayland-info" > "$OUT/wayland-info.txt" 2>&1
-record "KWin's globals: $(grep -oE "'(zkde_screencast_unstable_v1|org_kde_kwin_fake_input)'.*version: [0-9]+" \
+record "KWin's globals: $(grep -oE "'(zkde_screencast_unstable_v1|org_kde_kwin_dpms_manager)'.*version: [0-9]+" \
     "$OUT/wayland-info.txt" | tr '\n' ' ')"
 
 # the server, in the session: the KWin subsystem by name, its log in the out folder
@@ -86,8 +86,8 @@ for _ in $(seq 30); do grep -qiE ":0D3C [0:]+ 0A" /proc/net/tcp /proc/net/tcp6 &
 check "the server picks KWin and shares its output" \
     'grep -q "sharing KWin.s output: [0-9]*x[0-9]*" "$OUT/server.log"' \
     "$(grep -oE "sharing KWin.s output: [^\"]*" "$OUT/server.log" | head -1)"
-check "the server takes input through fake_input (KWin 6.8 trusts it unasked)" \
-    'grep -q "input through fake_input" "$OUT/server.log"' \
+check "the server takes input through libei (KWin 6.8 gives it unasked)" \
+    'grep -q "input through libei" "$OUT/server.log"' \
     "$(grep -oE "the compositor offers [^\"]*" "$OUT/server.log" | head -1)"
 grep -qiE ":0D3C [0:]+ 0A" /proc/net/tcp /proc/net/tcp6 || { record "the server does not listen"; finish; }
 
