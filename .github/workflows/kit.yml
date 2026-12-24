@@ -2386,9 +2386,15 @@ jobs:
             mac_products=(macos) mac_host_products=(mac_host) mac_clients='sdl3-freerdp-*-macos-*.tar.xz'
           else
             mac_host='' mac_products=() mac_host_products=() mac_clients=''
-            before=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName 2> /dev/null || true)
-            mac_row="| macOS Apple Silicon | not in this release: GitHub had no Mac to build them on. They come with a later release; until then use [${before:-the release before}](https://github.com/$GITHUB_REPOSITORY/releases${before:+/tag/$before}) | |"
-            mac_host_row='| macOS host Apple Silicon | not in this release, as the macOS app above | |'
+            # the newest release that has the Mac app, which need not be the last one (20261223.2 had none either)
+            before=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=60" -q '[.[] | select(.prerelease or .draft | not) | select(any(.assets[]; .name | test("^sdl3-freerdp-.*-macos-arm64")))][0].tag_name // empty' 2> /dev/null || true)
+            old=''
+            if [ -n "$before" ] && [ "$(printf '%s\n' "$before" 20261224.1 | sort -V | head -1)" = "$before" ] && [ "$before" != 20261224.1 ]; then
+              old=", which doesn't have the security repair of 20261224.1: use it only over SSH, a VPN or a network you trust"
+            fi
+            mac_link="[${before:-an earlier release}](https://github.com/$GITHUB_REPOSITORY/releases${before:+/tag/$before})"
+            mac_row="| macOS Apple Silicon | not in this release: GitHub had no Mac to build them on. They come with a later release. Until then the newest is $mac_link$old. | |"
+            mac_host_row="| macOS host Apple Silicon | not in this release; the newest is $mac_link$old. | |"
             echo "::warning::release $tag goes out without the macOS files"
           fi
           title="RDP All in One (browser, clients, server) $tag"
