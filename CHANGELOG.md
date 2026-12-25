@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261225.1: Linux app: a round button with a panel in place of the bar at the top, the whole picture after leaving full screen, sound in time after a pause; KDE Plasma: input through libei, the screens wake at a login, clicks right after a scale change.**
 - **Linux server on KDE Plasma: the mouse and keyboard go through libei**, KWin's own interface for a remote desktop, as on GNOME, instead of `fake_input`. The kit already links libei into the server. From KDE's protocol files `dpms.xml` (LGPL-2.1-or-later, the same package) replaces `fake-input.xml`: the server uses it to switch the screens on at a login. `NOTICE`, `build/lgpl-sources.sh` and KDE's test say so.
 - **20261224.5: KDE Plasma unlocks with the RDP login; a locked desktop stays locked when the app reconnects by itself; GNOME comes back at once after a lock; seven safety repairs from the FreeRDP project for the app.**
 - **20261224.3: a repair for QUIC on the Linux server; on GNOME no more magenta block, and the mouse pointer stays where it is when somebody connects.**
@@ -20,6 +21,7 @@ toolchain) gets an entry here in the same commit.
   - `build/patches/aom/0002-Extend-IntraBC-frame-borders-with-2-threads.patch`: libaom's own repair (3ca3bea9a39b, 2026-10-12), in no release yet; drop it when the pinned libaom contains it. In 40 recorded connections the block came 12 times before and never with it, at the same size. In a made picture of moving text, through the encoder alone, it also ends wrong pixels where text comes in over the edge; nobody has seen that in a real session.
 - **Pins:** FreeRDP 20261224.3 for the apps and the three servers (20261224.2 + 3).
 - **Pins:** FreeRDP 20261224.5 for the apps and the three servers (20261224.3 + 12).
+- **Pins:** FreeRDP 20261225.1 for the apps and the three servers (20261224.5 + 16).
 
 ## 2026-12-24
 
