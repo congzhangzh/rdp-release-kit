@@ -13,7 +13,9 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
-- **20261225.6: changes in the Linux server; the notes follow with its package.**
+- **20261225.6: after you log out of GNOME or KDE Plasma, the Linux app closes and stays closed.** Before, it could connect again by itself and open a new desktop. The web page can still miss a logout; this version doesn't repair that yet.
+  - Not tested on GitHub in this version: the desktop app with a USB stick that can't be opened. The demo job for it (desktop-usb-unopenable) was red, because the machine had no USB stick to offer; the app was never started.
+  - No Mac app: GitHub had no Mac free.
 - **Pins:** freerdp-web 20261225.6 (the page says what we ship today and what is in the way, its demos stand in five groups, the tab keeps its right title, letters are no longer late beside a large picture).
 - **20261225.5: GNOME keeps the mouse pointer after a reconnect, the Linux app says when it could not show its certificate question, a browser tab keeps its title while the screen is measured.**
 - **20261225.4: the app keeps the window that says why a connection ended, a stop ends the wait for a silent QUIC server at once, a declined certificate is not asked about again.**

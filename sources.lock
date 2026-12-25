@@ -191,7 +191,7 @@
 # 20261205.2: .1 + 30: the encoder order on the GPU (Windows MF H.264 first, VA-API H.264 on Linux, D3D12 AV1, the quality floor),
 # the Windows IME kept out of the session's windows, the camera sink primed with keep_format, the proven decode line's depth,
 # the strict client's AVC444 words, the Linux client's GPU video (FREERDP_GPU_PRESENT, zero copy) (story #637)
-# 20261225.6: 20261225.5 + 4: changes in the Linux server; the notes follow with its package
+# 20261225.6: 20261225.5 + 4: after a logout from GNOME or KDE Plasma the server tells the app so, and the Linux app stays closed
 # 20261225.5: 20261225.4 + 3: GNOME keeps the mouse pointer after a reconnect, the Linux app says when it could not show its certificate question, a browser tab keeps its title while the screen is measured
 # 20261225.4: 20261225.3 + 5: the app keeps the window that says why a connection ended, a stop ends the wait for a silent QUIC server at once, a declined certificate is not asked about again
 # 20261225.3: 20261225.2 + 5: the session manager says within seconds that a server failed to start, the certificate and its key are made and used only as a pair, a covered window on X11 is drawn again
