@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20261225.3 (what you copied last stays; a part of the page that doesn't load is said).
 - **20261225.2: the round button builds for Windows too: two names that Windows reserves.**
 - **20261225.1: Linux app: a round button with a panel in place of the bar at the top, the whole picture after leaving full screen, sound in time after a pause; KDE Plasma: input through libei, the screens wake at a login, clicks right after a scale change.**
 - **Linux server on KDE Plasma: the mouse and keyboard go through libei**, KWin's own interface for a remote desktop, as on GNOME, instead of `fake_input`. The kit already links libei into the server. From KDE's protocol files `dpms.xml` (LGPL-2.1-or-later, the same package) replaces `fake-input.xml`: the server uses it to switch the screens on at a login. `NOTICE`, `build/lgpl-sources.sh` and KDE's test say so.
