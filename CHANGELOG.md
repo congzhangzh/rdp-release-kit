@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261225.5: GNOME keeps the mouse pointer after a reconnect, the Linux app says when it could not show its certificate question, a browser tab keeps its title while the screen is measured.**
 - **20261225.4: the app keeps the window that says why a connection ended, a stop ends the wait for a silent QUIC server at once, a declined certificate is not asked about again.**
 - **20261225.3: the session manager says within seconds that a server failed to start, the certificate and its key are made and used only as a pair, a covered window on X11 is drawn again.**
 - **Pins:** freerdp-web 20261225.3 (what you copied last stays; a part of the page that doesn't load is said).
@@ -29,6 +30,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261225.2 for the apps and the three servers (20261225.1 + 1).
 - **Pins:** FreeRDP 20261225.3 for the apps and the three servers (20261225.2 + 5).
 - **Pins:** FreeRDP 20261225.4 for the apps and the three servers (20261225.3 + 5).
+- **Pins:** FreeRDP 20261225.5 for the apps and the three servers (20261225.4 + 3).
 
 ## 2026-12-24
 
