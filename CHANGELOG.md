@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261225.3: the session manager says within seconds that a server failed to start, the certificate and its key are made and used only as a pair, a covered window on X11 is drawn again.**
 - **Pins:** freerdp-web 20261225.3 (what you copied last stays; a part of the page that doesn't load is said).
 - **20261225.2: the round button builds for Windows too: two names that Windows reserves.**
 - **20261225.1: Linux app: a round button with a panel in place of the bar at the top, the whole picture after leaving full screen, sound in time after a pause; KDE Plasma: input through libei, the screens wake at a login, clicks right after a scale change.**
@@ -25,6 +26,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261224.5 for the apps and the three servers (20261224.3 + 12).
 - **Pins:** FreeRDP 20261225.1 for the apps and the three servers (20261224.5 + 16).
 - **Pins:** FreeRDP 20261225.2 for the apps and the three servers (20261225.1 + 1).
+- **Pins:** FreeRDP 20261225.3 for the apps and the three servers (20261225.2 + 5).
 
 ## 2026-12-24
 
