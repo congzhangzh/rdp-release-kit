@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261225.6: changes in the Linux server; the notes follow with its package.**
 - **Pins:** freerdp-web 20261225.6 (the page says what we ship today and what is in the way, its demos stand in five groups, the tab keeps its right title, letters are no longer late beside a large picture).
 - **20261225.5: GNOME keeps the mouse pointer after a reconnect, the Linux app says when it could not show its certificate question, a browser tab keeps its title while the screen is measured.**
 - **20261225.4: the app keeps the window that says why a connection ended, a stop ends the wait for a silent QUIC server at once, a declined certificate is not asked about again.**
@@ -32,6 +33,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261225.3 for the apps and the three servers (20261225.2 + 5).
 - **Pins:** FreeRDP 20261225.4 for the apps and the three servers (20261225.3 + 5).
 - **Pins:** FreeRDP 20261225.5 for the apps and the three servers (20261225.4 + 3).
+- **Pins:** FreeRDP 20261225.6 for the apps and the three servers (20261225.5 + 4).
 
 ## 2026-12-24
 
