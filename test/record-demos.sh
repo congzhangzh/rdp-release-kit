@@ -79,7 +79,7 @@ download "$XRDP" "$IN/xrdp" '*fc45*'
 [ -z "$PIPEWIRE" ] || { download "$PIPEWIRE" "$IN/pw" '*fc45*'; cp "$IN"/pw/*.rpm "$IN/xrdp/"; }
 # the gateway script of the page this client was built with
 page=$(sed -n 's/^page: freerdp-web //p' "$IN/client/MANIFEST")
-curl -fsSL -o "$IN/rdp-gateway.sh" "https://raw.githubusercontent.com/congzhangzh/freerdp-web/$page/rdp-gateway.sh"
+curl -fsSL --retry 5 --retry-delay 5 -o "$IN/rdp-gateway.sh" "https://raw.githubusercontent.com/congzhangzh/freerdp-web/$page/rdp-gateway.sh"
 chmod +x "$IN/rdp-gateway.sh"
 # the Linux client archive the client's release video unpacks: the kit run's
 # own (CLIENT_ARCHIVE), else the newest release's, checked

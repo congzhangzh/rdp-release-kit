@@ -98,7 +98,7 @@ usb_stick() {
         esac
         build=$(mktemp -d "${RUNNER_TEMP:-/tmp}/dummy_hcd.XXXXXX")
         { echo "== dummy_hcd built for $(uname -r) (lockdown: $(cat /sys/kernel/security/lockdown 2> /dev/null))"
-            curl -fsSL -o "$build/dummy_hcd.c" \
+            curl -fsSL --retry 5 --retry-delay 5 -o "$build/dummy_hcd.c" \
                 "https://raw.githubusercontent.com/torvalds/linux/v$version/drivers/usb/gadget/udc/dummy_hcd.c" &&
             { echo "$sum  $build/dummy_hcd.c" | sha256sum -c - || { echo "dummy_hcd.c: not the pinned source"; false; }; } &&
             printf 'obj-m := dummy_hcd.o\n' > "$build/Makefile" &&
