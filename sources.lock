@@ -206,7 +206,7 @@
 # 20261223.2: 20261223.1 + 6: the KWin server sends the first picture of a desktop on which nothing moves, the app's window keeps the
 # size the user gives it, and the Linux app's sound catches up after the network stood still
 # 20261223.1: 20261222.1 + 25: in the Linux app typing no longer waits for a large picture and a picture crosses the link once, a shared USB
-# device belongs to one session at a time, QUIC survives a changed address and comes back at once after a sleep and
+# device belongs to one session at a time, QUIC goes on when a router gives it another port and comes back at once after a sleep and
 # sooner after a server that ended, and the app ends when a USB device leaves while it closes
 # 20261222.1: 20261218.4 + 3 (the server: QUIC is claimed again after the session manager restarts and offered to web clients
 # only while it is served)
