@@ -43,6 +43,26 @@ release before it (`xrdp_release` names the release whose packages those
 are). The web client's login test, the demos and the site's logins take the
 newest xrdp packages before it. Every other gate stays as strict.
 
+Linux x86_64 is a must: one red job there and there is no release. Every
+other system (Windows, macOS, Linux ARM64) is optional (the
+owner, 2026-12-25). The release job needs none of their jobs; its step "The other
+systems" (`build/optional-systems.py`) looks at them once Linux x86_64 is green:
+
+- a job that has a machine is waited for;
+- one without a machine 2 minutes after it was queued is not. No build: the
+  system's files are not in this release. Only a test is missing: they are,
+  and the notes say "not fully tested";
+- one that ran and failed takes all files of its system out of the release,
+  with a warning on the run (`Windows FAILED (…)`), and the release waits for
+  the go, also in a round started without `gate`. Look at it first: a fault
+  in shared code counts for Linux too.
+
+The notes name every system that is missing or not fully tested, and where
+its newest files are. `rdp-kit-client` is told only of a release with every
+system in it. A rerun of a missing system's jobs does not run the release job
+again: start that one after them (`gh run rerun --job <release job's id>`),
+and it publishes the next number with the files.
+
 ## Inputs
 
 - [`sources.lock`](../sources.lock): `name version url sha256`, or

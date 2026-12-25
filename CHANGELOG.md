@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **A release needs only Linux x86_64 to be green; Windows, macOS and Linux ARM64 are optional.** A job of theirs that has no machine 2 minutes after it was queued is no longer waited for, and a system whose build or test failed stays out of the release, which then waits for a person's go; the notes name it (`build/optional-systems.py`, [docs/RELEASE.md](docs/RELEASE.md)). Every ARM64 job is now a job of its own (`<job>-arm64`), with the same steps. The per-round `xrdp-…` pre-release holds the x86_64 packages only; the ARM64 ones are in the release.
 - **20261226.1: a client counts the logins a server closes right after they succeed, and stops after 1 at a first connection, 3 for a lost session.**
 - **Pins:** freerdp-web 20261226.1 (while the line is gone it says Reconnecting…, the log no longer covers the desktop, and a server that hangs up right after the login isn't asked again and again).
 - **20261225.8: over QUIC the server waits until the client has read why the session ended; a client reads a reason that has already arrived before it takes the line for lost.**

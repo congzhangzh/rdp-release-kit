@@ -4,17 +4,20 @@
 # 20261218.1 went out with servers of the release before; check-release-pins.sh keeps the pins together.)
 #
 #   build/check-host-manifests.sh <folder with the archives>     LOCK=<file> another sources.lock
-#   MAC_FILES=no: a release without the macOS files (build/mac-files.sh): then none may be there
+#   OUT="windows macos": the systems this release goes without (build/optional-systems.py): then none of
+#   their server archives may be there
 set -euo pipefail
 LOCK=${LOCK:-$(dirname "$0")/../sources.lock}
 DIR=${1:?the folder with the archives}
 status=0
-if [ "${MAC_FILES:-yes}" = no ] && compgen -G "$DIR/*macos*" > /dev/null; then
-    echo "FAIL  macOS files in a release without them: $(cd "$DIR" && echo *macos*)"
-    status=1
-fi
-while read -r pattern row; do
-    [ "${MAC_FILES:-yes}" != no ] || [ "$row" != freerdp_mac_host ] || continue
+while read -r pattern row system; do
+    if [[ " ${OUT:-} " == *" $system "* ]]; then
+        if compgen -G "$DIR/$pattern" > /dev/null; then
+            echo "FAIL  $pattern: in a release without $system"
+            status=1
+        fi
+        continue
+    fi
     files=("$DIR"/$pattern)
     if [ ${#files[@]} != 1 ] || [ ! -f "${files[0]}" ]; then
         echo "FAIL  $pattern: want one archive in $DIR, found: ${files[*]}"
@@ -35,11 +38,11 @@ while read -r pattern row; do
         status=1
     fi
 done << 'EOF'
-freerdp-host-*-linux-x86_64.tar.xz freerdp_linux_host
-freerdp-host-*-linux-x86_64-gpl.tar.xz freerdp_linux_host
-freerdp-host-*-linux-aarch64.tar.xz freerdp_linux_host
-freerdp-host-*-macos-arm64.zip freerdp_mac_host
-freerdp-host-*-windows-x86_64.zip freerdp_host
-freerdp-host-*-windows-aarch64.zip freerdp_host
+freerdp-host-*-linux-x86_64.tar.xz freerdp_linux_host linux-x86_64
+freerdp-host-*-linux-x86_64-gpl.tar.xz freerdp_linux_host linux-x86_64
+freerdp-host-*-linux-aarch64.tar.xz freerdp_linux_host linux-arm64
+freerdp-host-*-macos-arm64.zip freerdp_mac_host macos
+freerdp-host-*-windows-x86_64.zip freerdp_host windows
+freerdp-host-*-windows-aarch64.zip freerdp_host windows
 EOF
 exit $status
