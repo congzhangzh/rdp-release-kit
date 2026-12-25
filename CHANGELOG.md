@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261225.7: the Linux app says when the connection is lost and comes back by itself; it asks about a certificate in a window of its own.**
 - **20261225.6: after you log out of GNOME or KDE Plasma, the Linux app closes and stays closed.** Before, it could connect again by itself and open a new desktop. The web page can still miss a logout; this version doesn't repair that yet.
   - Not tested on GitHub in this version: the desktop app with a USB stick that can't be opened. The demo job for it (desktop-usb-unopenable) was red, because the machine had no USB stick to offer; the app was never started.
   - No Mac app: GitHub had no Mac free.
@@ -36,6 +37,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261225.4 for the apps and the three servers (20261225.3 + 5).
 - **Pins:** FreeRDP 20261225.5 for the apps and the three servers (20261225.4 + 3).
 - **Pins:** FreeRDP 20261225.6 for the apps and the three servers (20261225.5 + 4).
+- **Pins:** FreeRDP 20261225.7 for the apps and the three servers (20261225.6 + 26).
 
 ## 2026-12-24
 
