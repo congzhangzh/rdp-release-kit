@@ -3,7 +3,7 @@
 # Windows runner of its own architecture (Windows Server 2025, Windows 11 on
 # ARM) with the kit's Windows client of that architecture and its web client
 # (test/windows-host.ps1). kit.yml calls it with this run's client and web
-# client (from_run); pushed alone, on the branch windows-host or a
+# client (from_run), first the build, then the tests (part); pushed alone, on the branch windows-host or a
 # windows-host-<topic> branch, it takes them from the kit's latest release and
 # publishes nothing.
 name: windows-host
@@ -14,6 +14,11 @@ on:
       from_run:
         type: boolean
         default: false
+      # build: only the host's build; tests: only the tests, on the host an earlier call in the same run
+      # built; empty: both
+      part:
+        type: string
+        default: ''
   push:
     branches: [windows-host, 'windows-host-*']
 
@@ -22,6 +27,7 @@ permissions:
 
 jobs:
   build:
+    if: inputs.part != 'tests'
     strategy:
       fail-fast: false
       matrix:
@@ -110,6 +116,7 @@ jobs:
   # demos take them), the ARM64 ones end in -aarch64
   test:
     needs: build
+    if: ${{ !cancelled() && inputs.part != 'build' && (needs.build.result == 'success' || inputs.part == 'tests') }}
     strategy:
       fail-fast: false
       matrix:
@@ -258,7 +265,7 @@ jobs:
   two-monitors:
     needs: [build, client]
     # client is skipped when kit.yml calls this workflow (its windows job made the client)
-    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.client.result == 'success' || needs.client.result == 'skipped') }}
+    if: ${{ !cancelled() && inputs.part != 'build' && (needs.build.result == 'success' || inputs.part == 'tests') && (needs.client.result == 'success' || needs.client.result == 'skipped') }}
     runs-on: windows-2025
     timeout-minutes: 40
     env:
@@ -327,7 +334,7 @@ jobs:
   # demo.json when they are there. A record otherwise: never a failure of the round
   native-demo:
     needs: [build, client]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.client.result == 'success' || needs.client.result == 'skipped') }}
+    if: ${{ !cancelled() && inputs.part != 'build' && (needs.build.result == 'success' || inputs.part == 'tests') && (needs.client.result == 'success' || needs.client.result == 'skipped') }}
     runs-on: windows-2025
     continue-on-error: true
     timeout-minutes: 30
@@ -404,7 +411,7 @@ jobs:
   # when kit.yml calls this workflow (its windows job makes the client and the camera's test media)
   camera:
     needs: build
-    if: inputs.from_run
+    if: ${{ !cancelled() && inputs.from_run && inputs.part != 'build' && (needs.build.result == 'success' || inputs.part == 'tests') }}
     strategy:
       fail-fast: false
       matrix:

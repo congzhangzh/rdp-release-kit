@@ -58,8 +58,10 @@ systems" (`build/optional-systems.py`) looks at them once Linux x86_64 is green:
   in shared code counts for Linux too.
 
 The notes name every system that is missing or not fully tested, and where
-its newest files are. `rdp-kit-client` is told only of a release with every
-system in it. A rerun of a missing system's jobs does not run the release job
+its newest files are. The robot that puts a new release into `rdp-kit-client`
+is told only of a release with every system in it; for any other, that package
+is made by hand, with the systems that are there, and the users of the others
+keep the version before. A rerun of a missing system's jobs does not run the release job
 again: start that one after them (`gh run rerun --job <release job's id>`),
 and it publishes the next number with the files.
 

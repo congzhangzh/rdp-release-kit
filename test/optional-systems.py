@@ -211,8 +211,29 @@ class Workflow(unittest.TestCase):
         pre_releases = {"pipewire-xrdp-release", "mutter-release"}
         known = {"release", "screens", "demo-media"} | pre_releases | self.behind("release")
         self.assertEqual(set(self.kit) - known, {j.split(" / ")[0] for j in o.JOBS})
+        # windows-host.yml is called twice: windows-host-build for its build, windows-host for the rest
         host = {f"windows-host / {j}" for j in workflow("windows-host.yml")} - {"windows-host / client"}
-        self.assertEqual(host, {j for j in o.JOBS if j.startswith("windows-host / ")})
+        host = host - {"windows-host / build"} | {"windows-host-build / build"}
+        self.assertEqual(host, {j for j in o.JOBS if " / " in j})
+
+    def test_the_windows_host_builds_first_and_its_tests_wait(self):
+        text = (KIT / ".github/workflows/windows-host.yml").read_text(encoding="utf-8")
+        jobs = dict(re.findall(r"^  ([a-z-]+):\n((?:(?:    .*)?\n)+)", text.partition("\njobs:\n")[2], re.M))
+        condition = {job: re.search(r"^    if: (.*)$", body, re.M)[1] for job, body in jobs.items()}
+        self.assertEqual(condition.pop("build"), "inputs.part != 'tests'")
+        self.assertEqual(condition.pop("client"), "${{ !inputs.from_run }}")
+        for job, when in condition.items():
+            self.assertIn("inputs.part != 'build'", when, job)
+            self.assertIn("(needs.build.result == 'success' || inputs.part == 'tests')", when, job)
+        self.assertEqual(self.kit["windows-host-build"], ["releases"])
+        self.assertLessEqual({"windows", "wasm-build", "windows-host-build"}, set(self.kit["windows-host"]))
+
+    def test_the_page_waits_for_one_xrdp_only(self):
+        self.assertIn("xrdp-debian-13", self.kit["wasm"])
+        self.assertNotIn("xrdp", self.behind("wasm"))
+        # and Debian 13 is built once: the list the other distributions take goes without it
+        text = (KIT / ".github/workflows/kit.yml").read_text(encoding="utf-8")
+        self.assertEqual(text.count("fromJSON(needs.releases.outputs.images_but_debian_13)"), 1)
 
     def test_the_needs_agree(self):
         for job, (_, _, needs) in o.JOBS.items():
@@ -226,7 +247,8 @@ class Workflow(unittest.TestCase):
         for job in self.kit["release"]:
             self.assertIn(f"needs.{job}.result == 'success'", condition)
         # the one exception, xrdp (docs/RELEASE.md), as before
-        self.assertEqual(re.findall(r"needs\.([a-z0-9-]+)\.result == 'failure'", condition), ["xrdp"])
+        self.assertEqual(re.findall(r"needs\.([a-z0-9-]+)\.result == 'failure'", condition),
+                         ["xrdp", "xrdp-debian-13"])
 
 
 if __name__ == "__main__":

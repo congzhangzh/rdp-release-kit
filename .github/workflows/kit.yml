@@ -1582,6 +1582,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       images: ${{ steps.list.outputs.images }}
+      images_but_debian_13: ${{ steps.list.outputs.images_but_debian_13 }}
       scope: ${{ steps.scope.outputs.scope }}
     steps:
       - uses: actions/checkout@v7
@@ -1603,14 +1604,19 @@ jobs:
       - id: list
         run: |
           # the image, without its marks (no-sway, no-kde ...)
-          echo "images=$(grep -v -E '^\s*(#|$)' distros.list | awk '{print $1}' | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+          images=$(grep -v -E '^\s*(#|$)' distros.list | awk '{print $1}' | jq -R . | jq -cs .)
+          # x86_64's Debian 13 is a job of its own (xrdp-debian-13): it must stand in the list
+          jq -e 'index("debian:13")' <<< "$images" > /dev/null || { echo "::error::no debian:13 in distros.list"; exit 1; }
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          echo "images_but_debian_13=$(jq -c '. - ["debian:13"]' <<< "$images")" >> "$GITHUB_OUTPUT"
 
   xrdp:
     needs: [build, releases]
     strategy:
       fail-fast: false
       matrix:
-        image: ${{ fromJSON(needs.releases.outputs.images) }}
+        # Debian 13's in xrdp-debian-13
+        image: ${{ fromJSON(needs.releases.outputs.images_but_debian_13) }}
         # x86_64 packages here, ARM64's in xrdp-arm64, each built and logged in to on
         # its own architecture with that architecture's client
         runner: [ubuntu-24.04]
@@ -1676,6 +1682,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+  # The packages the page's login tests take: a job of its own, so that they wait for no other distribution
+  xrdp-debian-13:
+    needs: [build, releases]
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:13']
+        runner: [ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    steps: *xrdp-steps
+
   xrdp-arm64:
     needs: [build-arm64, releases]
     strategy:
@@ -1692,7 +1709,7 @@ jobs:
   # only: the demos wait for this one, and it never waits for an ARM64 machine
   xrdp-release:
     if: github.event_name != 'pull_request'
-    needs: [scripts, xrdp]
+    needs: [scripts, xrdp, xrdp-debian-13]
     runs-on: ubuntu-24.04
     concurrency: publish-xrdp-${{ github.sha }}
     permissions:
@@ -1886,11 +1903,11 @@ jobs:
   # round whose xrdp build failed: xrdp is optional (Boss Cong: "xrdp is optional,
   # shadow server and sesman first"), a red xrdp never holds back the web client
   wasm:
-    needs: [scripts, releases, wasm-build, xrdp, linux-host]
+    needs: [scripts, releases, wasm-build, xrdp-debian-13, linux-host]
     if: >-
       !cancelled() && needs.scripts.result == 'success' && needs.wasm-build.result == 'success' &&
-      (needs.xrdp.result == 'success' || needs.xrdp.result == 'failure' ||
-       (needs.xrdp.result == 'skipped' && needs.releases.outputs.scope == 'web'))
+      (needs.xrdp-debian-13.result == 'success' || needs.xrdp-debian-13.result == 'failure' ||
+       (needs.xrdp-debian-13.result == 'skipped' && needs.releases.outputs.scope == 'web'))
     runs-on: ubuntu-24.04
     concurrency: publish-web-${{ github.sha }}
     permissions:
@@ -1907,13 +1924,13 @@ jobs:
 
       # the artifact keeps its debian-13/ directory
       - name: The xrdp packages, for the login test's server
-        if: needs.xrdp.result == 'success'
+        if: needs.xrdp-debian-13.result == 'success'
         uses: actions/download-artifact@v8
         with:
           name: xrdp-debian-13
           path: dist/xrdp
       - name: The xrdp packages of the newest web pre-release (only the page changed, or xrdp's build failed)
-        if: needs.xrdp.result != 'success'
+        if: needs.xrdp-debian-13.result != 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -2010,7 +2027,7 @@ jobs:
   # several monitors. Nothing waits for it: a red rung shows in the run, the
   # products are published all the same
   screens:
-    needs: [releases, wasm-build, xrdp]
+    needs: [releases, wasm-build, xrdp, xrdp-debian-13]
     if: "!cancelled() && needs.wasm-build.result == 'success'"
     strategy:
       fail-fast: false
@@ -2030,13 +2047,13 @@ jobs:
       # build, those of the newest pre-releases, which a full run built and
       # tested. The original xrdp is Debian's own (test/screens.sh)
       - name: The xrdp packages of this run (xrdp-debian-13)
-        if: needs.xrdp.result == 'success'
+        if: needs.xrdp.result == 'success' && needs.xrdp-debian-13.result == 'success'
         uses: actions/download-artifact@v8
         with:
           name: xrdp-debian-13
           path: dist/in/xrdp-debian-13
       - name: The xrdp packages of this run (xrdp-fedora-45)
-        if: needs.xrdp.result == 'success'
+        if: needs.xrdp.result == 'success' && needs.xrdp-debian-13.result == 'success'
         uses: actions/download-artifact@v8
         with:
           name: xrdp-fedora-45
@@ -2044,7 +2061,7 @@ jobs:
       - name: The xrdp packages
         env:
           GH_TOKEN: ${{ github.token }}
-          XRDP: ${{ needs.xrdp.result }}
+          XRDP: ${{ needs.xrdp.result == 'success' && needs.xrdp-debian-13.result || needs.xrdp.result }}
         run: |
           mkdir -p dist/xrdp/debian-13 dist/xrdp/fedora-45
           if [ "$XRDP" = success ]; then
@@ -2121,13 +2138,13 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       !cancelled() && needs.build.result == 'success' && needs.wasm.result == 'success' && needs.linux-host.result == 'success' &&
-      (needs.xrdp-release.result == 'success' || needs.xrdp.result == 'failure')
+      (needs.xrdp-release.result == 'success' || needs.xrdp.result == 'failure' || needs.xrdp-debian-13.result == 'failure')
     # build: the Linux client the RDP Kit Client release video unpacks; linux-host: the server of shadow-multimon
     # and of the demo groups (their jobs download its artifact; without the wait they raced it).
     # xrdp is optional: when its build failed (so no xrdp pre-release of this commit), the xrdp
     # demos record with the newest xrdp pre-release, and the demos still run. PipeWire's xrdp module
     # comes from its newest pre-release, whichever round made it (test/record-demos.sh)
-    needs: [build, wasm, xrdp, xrdp-release, linux-host]
+    needs: [build, wasm, xrdp, xrdp-debian-13, xrdp-release, linux-host]
     # actions: read because demo.yml asks for it (files_from_run reads another run's artifacts); a
     # called workflow gets no more than its caller grants, else the run does not start (49007937166)
     permissions:
@@ -2136,17 +2153,25 @@ jobs:
     uses: ./.github/workflows/demo.yml
     with:
       kit_sha: ${{ github.sha }}
-      xrdp_newest: ${{ needs.xrdp.result != 'success' }}
+      xrdp_newest: ${{ needs.xrdp.result != 'success' || needs.xrdp-debian-13.result != 'success' }}
 
-  # The Windows host (FreeRDP's shadow server and freerdp-shadow-service),
-  # built and tested on a Windows runner with this run's Windows client and
-  # web client (windows-host.yml)
-  windows-host:
-    needs: [releases, windows, wasm-build]
+  # The Windows host (FreeRDP's shadow server and freerdp-shadow-service), built from the start of the
+  # round, then tested on a Windows runner with this run's Windows client and web client
+  # (windows-host.yml, called once for each part)
+  windows-host-build:
+    needs: [releases]
     if: needs.releases.outputs.scope == 'all'
     uses: ./.github/workflows/windows-host.yml
     with:
       from_run: true
+      part: build
+  windows-host:
+    needs: [releases, windows, wasm-build, windows-host-build]
+    if: needs.releases.outputs.scope == 'all'
+    uses: ./.github/workflows/windows-host.yml
+    with:
+      from_run: true
+      part: tests
 
   # The kit's rolling release <YYYYMMDD>.<N>: every push to main whose
   # products all pass publishes FreeRDP's clients (with their connection
@@ -2169,8 +2194,9 @@ jobs:
       needs.hevc-session.result == 'success' && needs.hevc-10bit-tests.result == 'success' &&
       needs.hevc-h2a-tests.result == 'success' && needs.mutter.result == 'success' && needs.wasm.result == 'success' &&
       needs.demo.result == 'success' &&
-      (needs.xrdp.result == 'success' || needs.xrdp.result == 'failure')
-    needs: [build, linux-host, linux-host-gpl, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, hevc-10bit-tests, hevc-h2a-tests, xrdp, mutter, wasm, demo]
+      (needs.xrdp.result == 'success' || needs.xrdp.result == 'failure') &&
+      (needs.xrdp-debian-13.result == 'success' || needs.xrdp-debian-13.result == 'failure')
+    needs: [build, linux-host, linux-host-gpl, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, hevc-10bit-tests, hevc-h2a-tests, xrdp, xrdp-debian-13, mutter, wasm, demo]
     runs-on: ubuntu-24.04
     # one at a time across commits: each counts N from the releases before it,
     # so two pushes close together get .1 and .2, not both .1 (the second
@@ -2200,13 +2226,13 @@ jobs:
       # the xrdp packages and PipeWire's xrdp module (Fedora), with the kit's Mutter (xrdp-mutter-*);
       # only Mutter when the xrdp build failed (some of its jobs may have left packages: none go out)
       - uses: actions/download-artifact@v8
-        if: needs.xrdp.result == 'success'
+        if: needs.xrdp.result == 'success' && needs.xrdp-debian-13.result == 'success'
         with:
           pattern: xrdp-*
           path: dist
           merge-multiple: true
       - uses: actions/download-artifact@v8
-        if: needs.xrdp.result != 'success'
+        if: needs.xrdp.result != 'success' || needs.xrdp-debian-13.result != 'success'
         with:
           pattern: xrdp-mutter-*
           path: dist
@@ -2425,7 +2451,8 @@ jobs:
           # follows what this release really ships, not the switch alone (the product owner)
           MAC_SIGNED: ${{ vars.MACOS_SIGNING == 'on' && 'mac-signed' || '' }}
           # xrdp is optional: "success", or "failure" (the release goes out without its packages)
-          XRDP_BUILD: ${{ needs.xrdp.result }}
+          # xrdp's packages are two jobs' (xrdp, xrdp-debian-13): all of them or none
+          XRDP_BUILD: ${{ needs.xrdp.result == 'success' && needs.xrdp-debian-13.result || needs.xrdp.result }}
           # the systems whose files are not in this release, and the line about them for the notes
           OUT: ${{ steps.optional.outputs.out }}
           NOTE: ${{ steps.optional.outputs.note }}

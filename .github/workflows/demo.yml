@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        server: [xrdp, gnome, xrdp-gnome, xrdp-kde, xrdp-gnome-screens, client-release, client-uvx]
+        server: [xrdp-kde, xrdp, gnome, xrdp-gnome, xrdp-gnome-screens, client-release, client-uvx]
     runs-on: ubuntu-24.04
     # KDE, the two screens' demo and RDP Kit Client's are new here: their videos
     # join once they record, the others publish without them
@@ -214,8 +214,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # all of them, or a dispatch's chosen few (inputs.entries)
-        entry: ${{ fromJSON(inputs.entries || '["desktop-tcp", "desktop-udp", "desktop-quic", "web-connect-ws", "web-connect-iwa", "web-connect-wt", "desktop-camera", "desktop-usb", "desktop-usb-unopenable", "web-camera", "web-usb", "desktop-clip-text", "desktop-clip-files", "web-clip-text", "web-clip-files", "desktop-stats", "desktop-codecs", "web-stats", "web-codecs"]') }}
+        # all of them, or a dispatch's chosen few (inputs.entries); the longest first, so that no place
+        # waits for them at the end (the page shows its own order, build/demo-show.json)
+        entry: ${{ fromJSON(inputs.entries || '["web-codecs", "desktop-codecs", "desktop-tcp", "desktop-udp", "desktop-quic", "web-connect-ws", "web-connect-iwa", "web-connect-wt", "desktop-camera", "desktop-usb", "desktop-usb-unopenable", "web-camera", "web-usb", "desktop-clip-text", "desktop-clip-files", "web-clip-text", "web-clip-files", "desktop-stats", "web-stats"]') }}
     runs-on: ubuntu-24.04
     continue-on-error: true
     timeout-minutes: 45

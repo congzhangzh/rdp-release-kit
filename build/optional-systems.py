@@ -38,18 +38,19 @@ SYSTEMS = {
     "linux-arm64": ("Linux ARM64", ["sdl3-freerdp-*-linux-aarch64*", "freerdp-host-*-linux-aarch64*"]),
     "xrdp-arm64": ("the xrdp packages for ARM64", ["*_arm64.deb", "*.aarch64.rpm"]),
 }
+HOST_TESTS_NEED = ["windows", "wasm-build", "windows-host-build / build"]
 # job (every leg of its matrix): system, kind, the jobs it needs. "build": without it there are no files;
 # "test": without a machine the files go out untested; "extra": waited for, its result changes nothing.
 # GitHub lists a job only once the jobs it needs have ended, so they are named here too
 JOBS = {
     "windows": ("windows", "build", ["releases"]),
-    "windows-host / build": ("windows", "build", ["windows", "wasm-build"]),
+    "windows-host-build / build": ("windows", "build", ["releases"]),
     "windows-hevc": ("windows", "test", ["windows"]),
     "windows-camera": ("windows", "test", ["windows"]),
-    "windows-host / test": ("windows", "test", ["windows-host / build"]),
-    "windows-host / two-monitors": ("windows", "test", ["windows-host / build"]),
-    "windows-host / camera": ("windows", "test", ["windows-host / build"]),
-    "windows-host / native-demo": ("windows", "extra", ["windows-host / build"]),
+    "windows-host / test": ("windows", "test", HOST_TESTS_NEED),
+    "windows-host / two-monitors": ("windows", "test", HOST_TESTS_NEED),
+    "windows-host / camera": ("windows", "test", HOST_TESTS_NEED),
+    "windows-host / native-demo": ("windows", "extra", HOST_TESTS_NEED),
     "macos": ("macos", "build", ["releases"]),
     "mac-host": ("macos", "build", ["releases"]),
     "mac-sign": ("macos", "build", ["macos", "mac-host"]),
