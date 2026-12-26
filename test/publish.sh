@@ -232,7 +232,7 @@ name web "Web client for freerdp-web p2 (kit k1)"
 check "another key is the next name" '[ "$out" = web-20261021.2-0123456789ab ]'
 name release "FreeRDP f1 clients, xrdp x1 packages (kit k1)"
 release=$out
-TITLE="RDP All in One (browser, clients, server) $release" NOTES="notes"$'\n\n'"<!-- kit-key: FreeRDP f1 clients, xrdp x1 packages (kit k1) -->" publish "$release" client.zip
+TITLE="FreeRDP All in One: server, session manager, web page, app $release" NOTES="notes"$'\n\n'"<!-- kit-key: FreeRDP f1 clients, xrdp x1 packages (kit k1) -->" publish "$release" client.zip
 name release "FreeRDP f1 clients, xrdp x1 packages (kit k1)"
 check "the kit's release too" '[ "$out" = "$release" ] && [ "$out" = 20261021.1 ]'
 fresh

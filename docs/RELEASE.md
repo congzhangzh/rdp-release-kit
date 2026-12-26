@@ -311,7 +311,7 @@ move while builds don't, and versions that only go up.
    | PipeWire's xrdp module | `pipewire-module-xrdp-<YYYYMMDD>.<N>-<kit commit, 12>` | "pipewire-module-xrdp for Fedora <releases> <name>" | "pipewire-module-xrdp <version> (<commit, 12>) for Fedora <releases> (inputs <hash, 12>)" |
    | Mutter for Fedora 45 | `mutter-<YYYYMMDD>.<N>-<kit commit, 12>`, built only when its inputs change | "Mutter for Fedora 45 <name>" | "mutter <version>-<release>.0kit<N>.fc45 (inputs <hash, 12>)" (`build/build-mutter.sh --key`) |
    | Demo videos | `demo-<YYYYMMDD>.<N>-<kit commit, 12>` | "Demo videos <name>" | "Demo videos with <web pre-release> (kit <kit commit, 12>)" |
-   | Release | `<YYYYMMDD>.<N>`; made latest | "RDP All in One (browser, clients, server) <name>" | "FreeRDP <version> clients, xrdp <version> packages (kit <kit commit, 12>)"; without xrdp (its build failed) "FreeRDP <version> clients, no xrdp packages (kit <kit commit, 12>)" |
+   | Release | `<YYYYMMDD>.<N>`; made latest | "FreeRDP All in One: server, session manager, web page, app <name>" | "FreeRDP <version> clients, xrdp <version> packages (kit <kit commit, 12>)"; without xrdp (its build failed) "FreeRDP <version> clients, no xrdp packages (kit <kit commit, 12>)" |
 
    Pre-releases are made continuously, so they are named by date (since
    21 October 2026): the UTC date of the build and N, that day's build

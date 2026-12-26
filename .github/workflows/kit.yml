@@ -2458,14 +2458,9 @@ jobs:
           NOTE: ${{ steps.optional.outputs.note }}
         run: |
           if [ -n "$MAC_SIGNED" ]; then
-            mac_start="unpack, then double-click \`RDP Kit Client.app\` (keep it in its folder); or, from Terminal, \`./rdp-kit-client.command\` or \`bin/sdl-freerdp /v:server /u:user\`. Signed and notarized by Apple."
+            MAC_NOTE="The Mac files are signed with our Developer ID and notarized by Apple."
           else
-            mac_start="unpack, then double-click \`rdp-kit-client.command\` (the old \`freerdp-tk.command\` still works; or \`bin/sdl-freerdp /v:server /u:user\`); downloaded with a browser, clear macOS's quarantine first: \`xattr -dr com.apple.quarantine sdl3-freerdp-*\` (not notarized)"
-          fi
-          if [ -n "$MAC_SIGNED" ]; then
-            mac_host_sign="signed with our Developer ID and notarized; the first update from an older release asks once more for the two permissions"
-          else
-            mac_host_sign="signed ad hoc, not notarized: downloaded with a browser, clear macOS's quarantine first (\`xattr -dr com.apple.quarantine FreeRDP-Shadow.app\`)"
+            MAC_NOTE="The Mac files are not notarized: downloaded with a browser, clear macOS's quarantine first (\`xattr -dr com.apple.quarantine <the unpacked folder>\`)."
           fi
           freerdp=$(awk '$1 == "freerdp" { print $2 }' sources.lock)
           freerdp_commit=$(awk '$1 == "freerdp" { print $4 }' sources.lock)
@@ -2503,44 +2498,42 @@ jobs:
           if [[ $OUT != *windows* ]]; then
             host=$(cd upload && ls freerdp-host-*-windows-x86_64.zip)
             host_arm=$(cd upload && ls freerdp-host-*-windows-aarch64.zip)
-            windows_rows="| Windows x86_64 | \`sdl3-freerdp-$tag-windows-x86_64.zip\` | unzip, then double-click \`rdp-kit-client.cmd\` (the old \`freerdp-tk.cmd\` still works; or \`sdl-freerdp.exe /v:server /u:user\`) |"$'\n'"| Windows ARM64 | \`sdl3-freerdp-$tag-windows-aarch64.zip\` | the same |"
-            windows_host_rows="| Windows host x86_64 | \`$host\` | share a Windows PC's own screen (logon and lock screens included, AV2 and AV1, its sound): unzip, then in an administrator's PowerShell \`.\\freerdp-shadow-service.exe install --allow-sas -- /bind-address:127.0.0.1 /port:3388 /gfx-av1 /gfx-av2 -gfx-avc444\` (AV1 only: leave out \`/gfx-av2\`; README.txt) |"$'\n'"| Windows host ARM64 | \`$host_arm\` | the same, on Windows 11 on ARM (Snapdragon PCs) |"
+            HOST_WINDOWS="\`$host\`" HOST_WINDOWS_ARM="\`$host_arm\`"
+            APP_WINDOWS="\`sdl3-freerdp-$tag-windows-x86_64.zip\`" APP_WINDOWS_ARM="\`sdl3-freerdp-$tag-windows-aarch64.zip\`"
             products+=(windows) host_products+=(windows_host)
           else
-            host='' windows_rows="| Windows | $(newest_with '^sdl3-freerdp-.*-windows-') | |"
-            windows_host_rows="| Windows host | $(newest_with '^freerdp-host-.*-windows-') | |"
+            host=''
+            HOST_WINDOWS=$(newest_with '^freerdp-host-.*-windows-') HOST_WINDOWS_ARM=$HOST_WINDOWS
+            APP_WINDOWS=$(newest_with '^sdl3-freerdp-.*-windows-') APP_WINDOWS_ARM=$APP_WINDOWS
           fi
           if [[ $OUT != *macos* ]]; then
             mac_host=$(cd upload && ls freerdp-host-*-macos-arm64.zip)
-            mac_row="| macOS Apple Silicon | \`sdl3-freerdp-$tag-macos-arm64.tar.xz\` | $mac_start |"
-            mac_host_row="| macOS host Apple Silicon | \`$mac_host\` | share a Mac's own screen, the login window included (H.265 from VideoToolbox in hardware, AV1, and AV2 for a client that asks for it first, its sound): unzip, then \`sudo bash ./install-daemon.sh\` (a root LaunchDaemon on 127.0.0.1:3388, its agent at the login window and in each session), then allow Screen & System Audio Recording and Accessibility for \`freerdp-shadow-agent\`; without root, the LaunchAgent app (\`io.github.congzhangzh.freerdp-shadow.plist\`) as before (README.txt; $mac_host_sign; CI installs the daemon mode, the grants and the login window are not testable there) |"
+            HOST_MAC="\`$mac_host\`" APP_MAC="\`sdl3-freerdp-$tag-macos-arm64.tar.xz\`"
             products+=(macos) host_products+=(mac_host)
           else
-            mac_host='' mac_row="| macOS Apple Silicon | $(newest_with '^sdl3-freerdp-.*-macos-arm64') | |"
-            mac_host_row="| macOS host Apple Silicon | $(newest_with '^freerdp-host-.*-macos-arm64') | |"
+            mac_host=''
+            HOST_MAC=$(newest_with '^freerdp-host-.*-macos-arm64') APP_MAC=$(newest_with '^sdl3-freerdp-.*-macos-arm64')
           fi
           if [[ $OUT != *linux-arm64* ]]; then
             linux_host_arm=$(cd upload && ls freerdp-host-*-linux-aarch64.tar.xz)
-            linux_arm_row="| Linux ARM64 | \`sdl3-freerdp-$tag-linux-aarch64.tar.xz\` | the same |"
-            linux_host_arm_row="| Linux host ARM64 | \`$linux_host_arm\` | the same, on an ARM64 Linux (aarch64) |"
+            HOST_LINUX_ARM="\`$linux_host_arm\`" APP_LINUX_ARM="\`sdl3-freerdp-$tag-linux-aarch64.tar.xz\`"
           else
-            linux_host_arm='' linux_arm_row="| Linux ARM64 | $(newest_with '^sdl3-freerdp-.*-linux-aarch64') | |"
-            linux_host_arm_row="| Linux host ARM64 | $(newest_with '^freerdp-host-.*-linux-aarch64') | |"
+            linux_host_arm=''
+            HOST_LINUX_ARM=$(newest_with '^freerdp-host-.*-linux-aarch64') APP_LINUX_ARM=$(newest_with '^sdl3-freerdp-.*-linux-aarch64')
           fi
           products+=(web) host_products+=(linux_host)
-          title="RDP All in One (browser, clients, server) $tag"
+          title="FreeRDP All in One: server, session manager, web page, app $tag"
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
           if [ "$XRDP_BUILD" = success ]; then
             # a row per distribution: sessions, direct links, the command
             install=$(build/xrdp-install-notes.sh upload "$base")
             xrdp_args=(upload "$base")
-            xrdp_row='| xrdp server | see Install xrdp below | |'
-            xrdp_summary=", and our xrdp for Debian, Ubuntu and Fedora (Xorg and Wayland sessions: GNOME, KDE, sway), on x86_64 and ARM64. Published once, never replaced. xrdp links x264 (GPL-2.0-or-later) statically: its source, the xrdp source and the kit's build scripts are the \`gpl-source-*.tar.xz\` assets (\`/usr/share/doc/xrdp/NOTICE.x264\` in the package)."
+            XRDP='see Install xrdp below'
+            XRDP_NOTE=" xrdp links x264 (GPL-2.0-or-later) statically: its source, the xrdp source and the kit's build scripts are the \`gpl-source-*.tar.xz\` assets (\`/usr/share/doc/xrdp/NOTICE.x264\` in the package)."
             xrdp_product=xrdp
             xrdp_demo="this release's xrdp" xrdp_demo_short=xrdp
             if [[ $OUT == *xrdp-arm64* ]]; then
               install=${install/'(x86_64 and ARM64)'/'(x86_64 only: no ARM64 packages in this release)'}
-              xrdp_summary=${xrdp_summary/'on x86_64 and ARM64'/'on x86_64'}
             fi
           else
             # xrdp's build failed: one line in place of the section, pointing at the release whose
@@ -2551,8 +2544,8 @@ jobs:
               echo "no install.json in release ${prev:-?}"
             install=$(build/xrdp-install-notes.sh --absent prev/install.json)
             xrdp_args=(--absent prev/install.json)
-            xrdp_row='| xrdp server | not in this release (its build failed): see Install xrdp below | |'
-            xrdp_summary=", on x86_64 and ARM64. Published once, never replaced. The xrdp packages are not in this release: their build failed; the previous release's xrdp packages still work (Install xrdp below)."
+            XRDP='not in this release (its build failed): see Install xrdp below'
+            XRDP_NOTE=" The xrdp packages are not in this release: their build failed; the previous release's xrdp packages still work (Install xrdp below)."
             xrdp_product=
             xrdp_demo="the newest xrdp packages before this release" xrdp_demo_short="those xrdp packages"
             echo "::warning::xrdp's build failed: release $tag goes out without the xrdp packages"
@@ -2606,29 +2599,12 @@ jobs:
               --args $(cd upload && ls sdl3-freerdp-*) \
             > upload/install.json
           (cd upload && sha256sum install.json >> SHA256SUMS)
-          summary="Rolling release $tag of rdp-release-kit, built and tested from $GITHUB_SHA: FreeRDP's SDL3 client for Linux, Windows and macOS, built from our release of FreeRDP master ($freerdp, commit ${freerdp_commit:0:12}, with the fixes upstream has merged since its last release, such as the Opus microphone), each with RDP Kit Client (rdp-kit-client, formerly freerdp-tk: a window to save and open connections) and the Python that runs it$xrdp_summary${NOTE:+
-
-          **$NOTE**}
-
-          ## Download and run
-
-          | Platform | File | Start |
-          |---|---|---|
-          | Linux x86_64 | \`sdl3-freerdp-$tag-linux-x86_64.tar.xz\` | \`tar -xJf sdl3-freerdp-*.tar.xz\`, then \`sdl3-freerdp-*/rdp-kit-client\` (the old name \`freerdp-tk\` still works; or \`bin/sdl-freerdp /v:server /u:user\`) |
-          $linux_arm_row
-          $windows_rows
-          $mac_row
-          $xrdp_row
-          $mac_host_row
-          $windows_host_rows
-          | Linux host x86_64 | \`$linux_host\` | share a Linux desktop's own screen (AV2 and AV1, its sound). First way, the session manager (GNOME 45 or newer, on Wayland or X11): as root, unpack it in \`/opt\` as \`/opt/freerdp-host\` (owned by root), copy its \`freerdp-shadow-sesman.service\` to \`/etc/systemd/system/\`, then \`sudo systemctl daemon-reload && sudo systemctl enable --now freerdp-shadow-sesman.service\`: one port, 127.0.0.1:3388, each connection to the GNOME session of the user it names (a headless one for the group \`freerdp-headless\`). Without root, and for other X11 desktops: the user unit, the folder in \`~/.local/opt/freerdp-host\` and its \`freerdp-shadow.service\` in \`~/.config/systemd/user/\`, then \`systemctl --user daemon-reload && systemctl --user enable --now freerdp-shadow.service\`. Install one or the other: both take 3388. Keep it on 127.0.0.1 and reach it over SSH (\`ssh -L 13388:127.0.0.1:3388 user@server\`); the login is the account whose session it is (README.txt) |
-          $linux_host_arm_row
-
-          The Linux client runs on glibc 2.34 and newer (RHEL 9, Debian 12, Ubuntu 22.04, Fedora 35 and newer) with PulseAudio's or PipeWire's libpulse; nothing else to install. The macOS client runs on macOS 12 and newer. Check a download: \`sha256sum -c --ignore-missing SHA256SUMS\`; its origin: \`gh attestation verify <file> -R $GITHUB_REPOSITORY\`. Each archive's MANIFEST lists what it was built from.
-
-          $install
-
-          The demo videos (\`xrdp-original-*.mp4\` with xrdp's upstream release as Debian 13 ships it, \`xrdp-gnome*.mp4\`, \`xrdp-kde.mp4\` with $xrdp_demo, \`grd-gnome.mp4\`, \`demo.json\`) are this build's web client and $xrdp_demo_short, recorded on throwaway servers: everything shown is synthetic. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."
+          HOST_LINUX="\`$linux_host\`" APP_LINUX="\`sdl3-freerdp-$tag-linux-x86_64.tar.xz\`" WEB="\`$(cd upload && ls freerdp-web-*.zip)\`"
+          FREERDP=$freerdp FREERDP_COMMIT=$freerdp_commit
+          DEMO_NOTE="The demo videos (\`xrdp-original-*.mp4\` with xrdp's upstream release as Debian 13 ships it, \`xrdp-gnome*.mp4\`, \`xrdp-kde.mp4\` with $xrdp_demo, \`grd-gnome.mp4\`, \`demo.json\`) are this build's web client and $xrdp_demo_short, recorded on throwaway servers: everything shown is synthetic. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."
+          export HOST_LINUX HOST_LINUX_ARM HOST_WINDOWS HOST_WINDOWS_ARM HOST_MAC WEB APP_LINUX APP_LINUX_ARM APP_WINDOWS APP_WINDOWS_ARM APP_MAC XRDP XRDP_NOTE MAC_NOTE NOTE FREERDP FREERDP_COMMIT DEMO_NOTE
+          printf '%s\n' "$install" > install.md
+          summary=$(build/release-front.sh "$tag" install.md)
           # shellcheck disable=SC2086 # no xrdp product without its packages
           notes=$(build/release-notes.sh "$summary" "${products[@]}" $xrdp_product "${host_products[@]}")$'\n\n'"<!-- kit-key: $key -->"
           LATEST=1 build/publish-prerelease.sh "$tag" "$title" "$notes" upload/*
