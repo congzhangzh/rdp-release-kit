@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261226.1: a client counts the logins a server closes right after they succeed, and stops after 1 at a first connection, 3 for a lost session.**
 - **Pins:** freerdp-web 20261226.1 (while the line is gone it says Reconnecting…, the log no longer covers the desktop, and a server that hangs up right after the login isn't asked again and again).
 - **20261225.8: over QUIC the server waits until the client has read why the session ended; a client reads a reason that has already arrived before it takes the line for lost.**
 - **Pins:** freerdp-web 20261225.8 (after a logout the page says so, forgets the password and doesn't connect again by itself).
@@ -42,6 +43,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261225.6 for the apps and the three servers (20261225.5 + 4).
 - **Pins:** FreeRDP 20261225.7 for the apps and the three servers (20261225.6 + 26).
 - **Pins:** FreeRDP 20261225.8 for the apps and the three servers (20261225.7 + 2).
+- **Pins:** FreeRDP 20261226.1 for the apps and the three servers (20261225.8 + 6).
 
 ## 2026-12-24
 
