@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261226.2: a login right after a logout waits for the old desktop's end; the pointer beside the black bars stays at the picture's edge.**
 - **Pins:** freerdp-web 20261226.2 (a late Allow in the browser's question is enough: the page connects once more by itself).
 - **A round is meant to be 5 to 7 minutes shorter** (a calculation from three measured rounds; not yet run). The page's login tests wait for the xrdp packages of Debian 13 only, which are a job of their own now (`xrdp-debian-13`); the Windows host is built from the start of the round, and only its tests wait for the web client (`windows-host-build`, `windows-host`); the longest recordings start first. No test was dropped or changed.
 - **A release needs only Linux x86_64 to be green; Windows, macOS and Linux ARM64 are optional.** A job of theirs that has no machine 2 minutes after it was queued is no longer waited for, and a system whose build or test failed stays out of the release, which then waits for a person's go; the notes name it (`build/optional-systems.py`, [docs/RELEASE.md](docs/RELEASE.md)). Every ARM64 job is now a job of its own (`<job>-arm64`), with the same steps. The per-round `xrdp-…` pre-release holds the x86_64 packages only; the ARM64 ones are in the release.
@@ -47,6 +48,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261225.7 for the apps and the three servers (20261225.6 + 26).
 - **Pins:** FreeRDP 20261225.8 for the apps and the three servers (20261225.7 + 2).
 - **Pins:** FreeRDP 20261226.1 for the apps and the three servers (20261225.8 + 6).
+- **Pins:** FreeRDP 20261226.2 for the apps and the three servers (20261226.1 + 7).
 
 ## 2026-12-24
 
