@@ -13,7 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
-- **README: what the project is now stands first.** The shadow server, the session manager, the web page and the app, with one command each for the server and the app; xrdp after them. Three sentences that were no longer true are gone or right again (the session manager starts desktops of its own; our FreeRDP carries changes of our own). The translations follow.
+- **README: what the project is now stands first.** The shadow server, the session manager, the web page and the app, with one command each for the server and the app; xrdp after them. Three sentences that were no longer true are gone or right again (the session manager starts desktops of its own; our FreeRDP carries changes of our own). The same in Chinese, Japanese and French.
 - **20261226.4: Linux server: a key no longer types on by itself while the line hangs, over QUIC.**
 - **20261226.3: GNOME: no crash when the desktop hangs up while a key goes up, and the clients hear how the session ended; Linux app: back about a second after a change of the network.**
 - **20261226.2: a login right after a logout waits for the old desktop's end; the pointer beside the black bars stays at the picture's edge.**

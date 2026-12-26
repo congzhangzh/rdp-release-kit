@@ -23,7 +23,7 @@ You don't have to download anything by hand: the two commands above bring the ri
 - **The files themselves:** [the latest release](https://github.com/congzhangzh/rdp-release-kit/releases/latest), with a table per system, the checksums, and how to check a file's origin.
 - **xrdp**, another way on Linux: [xrdp packages](#xrdp-packages).
 
-From the files: unpack the client for your platform and start `rdp-kit-client` (Windows:
+**To use the downloaded files directly:** unpack the client for your platform and start `rdp-kit-client` (Windows:
 double-click `rdp-kit-client.cmd`; macOS: double-click `RDP Kit Client.app` in the unpacked
 folder, and keep it there; macOS asks once whether to open an app downloaded from the internet): RDP Kit Client, a window to save and open
 connections; it brings its own Python and Tk, nothing to install. Its old name,

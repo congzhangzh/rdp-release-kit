@@ -2,16 +2,28 @@
 
 [English](README.md) · [日本語](README.ja.md) · **Français** · [中文](README.zh.md)
 
-Des versions reproductibles et portables de logiciels RDP libres, calées sur les
-étiquettes de version amont (le client web est une préversion, compilée à partir
-des pull requests amont tant qu'elles ne sont pas publiées). Il s'agit d'un kit
-de compilation communautaire non officiel : il n'est affilié ni au projet FreeRDP
-ni au projet xrdp, et il ne modifie aucun code source amont.
+**Vos propres ordinateurs, à portée de main : une seule solution FreeRDP, du serveur au navigateur.** Gratuite, open source, et dont les éléments sont faits pour fonctionner ensemble :
+
+- **Le serveur shadow** tourne sur l'ordinateur que vous voulez joindre : Linux, Windows ou Mac. Il montre le bureau de cet ordinateur, avec le son.
+- **Le gestionnaire de sessions (sesman)** ouvre un ordinateur Linux à tous ceux qui l'utilisent : un seul port, et chacun arrive sur son propre bureau. Si vous le souhaitez, il en démarre un quand personne n'est connecté : GNOME, KDE Plasma ou sway.
+- **La page web, [FreeRDP Web](https://congzhangzh.github.io/freerdp-web/),** c'est FreeRDP lui-même, qui tourne dans votre navigateur. Rien à installer là où vous êtes. Elle peut parler directement à notre serveur Linux ; pour Windows et Mac, il lui faut une petite passerelle.
+- **L'application, RDP Kit Client,** pour Linux, Windows et Mac : vos connexions enregistrées dans une seule fenêtre.
+
+Les quatre sont compilés à partir du même code source de FreeRDP. Deux commandes suffisent pour commencer : `uvx rdp-kit-server@latest install` sur l'ordinateur à joindre, `uvx rdp-kit-client@latest` là où vous êtes. **xrdp** est là aussi, comme autre solution sous Linux, avec son propre écran de connexion.
+
+Ceci est un projet communautaire indépendant. Il est construit sur [FreeRDP](https://github.com/FreeRDP/FreeRDP), mais ce n'est pas un projet officiel de FreeRDP ni de xrdp. Notre FreeRDP vient de [notre branche](https://github.com/congzhangzh/FreeRDP), dont les modifications sont en cours de proposition en amont. Chaque version est compilée publiquement, et l'origine de chaque fichier peut être vérifiée.
 
 ## Téléchargement
 
-**[La dernière version](https://github.com/congzhangzh/rdp-release-kit/releases/latest)** :
-la build la plus récente à avoir réussi tous les tests, nommée d'après sa date (`20261025.1`).
+Vous n'avez rien à télécharger à la main : les deux commandes ci-dessus apportent les bons fichiers.
+
+- **Le serveur :** `uvx rdp-kit-server@latest install`. Pour en savoir plus : [Serveur shadow](#serveur-shadow--partager-lécran-de-cet-ordinateur) et [le gestionnaire de sessions](README.md#the-session-manager-runs-as-root).
+- **La page web :** [ouvrez-la](https://congzhangzh.github.io/freerdp-web/). Comment se connecter : [freerdp-web](https://github.com/congzhangzh/freerdp-web#connect) (en anglais).
+- **L'application :** `uvx rdp-kit-client@latest`.
+- **Les fichiers eux-mêmes :** [la dernière version](https://github.com/congzhangzh/rdp-release-kit/releases/latest), avec un tableau par système, les sommes de contrôle et la façon de vérifier l'origine d'un fichier.
+- **xrdp,** une autre solution sous Linux : [les paquets xrdp](README.md#xrdp-packages).
+
+**Pour utiliser directement les fichiers téléchargés :**
 Décompressez le client pour votre plateforme et lancez `rdp-kit-client` (Windows :
 double-cliquez sur `rdp-kit-client.cmd` ; macOS : double-cliquez sur `RDP Kit Client.app` dans le dossier
 décompressé, et laissez-la dans ce dossier ; macOS demande une fois s'il faut ouvrir une app téléchargée sur Internet) : RDP Kit Client, une fenêtre pour enregistrer et ouvrir des
@@ -41,8 +53,8 @@ Le premier produit du kit, et le plus testé. Le serveur shadow de FreeRDP parta
 l'écran qu'un ordinateur affiche déjà, le bureau de la personne qui l'utilise, avec n'importe quel client RDP :
 les clients FreeRDP du kit et RDP Kit Client, FreeRDP Web dans un navigateur, ou la Connexion Bureau
 à distance de Windows. Il fonctionne comme VNC ou l'Assistance à distance, mais par RDP, avec l'image
-en AV1 4:2:0, encodée sur la carte graphique lorsqu'elle dispose d'un encodeur AV1. Il ne démarre
-pas de sessions propres ; pour cela, voir [xrdp](README.md#xrdp-packages).
+en AV1 4:2:0, encodée sur la carte graphique lorsqu'elle dispose d'un encodeur AV1. Sous Linux,
+le gestionnaire de sessions peut aussi démarrer un bureau pour chaque utilisateur ; voir [le gestionnaire de sessions](README.md#the-session-manager-runs-as-root).
 
 | | Windows (en premier) | Linux | macOS (Apple Silicon) |
 |---|---|---|---|
@@ -175,7 +187,7 @@ utilisé, par exemple : `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT
   aucun serveur RDP ne peut l'afficher (`sudo fdesetup authrestart` pour les redémarrages prévus). L'app LaunchAgent
   ne démarre qu'une fois que vous êtes connecté ; le daemon affiche la fenêtre de connexion.
 
-**Une session qui suit le client :** sous Linux avec GNOME, c'est le cas de la session sans écran du gestionnaire de sessions. Elle reçoit un écran pour chaque écran envoyé par le client (jusqu'à 16), à la taille de la fenêtre du client, et suit quand vous la redimensionnez. Sous GNOME 50 et plus récent, elle prend aussi l'échelle du client (1,0 avant). Branchez ou retirez un écran pendant la connexion : la session suit, et les fenêtres d'un écran retiré passent sur les autres. Pour les autres bureaux, utilisez un serveur qui démarre ses propres sessions : [xrdp](README.md#xrdp-packages), ou le Bureau à distance de Windows sur une édition Pro.
+**Une session qui suit le client :** sous Linux avec GNOME, c'est le cas de la session sans écran du gestionnaire de sessions. Elle reçoit un écran pour chaque écran envoyé par le client (jusqu'à 16), à la taille de la fenêtre du client, et suit quand vous la redimensionnez. Sous GNOME 50 et plus récent, elle prend aussi l'échelle du client (1,0 avant). Branchez ou retirez un écran pendant la connexion : la session suit, et les fenêtres d'un écran retiré passent sur les autres. Le gestionnaire de sessions peut aussi démarrer KDE Plasma et sway (voir « Choisir votre bureau »). Sous Windows, les sessions séparées sont celles du Bureau à distance de Windows, sur une édition Pro.
 
 **L'USB sur le serveur Linux (aperçu, pas encore essayé sur de vrais périphériques ; désactivé par défaut) :** un utilisateur connecté peut prêter un périphérique USB à cet ordinateur ; il y apparaît alors comme un périphérique branché. Pour l'autoriser, lancez ceci une fois en root : le serveur peut alors utiliser l'hôte USB virtuel du noyau (vhci-hcd).
 

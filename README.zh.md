@@ -2,14 +2,28 @@
 
 [English](README.md) · [日本語](README.ja.md) · [Français](README.fr.md) · **中文**
 
-开源 RDP 软件的可复现、可移植构建，固定在上游发布标签上（网页客户端是预览版，
-在上游 pull request 发布之前，由这些 pull request 构建）。这是一个非官方的社区构建套件：
-与 FreeRDP 和 xrdp 项目没有隶属关系，也不修改任何上游源码。
+**自己的电脑，触手可及：一套完整的 FreeRDP 方案，从服务器到浏览器**。免费、开源，各部分配合使用：
+
+- **Shadow server** 运行在你想连接的电脑上：Linux、Windows 或 Mac。它共享那台电脑自己的桌面，带声音。
+- **会话管理器**（sesman）让一台 Linux 电脑可以供它的每个用户使用：只用一个端口，每个人都进入自己的桌面。如果你愿意，没有人登录时它也能启动一个桌面：GNOME、KDE Plasma 或 sway。
+- **网页** [FreeRDP Web](https://congzhangzh.github.io/freerdp-web/) 就是在你的浏览器里运行的 FreeRDP。你这边什么都不用安装。它可以直接连接我们的 Linux 服务器；连接 Windows 和 Mac 时，需要一个小网关。
+- **应用 RDP Kit Client** 用于 Linux、Windows 和 Mac：把你保存的连接放在一个窗口里。
+
+这四个部分都由同一份 FreeRDP 源码构建。从两条命令开始：在你想连接的电脑上运行 `uvx rdp-kit-server@latest install`，在你面前的电脑上运行 `uvx rdp-kit-client@latest`。这里也有 **xrdp**，它是 Linux 上的另一种方式，有自己的登录界面。
+
+这是一个独立的社区项目。它基于 [FreeRDP](https://github.com/FreeRDP/FreeRDP) 构建，但不是 FreeRDP 或 xrdp 的官方项目。我们的 FreeRDP 来自[我们的分支](https://github.com/congzhangzh/FreeRDP)，其中的修改正在陆续提交给上游。每个版本都公开构建，每个文件的来源都可以核实。
 
 ## 下载
 
-**[最新发布版](https://github.com/congzhangzh/rdp-release-kit/releases/latest)**：
-通过了全部测试的最新构建，以日期命名（`20261025.1`）。
+不需要手动下载任何东西：上面的两条命令会取来合适的文件。
+
+- **服务器**：`uvx rdp-kit-server@latest install`。详见 [Shadow server](#shadow-server共享这台电脑自己的屏幕)和[会话管理器](README.md#the-session-manager-runs-as-root)。
+- **网页**：[打开它](https://congzhangzh.github.io/freerdp-web/)。连接方法见 [freerdp-web](https://github.com/congzhangzh/freerdp-web#connect)（英文）。
+- **应用**：`uvx rdp-kit-client@latest`。
+- **文件本身**：[最新发布版](https://github.com/congzhangzh/rdp-release-kit/releases/latest)，其中有每个系统的表格、校验和，以及核实文件来源的方法。
+- **xrdp**，Linux 上的另一种方式：[xrdp 软件包](README.md#xrdp-packages)。
+
+**直接使用下载的文件**：
 解压适合你平台的客户端，然后启动 `rdp-kit-client`（Windows：双击 `rdp-kit-client.cmd`；
 macOS：双击解压后文件夹里的 `RDP Kit Client.app`，并让它留在那个文件夹里；macOS 会问一次是否打开从互联网下载的应用），即 RDP Kit Client，一个用来保存和打开连接的窗口；
 它自带 Python 和 Tk，无需安装任何东西。旧名 `freerdp-tk`（`freerdp-tk.cmd`、`freerdp-tk.command`）仍然可用：
@@ -36,8 +50,8 @@ macOS：双击解压后文件夹里的 `RDP Kit Client.app`，并让它留在那
 也就是正在使用它的人的桌面，任何 RDP 客户端都可以连接：
 本套件的 FreeRDP 客户端和 RDP Kit Client、浏览器中的 FreeRDP Web，或 Windows 自带的远程桌面连接。
 它的用法类似 VNC 或远程协助，但走的是 RDP，画面采用 AV1 4:2:0，
-如果显卡带有 AV1 编码器，就在显卡上编码。它不会自己启动会话；
-需要这个功能的话，请看 [xrdp](README.md#xrdp-packages)。
+如果显卡带有 AV1 编码器，就在显卡上编码。在 Linux 上，
+会话管理器还可以为每个用户启动一个桌面，见[会话管理器](README.md#the-session-manager-runs-as-root)。
 
 | | Windows（优先） | Linux | macOS（Apple Silicon） |
 |---|---|---|---|
@@ -166,7 +180,7 @@ sdl-freerdp /v:127.0.0.1:13388 /u:user
 - **开启了 FileVault 的 Mac 重启后**，会在 macOS 启动之前显示磁盘解锁界面：任何 RDP 服务器都无法显示它
   （计划内的重启用 `sudo fdesetup authrestart`）。LaunchAgent 应用要在你登录之后才启动；守护进程会显示登录窗口。
 
-**跟随客户端的会话：**在装有 GNOME 的 Linux 上，会话管理器的无头会话就是这样。客户端发来几个显示器，它就有几个（最多 16 个），大小跟客户端的窗口一致，调整窗口大小时也会跟着变；在 GNOME 50 及更新版本上还会使用客户端的缩放比例（更早的版本为 1.0）。连接期间拔掉或插上显示器，会话会跟着变化；被拔掉的显示器上的窗口会移到其他显示器上。其他桌面请使用能自己启动会话的服务器：[xrdp](README.md#xrdp-packages)，或 Pro 版 Windows 自带的远程桌面。
+**跟随客户端的会话：**在装有 GNOME 的 Linux 上，会话管理器的无头会话就是这样。客户端发来几个显示器，它就有几个（最多 16 个），大小跟客户端的窗口一致，调整窗口大小时也会跟着变；在 GNOME 50 及更新版本上还会使用客户端的缩放比例（更早的版本为 1.0）。连接期间拔掉或插上显示器，会话会跟着变化；被拔掉的显示器上的窗口会移到其他显示器上。会话管理器也能启动 KDE Plasma 和 sway（见“选择你的桌面”）。在 Windows 上，独立的会话由 Windows 自带的远程桌面提供，需要 Pro 版。
 
 **Linux 服务器上的 USB（预览，尚未在真实设备上试过；默认关闭）：** 已连接的用户可以把一个 USB 设备借给这台电脑，它会像插在本机上一样出现。要允许它，请以 root 身份运行一次下面的命令：它让服务器可以使用内核的虚拟 USB 主机（vhci-hcd）。
 
