@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261226.4: Linux server: a key no longer types on by itself while the line hangs, over QUIC.**
 - **20261226.3: GNOME: no crash when the desktop hangs up while a key goes up, and the clients hear how the session ended; Linux app: back about a second after a change of the network.**
 - **20261226.2: a login right after a logout waits for the old desktop's end; the pointer beside the black bars stays at the picture's edge.**
 - **Pins:** freerdp-web 20261226.2 (a late Allow in the browser's question is enough: the page connects once more by itself).
@@ -51,6 +52,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261226.1 for the apps and the three servers (20261225.8 + 6).
 - **Pins:** FreeRDP 20261226.2 for the apps and the three servers (20261226.1 + 7).
 - **Pins:** FreeRDP 20261226.3 for the apps and the three servers (20261226.2 + 7).
+- **Pins:** FreeRDP 20261226.4 for the apps and the three servers (20261226.3 + 2).
 
 ## 2026-12-24
 
