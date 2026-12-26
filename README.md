@@ -2,17 +2,28 @@
 
 **English** · [日本語](README.ja.md) · [Français](README.fr.md) · [中文](README.zh.md)
 
-Reproducible, portable builds of open-source RDP software, pinned to
-upstream release tags (the web client is a preview, built from upstream pull
-requests until they are released). This is an unofficial community build
-kit: it is not affiliated with the FreeRDP or xrdp projects, and it changes
-no upstream source.
+**Your own computers, within reach: one FreeRDP solution, from the server to the browser.** Free, open source, and made to work together:
+
+- **The shadow server** runs on the computer you want to reach: Linux, Windows or Mac. It shows that computer's own desktop, with sound.
+- **The session manager (sesman)** makes a Linux computer ready for everybody who uses it: one port, and each person lands in their own desktop. If you like, it starts one when nobody is logged in: GNOME, KDE Plasma or sway.
+- **The web page, [FreeRDP Web](https://congzhangzh.github.io/freerdp-web/),** is FreeRDP itself, running in your browser. Nothing to install where you sit. It can talk straight to our Linux server; for Windows and Mac it needs a small gateway.
+- **The app, RDP Kit Client,** for Linux, Windows and Mac: your saved connections in one window.
+
+All four are built from the same FreeRDP source. Start with two commands: `uvx rdp-kit-server@latest install` on the computer you want to reach, `uvx rdp-kit-client@latest` where you sit. **xrdp** is here too, as another way on Linux, with its own login screen.
+
+This is an independent community project. It is built on [FreeRDP](https://github.com/FreeRDP/FreeRDP), but it is not an official FreeRDP or xrdp project. Our FreeRDP comes from [our branch](https://github.com/congzhangzh/FreeRDP), whose changes are on their way upstream. Every version is built in public, and each file's origin can be checked.
 
 ## Download
 
-**[The latest release](https://github.com/congzhangzh/rdp-release-kit/releases/latest)**:
-the newest build that passed every test, named by its date (`20261025.1`).
-Unpack the client for your platform and start `rdp-kit-client` (Windows:
+You don't have to download anything by hand: the two commands above bring the right files.
+
+- **The server:** `uvx rdp-kit-server@latest install`. More in [Shadow server](#shadow-server-share-this-computers-own-screen) and [The session manager](#the-session-manager-runs-as-root).
+- **The web page:** [open it](https://congzhangzh.github.io/freerdp-web/). How to connect: [freerdp-web](https://github.com/congzhangzh/freerdp-web#connect).
+- **The app:** `uvx rdp-kit-client@latest`.
+- **The files themselves:** [the latest release](https://github.com/congzhangzh/rdp-release-kit/releases/latest), with a table per system, the checksums, and how to check a file's origin.
+- **xrdp**, another way on Linux: [xrdp packages](#xrdp-packages).
+
+From the files: unpack the client for your platform and start `rdp-kit-client` (Windows:
 double-click `rdp-kit-client.cmd`; macOS: double-click `RDP Kit Client.app` in the unpacked
 folder, and keep it there; macOS asks once whether to open an app downloaded from the internet): RDP Kit Client, a window to save and open
 connections; it brings its own Python and Tk, nothing to install. Its old name,
@@ -43,8 +54,9 @@ The kit's first product, and its most tested one. FreeRDP's shadow server shares
 screen a computer already shows, the desktop of whoever is at it, with any RDP client:
 the kit's FreeRDP clients and RDP Kit Client, FreeRDP Web in a browser, or Windows' own Remote
 Desktop Connection. It works like VNC or Remote Assistance, but over RDP, with the picture
-in AV1 4:2:0, encoded on the graphics card where it has an AV1 encoder. It doesn't start
-sessions of its own; for that, see [xrdp](#xrdp-packages).
+in AV1 4:2:0, encoded on the graphics card where it has an AV1 encoder. On Linux, the
+session manager can also start a desktop for each user; see
+[The session manager](#the-session-manager-runs-as-root).
 
 | | Windows (first) | Linux | macOS (Apple Silicon) |
 |---|---|---|---|
@@ -184,7 +196,7 @@ in use, e.g. `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT (hardware, 
   server can show it (`sudo fdesetup authrestart` for planned restarts). The LaunchAgent app starts
   only once you've logged in; the daemon shows the login window.
 
-**A session that follows the client:** on Linux with GNOME, the session manager's headless session does. It gets one monitor for each monitor the client sends (up to 16), at the size of the client's window, and follows when you resize it. On GNOME 50 and newer it also takes the client's scale (1.0 on older ones). Unplug or add a monitor while connected and the session follows; windows on a monitor that went away move to the others. For other desktops, use a server that starts sessions of its own: [xrdp](#xrdp-packages), or Windows' own Remote Desktop on a Pro edition.
+**A session that follows the client:** on Linux with GNOME, the session manager's headless session does. It gets one monitor for each monitor the client sends (up to 16), at the size of the client's window, and follows when you resize it. On GNOME 50 and newer it also takes the client's scale (1.0 on older ones). Unplug or add a monitor while connected and the session follows; windows on a monitor that went away move to the others. The session manager can start KDE Plasma and sway too (see "Choose your desktop"). On Windows, sessions of their own are Windows' own Remote Desktop, on a Pro edition.
 
 **USB on the Linux server (preview, not yet tried on real devices; off by default):** a connected user can lend a USB device to this computer; it then appears here like a plugged-in device. To allow it, run this once as root: it lets the server use the kernel's virtual USB host (vhci-hcd).
 
