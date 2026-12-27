@@ -14,6 +14,8 @@ Optional, off unless you install it (see "The session manager" below; it runs as
   bin/freerdp-shadow-sesman      one port for every user of this computer: each
                                  connection goes to the GNOME session of the user it names
   freerdp-shadow-sesman.service  its systemd system unit, on 127.0.0.1:3388
+  bin/freerdp-session-hub        reach this computer by an ID of nine digits, through a hub
+                                 of your own (a preview); `uvx rdp-kit-server hub` runs it
 
 One server for two kinds of desktop; it takes, at start, the first that finds a monitor:
 

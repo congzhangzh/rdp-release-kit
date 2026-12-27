@@ -37,6 +37,21 @@ STAGE=$WORK/stage
 . "$KIT/build/quic.sh"
 # QUIC in the Linux host and client (build/quic.sh)
 quic_setup on
+# the session hub (freerdp-session-hub, connect by ID; Linux only for now): one program beside the
+# server's and the app's, in both archives. It needs ngtcp2, so it goes with QUIC. Nothing starts it
+[ -z "$QUIC" ] || QUIC_OPTS+=(-DWITH_SESSION_HUB=ON)
+# add_session_hub <package dir> <libraries it may need besides glibc>: from the build into bin/
+add_session_hub() {
+    local f
+    [ -n "$QUIC" ] || return 0
+    f=$(find "$STAGE" -type f -name freerdp-session-hub -perm -u+x | head -1)
+    [ -n "$f" ] || { echo "no freerdp-session-hub in the build (WITH_SESSION_HUB, log/freerdp.log)" >&2; return 1; }
+    cp "$f" "$1/bin/"
+    strip --strip-debug "$1/bin/freerdp-session-hub"
+    "$KIT/build/check-portable.sh" "$1/bin/freerdp-session-hub" 2.34 "$2"
+    grep -a -q -F "freerdp-session-hub join <folder>" "$1/bin/freerdp-session-hub" ||
+        { echo "freerdp-session-hub: no join in it" >&2; return 1; }
+}
 export PKG_CONFIG_PATH=$DEPS/lib/pkgconfig:$DEPS/lib64/pkgconfig
 export CFLAGS="-O2 -fPIC"
 export CXXFLAGS="-O2 -fPIC"
@@ -390,6 +405,7 @@ if [ -n "${HOST:-}" ]; then
         strip --strip-debug "$PKG/bin/$tool"
         "$KIT/build/check-portable.sh" "$PKG/bin/$tool" 2.34 "$HOST_LIBS"
     done
+    add_session_hub "$PKG" "$HOST_LIBS"
     # the unit logs with WLOG_APPENDER=journald: WinPR's journald appender must be
     # in it (before FreeRDP#14029 WITH_SYSTEMD=ON left it out without a word).
     # -W: names not cut short; grep without -q reads it all (pipefail)
@@ -713,6 +729,7 @@ rm -rf "$WORK/pkg"
 mkdir -p "$PKG/bin" "$PKG/licenses"
 cp "$STAGE/opt/freerdp/bin/sdl-freerdp" "$PKG/bin/"
 strip --strip-debug "$PKG/bin/sdl-freerdp"
+add_session_hub "$PKG" ""
 # the camera's V4L2 backend is in the client
 grep -a -q -F "rdpecam-v4l.client" "$PKG/bin/sdl-freerdp" ||
     { echo "freerdp: no rdpecam V4L2 backend in sdl-freerdp" >&2; exit 1; }

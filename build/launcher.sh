@@ -92,6 +92,7 @@ FreeRDP ${VERSION[freerdp]} for $label $arch, from rdp-release-kit
 Run ./rdp-kit-client: a window to save and open connections.
 freerdp-tk (the old name) still works and starts rdp-kit-client.
 Or run the client yourself:  bin/sdl-freerdp /v:server /u:user
+Reach a computer by its ID, through a hub of your own:  ./rdp-kit-client hub
 
 Everything it needs is in this folder (Python with Tk included).
 MANIFEST lists what it was built from; licenses/ has every licence.
