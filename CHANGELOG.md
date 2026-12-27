@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261227.2: Linux server with QUIC: a QUIC connection starts the desktop after a restart or a logout, after a good login only; the app says what to do when a new computer does not answer over QUIC only.**
 - **20261227.1: a session hub of your own, a preview for Linux: reach a computer by an ID or a name; Linux server without QUIC and UDP: the desktop comes about 3 seconds sooner; the app's certificate question names the server.**
 - **20261226.5: Linux server: GNOME that the session manager starts without a graphics card draws in one thread, against one cause of a crash; a key no longer types on and on while the line hangs, over TCP too.**
 - **README: what the project is now stands first.** The shadow server, the session manager, the web page and the app, with one command each for the server and the app; xrdp after them. Three sentences that were no longer true are gone or right again (the session manager starts desktops of its own; our FreeRDP carries changes of our own). The same in Chinese, Japanese and French.
@@ -58,6 +59,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261226.4 for the apps and the three servers (20261226.3 + 2).
 - **Pins:** FreeRDP 20261226.5 for the apps and the three servers (20261226.4 + 2).
 - **Pins:** FreeRDP 20261227.1 for the apps and the three servers (20261226.5 + 15).
+- **Pins:** FreeRDP 20261227.2 for the apps and the three servers (20261227.1 + 15).
 
 ## 2026-12-24
 
