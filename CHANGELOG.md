@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261228.1: Linux server: the session manager can start Soul, a small desktop, for a user who chooses it.**
 - **20261227.2: Linux server with QUIC: a QUIC connection starts the desktop after a restart or a logout, after a good login only; the app says what to do when a new computer does not answer over QUIC only.**
 - **20261227.1: a session hub of your own, a preview for Linux: reach a computer by an ID or a name; Linux server without QUIC and UDP: the desktop comes about 3 seconds sooner; the app's certificate question names the server.**
 - **20261226.5: Linux server: GNOME that the session manager starts without a graphics card draws in one thread, against one cause of a crash; a key no longer types on and on while the line hangs, over TCP too.**
@@ -60,6 +61,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261226.5 for the apps and the three servers (20261226.4 + 2).
 - **Pins:** FreeRDP 20261227.1 for the apps and the three servers (20261226.5 + 15).
 - **Pins:** FreeRDP 20261227.2 for the apps and the three servers (20261227.1 + 15).
+- **Pins:** FreeRDP 20261228.1 for the apps and the three servers (20261227.2 + 1).
 
 ## 2026-12-24
 
