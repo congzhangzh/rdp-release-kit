@@ -52,8 +52,8 @@ jobs:
         server: [xrdp-kde, xrdp, gnome, xrdp-gnome, xrdp-gnome-screens, client-release, client-uvx]
     runs-on: ubuntu-24.04
     # KDE, the two screens' demo and RDP Kit Client's are new here: their videos
-    # join once they record, the others publish without them
-    continue-on-error: ${{ matrix.server == 'xrdp-kde' || matrix.server == 'xrdp-gnome-screens' || startsWith(matrix.server, 'client-') }}
+    # join once they record, the others publish without them. xrdp's never hold a release
+    continue-on-error: ${{ startsWith(matrix.server, 'xrdp') || startsWith(matrix.server, 'client-') }}
     steps:
       - uses: actions/checkout@v7
         with:
