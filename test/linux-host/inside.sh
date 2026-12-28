@@ -72,7 +72,7 @@ soak() {
     printf '[Service]\nEnvironment=FREERDP_SHADOW_GFX_STATS_PERIOD=5 FREERDP_SHADOW_SOUND_DELAY_LOG=10\n' \
         > /etc/systemd/system/freerdp-shadow-sesman.service.d/soak.conf
     systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
-    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    as_other "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
     for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
     before=$(other_shadow | wc -l)
     USER_=other PASS_=other-pw connect soak /gfx:AV2:off /sound:sys:fake /dynamic-resolution
@@ -124,7 +124,7 @@ soak() {
     record "soak: sound delay, the worst line: $(grep -oE 'max [0-9]+' "$OUT/soak-server.log" | sort -k2 -n | tail -1)"
     rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/soak.conf
     systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
-    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    as_other "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
 }
 
 listeners() { awk -v port=":${1:-0D3C}\$" '$4 == "0A" && $2 ~ port { print $2 }' /proc/net/tcp /proc/net/tcp6; }
@@ -558,7 +558,7 @@ gnome_pick() {
         record "gnome-pick: the client has no /server-screens (older than 4b), nothing to pick"
         return
     fi
-    as "systemctl --user stop freerdp-sesman-shadow.service gnome-shell-test.service" >> "$OUT/units.log" 2>&1
+    as "systemctl --user stop freerdp-sesman-shadow-gnome.service gnome-shell-test.service" >> "$OUT/units.log" 2>&1
     as "systemd-run --user --unit=gnome-shell-pick --setenv=XDG_SESSION_TYPE=wayland \
         gnome-shell --headless --unsafe-mode --virtual-monitor 1280x800 --virtual-monitor 1024x768" >> "$OUT/units.log" 2>&1
     for _ in $(seq 90); do has_name org.gnome.Mutter.RemoteDesktop && break; sleep 1; done
@@ -617,7 +617,7 @@ gnome_some() {
         record "gnome-some: the client has no /server-screens (older than 4b), nothing to pick"
         return
     fi
-    as "systemctl --user stop freerdp-sesman-shadow.service gnome-shell-test.service gnome-shell-pick.service" >> "$OUT/units.log" 2>&1
+    as "systemctl --user stop freerdp-sesman-shadow-gnome.service gnome-shell-test.service gnome-shell-pick.service" >> "$OUT/units.log" 2>&1
     as "systemd-run --user --unit=gnome-shell-some --setenv=XDG_SESSION_TYPE=wayland \
         gnome-shell --headless --unsafe-mode --virtual-monitor 1280x800 --virtual-monitor 1024x768 \
         --virtual-monitor 1024x768" >> "$OUT/units.log" 2>&1
@@ -1045,7 +1045,7 @@ monitors_outlive() {
         '[ "$gone" = 0 ] && [ "$made" = 0 ] && [ "$kept" -ge 5 ]' \
         "$gone gone, $made made, $kept kept; $(grep -oE 'Reset Graphics [0-9]+x[0-9]+, [0-9]+ monitor' "$OUT/monitors-again-5.wlog" 2> /dev/null | tail -1)"
     # a new server, as after an update (sesman stops a replaced one and starts it again)
-    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    as_other "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
     sleep 2
     before=$($log | wc -l)
     again monitors-restart
@@ -1146,7 +1146,7 @@ monitors_sway() {
     # has the three monitors of the reconnects, and a client that connects with fewer keeps the
     # session's (FreeRDP release-20261212.5: windows keep their monitors), so this one-screen
     # client would see those three scaled, not a monitor of its own (run 48990784648)
-    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    as_other "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
     sleep 2
     before=$($log | wc -l)
     USER_=other PASS_=other-pw connect scale /gfx:AV2:off /size:2560x1600 /scale-desktop:200
@@ -1556,7 +1556,7 @@ if [ "$MODE" = gnome ]; then
         && cp /opt/freerdp-host/freerdp-shadow-sesman.service /etc/systemd/system/ \
         && systemctl daemon-reload && systemctl enable --now freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
     sesman() { journalctl -u freerdp-shadow-sesman -o cat --no-pager 2> /dev/null; }
-    sesman_shadow() { as "journalctl --user -u freerdp-sesman-shadow -o cat --no-pager" 2> /dev/null; }
+    sesman_shadow() { as "journalctl --user -u freerdp-sesman-shadow-gnome -o cat --no-pager" 2> /dev/null; }
     for _ in $(seq 30); do sesman | grep -q "listening on" && break; sleep 1; done
     check "sesman: the system unit runs, on 127.0.0.1:3388 only (0D3C)" \
         '[ "$(systemctl show freerdp-shadow-sesman -p ActiveState --value)" = active ] && [ "$(listeners)" = "0100007F:0D3C" ]' \
@@ -1585,7 +1585,7 @@ if [ "$MODE" = gnome ]; then
         'refused_said sesman-badpw' "exit $RC_"
     # an update, as a package makes one: a new file renamed over the running server.
     # The next connection gets a new server, in the same GNOME
-    shadow_pid() { as "systemctl --user show -p MainPID --value freerdp-sesman-shadow.service" 2> /dev/null; }
+    shadow_pid() { as "systemctl --user show -p MainPID --value freerdp-sesman-shadow-gnome.service" 2> /dev/null; }
     shell_pid() { pgrep -u tester -o -x gnome-shell; }
     connect sesman-before /gfx:AV2:off
     sleep 8
@@ -1621,7 +1621,7 @@ if [ "$MODE" = gnome ]; then
     fi
     sed -i "s|bin/freerdp-shadow-sesman --bind|bin/freerdp-shadow-sesman ${tcpcc}--udp --bind|" \
         /etc/systemd/system/freerdp-shadow-sesman.service
-    as "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    as "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
     { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
     for _ in $(seq 30); do sesman | grep -q "relayed to each user's shadow server" && break; sleep 1; done
     SESMAN_PID=$(systemctl show freerdp-shadow-sesman -p MainPID --value)
@@ -1700,7 +1700,7 @@ if [ "$MODE" = gnome ]; then
     check "quic: the session manager offers --quic, the client /quic" \
         '/opt/freerdp-host/bin/freerdp-shadow-sesman --help 2>&1 | grep -q -- "--quic" && "$CLIENT" --help 2>&1 | grep -q -- "/quic"'
     sed -i "s|bin/freerdp-shadow-sesman |bin/freerdp-shadow-sesman --quic |" /etc/systemd/system/freerdp-shadow-sesman.service
-    as "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    as "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
     { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
     for _ in $(seq 30); do sesman | grep -q "QUIC: on UDP" && break; sleep 1; done
     check "quic: the session manager relays QUIC on its UDP port 3388, no other" \
@@ -1758,7 +1758,7 @@ if [ "$MODE" = gnome ]; then
     as "pkill -x foot"
     # back as before for what follows
     sed -i "s|bin/freerdp-shadow-sesman --quic |bin/freerdp-shadow-sesman |" /etc/systemd/system/freerdp-shadow-sesman.service
-    as "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    as "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
     { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
 
     gnome_pick
@@ -1767,9 +1767,9 @@ if [ "$MODE" = gnome ]; then
     # its own. tester's GNOME stops first: a rootless podman counts every
     # container's inotify instances against one host user (128), too few for two
     groupadd -f freerdp-headless && usermod -aG freerdp-headless other
-    as "systemctl --user stop freerdp-sesman-shadow.service gnome-shell-test.service" >> "$OUT/units.log" 2>&1
+    as "systemctl --user stop freerdp-sesman-shadow-gnome.service gnome-shell-test.service" >> "$OUT/units.log" 2>&1
     OTHER_UID=$(id -u other)
-    other_shadow() { journalctl _UID="$OTHER_UID" _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service -o cat --no-pager 2> /dev/null; }
+    other_shadow() { journalctl _UID="$OTHER_UID" _SYSTEMD_USER_UNIT=freerdp-sesman-shadow-gnome.service -o cat --no-pager 2> /dev/null; }
     as_other() { su other -s /bin/bash -c "export XDG_RUNTIME_DIR=/run/user/$OTHER_UID \
         DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$OTHER_UID/bus WAYLAND_DISPLAY=wayland-0; cd; $*"; }
     # the image has no gnome-software: an entry of its name that leaves a mark stands in
@@ -1913,7 +1913,7 @@ if [ "$MODE" = gnome ]; then
         "$(systemctl show -p ExecStart --value freerdp-shadow-sesman.service | sed -E 's/.*argv\[\]=([^;]*);.*/\1/') /log-level:INFO /log-filters:com.freerdp.server.shadow.input:DEBUG,com.freerdp.server.shadow.frames:DEBUG" \
         > /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
     systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
-    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    as_other "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
     for _ in $(seq 30); do [ -n "$(listeners)" ] && break; sleep 1; done
     Xvfb :98 -noreset -screen 0 1920x1080x24 > "$OUT/xvfb-client-typing.log" 2>&1 &
     typxpid=$!
@@ -1971,7 +1971,7 @@ if [ "$MODE" = gnome ]; then
     record "typing beside a playing video, where a frame's time went (Mutter, median/P90): $(python3 /t/timing.py "$OUT/typing-server.log" 2>&1)"
     rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
     systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
-    as_other "systemctl --user stop freerdp-sesman-shadow.service" >> "$OUT/units.log" 2>&1
+    as_other "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
     sesman > "$OUT/sesman.log"
     sesman_shadow > "$OUT/sesman-shadow.log"
     other_shadow > "$OUT/sesman-shadow-other.log"

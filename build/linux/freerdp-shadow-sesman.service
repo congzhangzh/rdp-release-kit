@@ -6,7 +6,7 @@
 # first packet of each connection, the user it names (Cookie: mstshash=), and
 # hands the connection to the shadow server of that user's GNOME session,
 # which it starts in the user's own systemd manager
-# (systemctl --user status freerdp-sesman-shadow). It never sees a password:
+# (systemctl --user status 'freerdp-sesman-shadow-*'). It never sees a password:
 # TLS and the login (PAM, the session's owner only) happen in that shadow
 # server. A user with no GNOME session gets a headless one if they are in the
 # group freerdp-headless (sudo groupadd -f freerdp-headless; sudo usermod -aG

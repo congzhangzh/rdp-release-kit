@@ -117,7 +117,7 @@ Both listen on 3388: install one or the other.
 
 **Screens on the server:** with virtual screens on GNOME, each connection chooses what happens to the session's screens: Auto, Make new screens, or Keep the server's (`/screens-on-server:auto|make|keep`; in RDP Kit Client: Screens on the server). Make new screens removes the extra ones; their windows move to the screens that stay. The screens belong to the device that made them: a second device doesn't change them while the first is connected.
 
-**Choose your desktop:** a session the session manager starts for you is GNOME unless you choose another: write `plasma`, `sway` (or `gnome`) in the file `~/.config/freerdp/sesman/desktop` (`mkdir -p ~/.config/freerdp/sesman && echo plasma > ~/.config/freerdp/sesman/desktop`), and your next new session uses it. **KDE Plasma** (KWin 6.8 or newer) has the picture, keys and pointer, resizing and several monitors, the clipboard (text both ways; with our Linux app also files both ways, and pictures you copy in the session), sound, your shared drives, and reconnecting to the same session. With KDE, the main monitor's desktop can come out a little smaller than your window: up to 7 pixels narrower and 1 pixel shorter, and that thin edge stays black. Without a GPU, KWin draws in software through `/dev/udmabuf`, and your account must be able to open it: `ls -l /dev/udmabuf` shows its group (often `kvm`); add yourself with `sudo usermod -aG kvm $USER` (that group's name), then sign out and in again.
+**Choose your desktop:** a session the session manager starts for you is GNOME unless you choose another: write `plasma`, `sway`, `soul` (or `gnome`) in the file `~/.config/freerdp/sesman/desktop` (`mkdir -p ~/.config/freerdp/sesman && echo plasma > ~/.config/freerdp/sesman/desktop`), and your next new session uses it. **[Soul](https://github.com/congzhangzh/soul-desktop)**, a small desktop written in Python, is installed for your own account (`~/.local/bin/soul`) and starts beside a desktop you already have. **KDE Plasma** (KWin 6.8 or newer) has the picture, keys and pointer, resizing and several monitors, the clipboard (text both ways; with our Linux app also files both ways, and pictures you copy in the session), sound, your shared drives, and reconnecting to the same session. With KDE, the main monitor's desktop can come out a little smaller than your window: up to 7 pixels narrower and 1 pixel shorter, and that thin edge stays black. Without a GPU, KWin draws in software through `/dev/udmabuf`, and your account must be able to open it: `ls -l /dev/udmabuf` shows its group (often `kvm`); add yourself with `sudo usermod -aG kvm $USER` (that group's name), then sign out and in again.
 
 **sway** (1.12 or newer): write `sway` in the same file. It has the picture, keys and pointer, resizing and several monitors, the clipboard (text both ways; with our Linux app also files both ways, and pictures you copy in the session), sound, your shared drives, and reconnecting to the same session. Your own computer draws the mouse pointer, as on GNOME and KDE, so it stays sharp and follows your hand; with an older sway it can be part of the picture. Other compositors built on wlroots may work too, with one monitor, but only sway is tested. Not yet: unlocking a locked desktop with your RDP login.
 
@@ -604,8 +604,8 @@ own GNOME session, without the user unit; it is the way to install the Linux
 host on GNOME. **It runs as root**, as a system service on 127.0.0.1:3388 (the
 user unit's port too: install one or the other). It reads the client's first packet only (the user it
 names, `Cookie: mstshash=<user>`), finds that user's GNOME Shell, starts the
-shadow server in the user's own systemd manager (`freerdp-sesman-shadow`, on a
-socket in `/run/user/<uid>`) unless it runs already, drops to the user and
+shadow server in the user's own systemd manager (`freerdp-sesman-shadow-gnome`, one for each
+desktop, on a socket in `/run/user/<uid>`) unless it runs already, drops to the user and
 relays the connection. It never sees a password: TLS and the login stay in
 the shadow server (PAM, the session's owner only). A user with no GNOME
 session gets a headless GNOME Shell with a monitor of its own if they are in
@@ -631,7 +631,7 @@ sudo systemctl enable --now freerdp-shadow-sesman.service
 
 Reach it over SSH (`ssh -N -L 13388:127.0.0.1:3388 user@server`),
 log in with your own account. Its log: `sudo journalctl -u freerdp-shadow-sesman`;
-the shadow server's: `journalctl --user -u freerdp-sesman-shadow`. Remove it with
+the shadow server's: `journalctl --user -u 'freerdp-sesman-shadow-*'`. Remove it with
 `sudo systemctl disable --now freerdp-shadow-sesman.service`, then delete
 `/etc/systemd/system/freerdp-shadow-sesman.service` and `/opt/freerdp-host`.
 

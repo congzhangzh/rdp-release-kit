@@ -119,7 +119,7 @@ a port of its own, never 3389). For each
 connection it reads the client's first packet and nothing else, takes the user it names
 (the client's user name, "Cookie: mstshash=<user>"), finds that user's GNOME Shell, starts
 the shadow server in the user's own systemd manager if it is not running yet (the unit
-freerdp-sesman-shadow, on a socket in /run/user/<uid>), drops to the user and hands the
+freerdp-sesman-shadow-gnome, one for each desktop, on a socket in /run/user/<uid>), drops to the user and hands the
 connection over. It never sees a password: TLS and the login (PAM, the session's owner only)
 happen in that shadow server, as with the user unit. A user with no GNOME session gets a
 headless one if they are in the group freerdp-headless (below), and is refused otherwise.
@@ -155,7 +155,7 @@ Connect as with the user unit, through SSH, to port 3388:
 
 then a client to 127.0.0.1:13388 with your own user name and password. Its log:
 sudo journalctl -u freerdp-shadow-sesman (who connects, to whose session); the shadow
-server's own lines are in your journal, journalctl --user -u freerdp-sesman-shadow.
+server's own lines are in your journal, journalctl --user -u 'freerdp-sesman-shadow-*'.
 
 Headless sessions: a user of the group freerdp-headless who has no GNOME session gets a
 headless GNOME Shell, with a monitor of its own (1920x1080; --headless-size in the unit's

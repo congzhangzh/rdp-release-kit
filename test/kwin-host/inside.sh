@@ -355,7 +355,7 @@ systemd-run --unit=kit-sesman-own -p StandardOutput=append:"$OUT/sesman-own.log"
     -p StandardError=append:"$OUT/sesman-own.log" /opt/kwin-shadow/sbin/freerdp-shadow-sesman --bind 127.0.0.1 --port 3392 \
     -- /log-level:INFO >> "$OUT/systemd-run.log" 2>&1
 for _ in $(seq 20); do grep -q "listening on" "$OUT/sesman-own.log" 2> /dev/null && break; sleep 1; done
-ownshadow() { journalctl _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service _UID=1000 -o cat --no-pager 2> /dev/null; }
+ownshadow() { journalctl _SYSTEMD_USER_UNIT=freerdp-sesman-shadow-plasma.service _UID=1000 -o cat --no-pager 2> /dev/null; }
 WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
     WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="own.wlog" DISPLAY=:99 \
     "$CLIENT" /v:127.0.0.1:3392 /u:tester /p:"$PW" /cert:ignore /sec:tls /size:1280x800 /dynamic-resolution \
@@ -377,7 +377,7 @@ check "own Plasma: a client's window resize leaves the user's monitors as they a
     "$(ownnew | grep -oE "(the client asks for[^\"]{0,40}|KWin applied the output configuration[^\"]{0,30}|ignor[^\"]{0,60})" | tail -3 | tr '\n' ';')"
 kill $CPID 2> /dev/null
 systemctl stop kit-sesman-own 2> /dev/null
-as "systemctl --user stop freerdp-sesman-shadow" 2> /dev/null
+as "systemctl --user stop freerdp-sesman-shadow-plasma" 2> /dev/null
 sleep 2
 
 as "systemctl --user stop kit-clip-copy kit-foot kit-shadow kit-plasma" 2> /dev/null
@@ -402,7 +402,7 @@ systemd-run --unit=kit-sesman -p StandardOutput=append:"$OUT/sesman.log" -p Stan
 for _ in $(seq 20); do grep -q "listening on" "$OUT/sesman.log" 2> /dev/null && break; sleep 1; done
 check "sesman: listens, headless GNOME by default for its group" \
     'grep -q "listening on 127.0.0.1:3390, headless GNOME for group rdp-desktops" "$OUT/sesman.log"'
-kshadow() { journalctl _SYSTEMD_USER_UNIT=freerdp-sesman-shadow.service _UID="$(id -u kdeuser)" -o cat --no-pager 2> /dev/null; }
+kshadow() { journalctl _SYSTEMD_USER_UNIT=freerdp-sesman-shadow-plasma.service _UID="$(id -u kdeuser)" -o cat --no-pager 2> /dev/null; }
 sconnect() {
     WLOG_LEVEL=DEBUG WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH="$OUT" \
         WLOG_FILEAPPENDER_OUTPUT_FILE_NAME="$1.wlog" DISPLAY=:99 \
@@ -441,7 +441,7 @@ sconnect sesman-odd oddone
 for _ in $(seq 20); do grep -q "oddone has no" "$OUT/sesman.log" && break; sleep 1; done
 kill $CPID 2> /dev/null
 check "sesman: an unknown word in the file: one log line, then the default (gnome; refused here)" \
-    'grep -qF "oddone/.config/freerdp/sesman/desktop says \"fluxbox\", which isn'"'"'t gnome, plasma or sway: starting gnome" "$OUT/sesman.log" && grep -q "oddone has no GNOME session: refused" "$OUT/sesman.log"'
+    'grep -qF "oddone/.config/freerdp/sesman/desktop says \"fluxbox\", which isn'"'"'t gnome, plasma, sway or soul: starting gnome" "$OUT/sesman.log" && grep -q "oddone has no GNOME session: refused" "$OUT/sesman.log"'
 # a FIFO as the file (it would block a reader): not a regular file, so no choice: the default
 # at once (refused here), the connection does not hang
 t0=$(date +%s)
