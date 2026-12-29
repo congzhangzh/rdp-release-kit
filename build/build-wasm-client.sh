@@ -272,6 +272,11 @@ rm -rf "$OUT/web/tests"
 cp "$WORK/client/sdl-freerdp.js" "$WORK/client/sdl-freerdp.wasm" "$OUT/web/"
 mkdir -p "$OUT/web/jspi"
 cp "$WORK/client/jspi/sdl-freerdp.js" "$WORK/client/jspi/sdl-freerdp.wasm" "$OUT/web/jspi/"
+# what the client loads as files of their own beside it (FREERDP_EMSCRIPTEN_ASSETS): without the
+# microphone's worklet every microphone fails to open
+for dir in "$OUT/web" "$OUT/web/jspi"; do
+    cp "$WORK/src/freerdp/channels/audin/client/emscripten/audin_emscripten_worklet.js" "$dir/"
+done
 # libusb is in the JSPI client (LGPL 2.1, static), so its licence and its line go with it
 WEB_SOURCES=(freerdp sdl3_wasm sdl3_ttf freetype openssl opus dav1d avm zlib jansson)
 [ "$WEB_USB" = off ] || WEB_SOURCES+=(libusb)
