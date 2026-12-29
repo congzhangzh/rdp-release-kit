@@ -1018,7 +1018,7 @@ unlock_login() {
 #   in, no virtual monitor goes and none is made (they were all there before it).
 # Then the remembered layout is removed, so the checks after this one begin as before.
 monitors_outlive() {
-    local log=$1 wl=$2 rt=$3 before i since gone made kept init
+    local log=$1 wl=$2 rt=$3 before i since gone made kept init n
     # from the client's activation on (a new server makes its remembered monitors before that)
     after_client() { $log | tail -n +"$((before + 1))" | awk '/is activated/ { f = 1 } f'; }
     again() {
@@ -1052,7 +1052,12 @@ monitors_outlive() {
     init=$($log | tail -n +"$((before + 1))" | grep -m1 "virtual monitor of its own")
     since=$(after_client)
     gone=$(grep -c "its virtual monitor is gone" <<< "$since")
-    made=$(grep -c "output [0-9]*: a virtual monitor of" <<< "$since")
+    # counted from the server's start, not from the client's activation: a slow machine (aarch64,
+    # 2026-12-29) activated the client 40 ms before the server had made its last remembered
+    # monitor. The first is the server's own, one line per other one: more than that is the client's
+    n=$($log | tail -n +"$((before + 1))" | sed -nE "s/.*the last client's layout: ([0-9]+) monitor.*/\1/p" | head -1)
+    made=$($log | tail -n +"$((before + 1))" | grep -c "output [0-9]*: a virtual monitor of")
+    made=$((made - ${n:-1} + 1))
     check "monitors: a server started again begins with the last client's layout; the client finds every monitor there (none goes, none is made)" \
         'grep -q "the last client.s layout" <<< "$init" && [ -n "$since" ] && [ "$gone" = 0 ] && [ "$made" = 0 ] && kill -0 $CPID' \
         "${init##*: }; after the client: $gone gone, $made made; $($log | tail -n +"$((before + 1))" | grep -m1 -oE "the last client's layout: [0-9]+ monitor\(s\)")"
