@@ -191,6 +191,7 @@
 # 20261205.2: .1 + 30: the encoder order on the GPU (Windows MF H.264 first, VA-API H.264 on Linux, D3D12 AV1, the quality floor),
 # the Windows IME kept out of the session's windows, the camera sink primed with keep_format, the proven decode line's depth,
 # the strict client's AVC444 words, the Linux client's GPU video (FREERDP_GPU_PRESENT, zero copy) (story #637)
+# 20261229.3: 20261229.2 + 1: hub: two computers talk straight to each other; Linux app: sound, microphone and cameras are switched during a session; Windows and Mac servers: QUIC, browsers connect directly; a camera named by the user that is not there is said again
 # 20261229.2: 20261229.1 + 16: hub: two computers talk straight to each other; Linux app: sound, microphone and cameras are switched during a session; Windows and Mac servers: QUIC, browsers connect directly
 # 20261229.1: 20261228.2 + 4: Linux server: a desktop nobody uses gives its picture's memory back, off by default; iPhone: the desktop floats over the other app and its sound goes on
 # 20261228.2: 20261228.1 + 2: Linux server: Soul and sway start beside the desktop you already have; each desktop has a shadow server of its own, named after it
@@ -250,7 +251,7 @@
 # a refine when the screen is still or every 1 s, AV1/AV2 follow the link on TCP too, Opus 96 -> 32 kbit/s below
 # 1 Mbit/s, a fast link stays fast), the X11 shadow turns the horizontal wheel, and a pinned fingerprint beats the
 # known hosts store (a wrong pin is refused, also for a stored or CA-valid certificate) (story #713)
-freerdp     20261229.2 git+https://github.com/congzhangzh/FreeRDP.git                                     1345a4050edec02e05f887c7afb595438d44ebb9
+freerdp     20261229.3 git+https://github.com/congzhangzh/FreeRDP.git                                     29de552fb7a3882fe3ee6f5f8fa639f1c606eca8
 # FreeRDP for the Windows host (freerdp-shadow-cli, freerdp-shadow-service),
 # not for the clients: our release-20261030.7, picked from the fork's
 # integration-shadow-win, FreeRDP master 2a508c725 (2026-10-31) plus our pull
@@ -269,7 +270,7 @@ freerdp     20261229.2 git+https://github.com/congzhangzh/FreeRDP.git           
 # 20261031.8: the keys a client leaves held are let go when it leaves or sends a
 # Synchronize (#13958; before, a client dropped mid-shortcut left Win/Alt down)
 # 20261031.11: integration-all, the one FreeRDP the clients and the Mac host build too
-freerdp_host 20261229.2 git+https://github.com/congzhangzh/FreeRDP.git                                     1345a4050edec02e05f887c7afb595438d44ebb9
+freerdp_host 20261229.3 git+https://github.com/congzhangzh/FreeRDP.git                                     29de552fb7a3882fe3ee6f5f8fa639f1c606eca8
 # FreeRDP for the macOS host (FreeRDP-Shadow.app, build-macos-client.sh HOST=1):
 # freerdp-d0's release-20261031.4, picked from the fork's integration-shadow-mac,
 # FreeRDP master dae0390a4 plus the AV2 extension (#13925), the shadow server's
@@ -282,13 +283,13 @@ freerdp_host 20261229.2 git+https://github.com/congzhangzh/FreeRDP.git          
 # lookup), rdpsnd's server no longer pads Opus waves (#13952), and -sec-nla also
 # turns EXT off (#13953); 20261031.11: integration-all, the one FreeRDP the clients and
 # the Windows host build too
-freerdp_mac_host 20261229.2 git+https://github.com/congzhangzh/FreeRDP.git                                1345a4050edec02e05f887c7afb595438d44ebb9
+freerdp_mac_host 20261229.3 git+https://github.com/congzhangzh/FreeRDP.git                                29de552fb7a3882fe3ee6f5f8fa639f1c606eca8
 # FreeRDP for the Linux host (freerdp-shadow-cli, build.sh HOST=1): the same
 # release-20261103.2 of integration-all, whose shadow server builds the Mutter
 # subsystem (GNOME, X11 or Wayland: Mutter's ScreenCast and RemoteDesktop APIs,
 # freerdp-ce's FreeRDP#14006 with its no-spin and end-on-Stop fixes) and the X11
 # one together and takes the first that finds a monitor (c6d03209e)
-freerdp_linux_host 20261229.2 git+https://github.com/congzhangzh/FreeRDP.git                              1345a4050edec02e05f887c7afb595438d44ebb9
+freerdp_linux_host 20261229.3 git+https://github.com/congzhangzh/FreeRDP.git                              29de552fb7a3882fe3ee6f5f8fa639f1c606eca8
 sdl3        3.4.18   https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz        9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3
 sdl3_ttf    3.2.2    https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2/SDL3_ttf-3.2.2.tar.gz   63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d
 freetype    2.15.0   https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz                   93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5
