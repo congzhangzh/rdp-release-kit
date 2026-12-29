@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261229.2: hub: two computers talk straight to each other; Linux app: sound, microphone and cameras are switched during a session; Windows and Mac servers: QUIC, browsers connect directly.**
 - **20261229.1: Linux server: a desktop nobody uses gives its picture's memory back, off by default; iPhone: the desktop floats over the other app and its sound goes on.**
 - **20261228.2: Linux server: Soul and sway start beside the desktop you already have; each desktop has a shadow server of its own, named after it.**
 - **20261228.1: Linux server: the session manager can start Soul, a small desktop, for a user who chooses it.**
@@ -66,6 +67,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261228.1 for the apps and the three servers (20261227.2 + 1).
 - **Pins:** FreeRDP 20261228.2 for the apps and the three servers (20261228.1 + 2).
 - **Pins:** FreeRDP 20261229.1 for the apps and the three servers (20261228.2 + 4).
+- **Pins:** FreeRDP 20261229.2 for the apps and the three servers (20261229.1 + 16).
 
 ## 2026-12-24
 
