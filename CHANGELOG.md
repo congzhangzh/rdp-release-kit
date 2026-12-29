@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261229.1: Linux server: a desktop nobody uses gives its picture's memory back, off by default; iPhone: the desktop floats over the other app and its sound goes on.**
 - **20261228.2: Linux server: Soul and sway start beside the desktop you already have; each desktop has a shadow server of its own, named after it.**
 - **20261228.1: Linux server: the session manager can start Soul, a small desktop, for a user who chooses it.**
 - **20261227.2: Linux server with QUIC: a QUIC connection starts the desktop after a restart or a logout, after a good login only; the app says what to do when a new computer does not answer over QUIC only.**
@@ -64,6 +65,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261227.2 for the apps and the three servers (20261227.1 + 15).
 - **Pins:** FreeRDP 20261228.1 for the apps and the three servers (20261227.2 + 1).
 - **Pins:** FreeRDP 20261228.2 for the apps and the three servers (20261228.1 + 2).
+- **Pins:** FreeRDP 20261229.1 for the apps and the three servers (20261228.2 + 4).
 
 ## 2026-12-24
 
