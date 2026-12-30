@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261230.1: Linux app: the list of USB devices no longer opens them; Windows: a network adapter in use is never offered and a disk is written out first, the USB switch itself stays off there.**
 - **Pins:** freerdp-web 20261229.1 (sound, microphone and each camera are switched during a session, from Devices on the toolbar; the microphone works again).
 - **20261229.4: web page and Windows app: sound, microphone and cameras are switched during a session; Linux app: USB devices too; a server never shares another desktop's screen.**
 - **20261229.3: hub: two computers talk straight to each other; Linux app: sound, microphone and cameras are switched during a session; Windows and Mac servers: QUIC, browsers connect directly; a camera named by the user that is not there is said again.**
@@ -73,6 +74,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261229.2 for the apps and the three servers (20261229.1 + 16).
 - **Pins:** FreeRDP 20261229.3 for the apps and the three servers (20261229.2 + 1).
 - **Pins:** FreeRDP 20261229.4 for the apps and the three servers (20261229.3 + 16).
+- **Pins:** FreeRDP 20261230.1 for the apps and the three servers (20261229.4 + 5).
 
 ## 2026-12-24
 
