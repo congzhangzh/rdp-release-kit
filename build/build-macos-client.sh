@@ -173,7 +173,8 @@ fi
 # the client's link either
 cmake_dep freetype "${MAC[@]}" -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON \
     -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON -DFT_DISABLE_HVF=ON
-cmake_dep sdl3 "${MAC[@]}" -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+# no libusb in SDL: in a rebuild ours is there already, static, and SDL stops at it
+cmake_dep sdl3 "${MAC[@]}" -DSDL_HIDAPI_LIBUSB=OFF -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
 cmake_dep sdl3_ttf "${MAC[@]}" -DSDLTTF_VENDORED=OFF -DSDLTTF_HARFBUZZ=OFF \
     -DSDLTTF_PLUTOSVG=OFF -DSDLTTF_SAMPLES=OFF
 
