@@ -24,6 +24,8 @@ PAGE=$(realpath "${3:?the page dir}")
 OUT=${4:-$KIT/dist/demo-groups/$ENTRY}
 rm -rf "$OUT"; mkdir -p "$OUT"; OUT=$(realpath "$OUT")
 export BED_NAME=dg-$ENTRY
+# the desktop: GNOME, or our own Soul for its entries
+[ "${ENTRY##*-}" != soul ] || export BED_DESKTOP=soul
 # a demo ("entries") or a test ("tests": checked, never published)
 python3 -c 'import json, sys; g = json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(sys.argv[2] not in g["entries"] and sys.argv[2] not in g.get("tests", {}))' \
     "$HERE/groups.json" "$ENTRY" || { echo "record.sh: $ENTRY is not in groups.json" >&2; exit 2; }

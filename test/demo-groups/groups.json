@@ -1,62 +1,67 @@
 {
- "_": "What test/demo-groups/record.sh records (Boss Cong's words, the product plan's drafts/demo-groups.v5.md); where each stands on the page: build/demo-show.json. One FreeRDP shadow server on GNOME Wayland, port 3388 (test/demo-groups/bed.sh), Linux to Linux. test/demo-groups/record.sh records one entry and writes its demo.json piece from here; demo.yml's publish job adds the recorded ones to demo.json. An entry not recorded (it failed, or cannot run on the CI machine) is left out with its note, never published under another label. Titles and captions in the page's other languages: build/demo-i18n.json, keyed by the English text here. Each video's lasting address: build/site-anchors.json.",
+ "_": "What test/demo-groups/record.sh records (Boss Cong's words, the product plan's drafts/demo-groups.v5.md); where each stands on the page: build/demo-show.json. One FreeRDP shadow server, port 3388, on GNOME Wayland, and on Soul for the *-soul entries (test/demo-groups/bed.sh), Linux to Linux. test/demo-groups/record.sh records one entry and writes its demo.json piece from here; demo.yml's publish job adds the recorded ones to demo.json. An entry not recorded (it failed, or cannot run on the CI machine) is left out with its note, never published under another label. Titles and captions in the page's other languages: build/demo-i18n.json, keyed by the English text here. Each video's lasting address: build/site-anchors.json.",
  "entries": {
+  "web-soul": {
+   "title": "Your Linux desktop in the browser: Soul",
+   "caption": "A link from the server, your password, and the desktop is there: start a program, write, move a window, watch a video. Soul is our own small Linux desktop. One port, 3388, straight from the browser (WebTransport), no gateway and no tunnel. Big Buck Bunny © Blender Foundation, CC BY 3.0.",
+   "poster": "soul-desktop.png"
+  },
   "web-connect-ws": {
-   "title": "Web page, WebSocket through a gateway",
-   "caption": "FreeRDP Web in a browser, with websockify beside it as the gateway: the page speaks WebSocket to the gateway, which speaks TCP to the FreeRDP shadow server's port 3388 (GNOME on Wayland). Advanced: Transport TCP only, the gateway's address. The stats panel's Transport row says it: WebSocket gateway (forced). For a network that lets no UDP through, or a browser without WebTransport.",
+   "title": "Through a gateway",
+   "caption": "For a network that lets no UDP through, or a browser without WebTransport. A small gateway (websockify) stands beside the browser and passes everything on to the server's port 3388. You set it once, in Advanced.",
    "poster": "connect-ws-transport.png"
   },
   "web-connect-iwa": {
-   "title": "Web page installed as an app, its own TCP",
-   "caption": "FreeRDP Web installed as an app (an Isolated Web App, here in Chromium's developer mode): the app may open a TCP connection itself (Direct Sockets), straight to the FreeRDP shadow server's port 3388, no gateway. Advanced: Direct TCP, then the server; the browser asks once before an app reaches a local address. The stats panel's Transport row says it: TCP + RDP-UDP (installed app, Direct Sockets).",
+   "title": "The page as an installed app",
+   "caption": "Installed as an app in Chromium, the page opens its own connection to the server's port 3388, as a desktop program does: TCP, with UDP beside it for the picture. No gateway. This way still needs the browser's developer mode.",
    "poster": "connect-iwa-transport.png"
   },
   "web-connect-wt": {
-   "title": "Web page, WebTransport (QUIC)",
-   "caption": "FreeRDP Web opened from the server's ready link (its address, 127.0.0.1:3388, and the certificates to trust): WebTransport, HTTP/3 over QUIC on UDP, straight to the FreeRDP shadow server's port 3388, no gateway. The stats panel's Transport row says it: WebTransport (127.0.0.1:3388, UDP).",
+   "title": "Straight from the browser",
+   "caption": "Open the link the server printed, type your password, connect. The page talks to the server itself on port 3388, with no gateway in between. The Transport row shows it: WebTransport, that is QUIC over UDP.",
    "poster": "connect-wt-transport.png"
   },
   "web-camera": {
-   "title": "Web page, the browser's camera",
-   "caption": "Session settings: Camera sends the browser's camera to the remote desktop (the browser asks first; here Chromium's own test camera, a moving pattern). The page encodes it in H.264 and the FreeRDP shadow server gives GNOME a camera: Camera (Snapshot) on the remote desktop shows the picture.",
+   "title": "Your camera on the remote desktop",
+   "caption": "Switch the camera on in Session settings, and the camera app on the remote desktop shows your picture. The browser asks you first. Here a test picture stands in for a real camera.",
    "poster": "camera-snapshot.png"
   },
   "web-usb": {
-   "title": "Web page, a USB device through the browser (WebUSB)",
-   "caption": "A USB device the browser lets the page use (WebUSB; a visitor picks it in the browser's list, here an admin's policy allows a test device) is lent to the remote desktop: the FreeRDP shadow server plugs in its copy, and lsusb lists it there. WebUSB takes devices of their own class only (a vendor's): a browser never gives a page a USB stick, a keyboard, a camera or a headset.",
+   "title": "A USB device through the browser",
+   "caption": "Lend a USB device to the remote desktop: you pick it in the browser's list, and it appears over there. Browsers allow special devices only, never a USB stick, a keyboard, a camera or a headset; for those, use the desktop app.",
    "poster": "usb-remote.png"
   },
   "web-clip-text": {
-   "title": "Web page, clipboard: text and pictures, both ways",
-   "caption": "The clipboard between the browser's computer and the remote desktop (GNOME on Wayland, the FreeRDP shadow server), both ways, once the browser has asked to let the page read it: a line copied on this computer is pasted in Text Editor there; a line copied there arrives here. A picture copied here is pasted in Files there as a new picture file; a screenshot of a window there arrives here as a picture.",
+   "title": "Copy here, paste there: text and pictures",
+   "caption": "Copy a line on your computer and paste it on the remote desktop, then the other way round. A picture and a screenshot travel too. The browser asks once whether the page may use the clipboard.",
    "poster": "clip-picture-to-local.png"
   },
   "web-clip-files": {
-   "title": "Web page, files both ways",
-   "caption": "Files between the browser's computer and the remote desktop, both ways. A browser sends a file you pick with the toolbar's Files, or drop on the page, not from this computer's own clipboard: pasted in Files on the remote desktop, it opens there with the same bytes. A file copied in Files there comes with the page's Save bar: saved here as a download (Chrome and Edge can also save into a folder you pick), and opened.",
+   "title": "Files, both ways",
+   "caption": "Pick a file with Files, or drop it on the page, and paste it on the remote desktop. A file copied over there comes back with the page's Save bar. Each one opens on the other side, unchanged.",
    "poster": "clip-files-to-local.png"
   },
   "web-stats": {
-   "title": "Web page, the stats panel",
-   "caption": "The page's stats panel (Info) on a FreeRDP shadow server session (GNOME on Wayland), a video playing beside a text: the codec and its colour form, the server's encoder and the page's decoder, frames per second and bit rate, the transport (WebTransport, QUIC) and the round trip the server measures.",
+   "title": "Live numbers while you work",
+   "caption": "One click on Info shows how the session really runs: the way it is connected, the picture form, frames per second, the data rate and the delay. A video plays beside a text meanwhile.",
    "poster": "stats-panel.png"
   },
   "web-codecs": {
-   "title": "Web page, AV1 and AV2, 4:2:0 and 4:4:4",
-   "caption": "The same moving picture in four forms, each asked with Extra options and named by the stats panel: AV1 4:2:0 and 4:4:4, decoded by the page's own dav1d (as in a browser without WebCodecs), and AV2 4:2:0 and 4:4:4, decoded by the page's own libavm, all in software; the server encodes with libaom and libavm. HEVC on the web is the browser's (WebCodecs, with a hardware decoder): not shown here, the recording machine has none.",
+   "title": "The same picture in four forms",
+   "caption": "AV1 and the newer AV2, each with normal colour (4:2:0) and with full colour (4:4:4), which keeps coloured text sharp. The stats panel names each one. Everything runs in software here: this machine has no graphics card.",
    "poster": "codecs-av1-444.png"
   },
   "desktop-tcp": {
    "title": "Desktop app over TCP",
-   "caption": "The kit's desktop app joins the FreeRDP Shadow server on GNOME over plain TCP; its overlay names the transport."
+   "caption": "The plain way, which works on nearly every network. The panel in the picture names it. Same server, same port, 3388."
   },
   "desktop-udp": {
    "title": "Desktop app over TCP + UDP",
-   "caption": "The picture rides the RDP-UDP tunnel beside TCP; the overlay names it."
+   "caption": "The picture takes UDP beside the TCP connection, so one lost packet doesn't hold up the rest. The panel names it. Same port, 3388."
   },
   "desktop-quic": {
    "title": "Desktop app over QUIC",
-   "caption": "One UDP connection, QUIC with BBRv3; the overlay names it."
+   "caption": "Everything in one modern connection over UDP. The panel names it. Same port, 3388."
   },
   "desktop-camera": {
    "title": "The laptop's camera on the remote desktop",
@@ -75,12 +80,12 @@
    "caption": "Copy a file in Files on the remote desktop, paste it on the laptop, and back; each opens on the other side."
   },
   "desktop-stats": {
-   "title": "The desktop app's stats panel",
-   "caption": "What this client and the server can do, and live numbers: transport, codec, frames, times."
+   "title": "What the app and the server can do",
+   "caption": "The app's panel lists what both sides can do, and shows live numbers: the connection, the picture form, frames and times."
   },
   "desktop-codecs": {
-   "title": "HEVC, AV1 and AV2 in 4:2:0 and 4:4:4",
-   "caption": "Six forms, each asked for strictly and encoded in software on the server; the overlay names each."
+   "title": "The same picture in six forms",
+   "caption": "HEVC, AV1 and AV2, each with normal colour (4:2:0) and full colour (4:4:4). The panel names each one. The server makes them all in software here."
   }
  },
  "tests": {

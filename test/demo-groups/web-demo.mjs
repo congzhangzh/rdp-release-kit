@@ -50,8 +50,9 @@ const LABELS = {
   "codecs": "Web page → FreeRDP shadow server, GNOME Wayland: AV1 and AV2",
   "camera": "Web page camera → FreeRDP shadow server, GNOME Wayland",
   "usb": "Web page USB device → FreeRDP shadow server, GNOME Wayland",
+  "soul": "",   // Soul's dock is where the label would be
 };
-if (!LABELS[entry]) { console.error("unknown entry " + entry); process.exit(2); }
+if (LABELS[entry] === undefined) { console.error("unknown entry " + entry); process.exit(2); }
 const IWA = entry === "connect-iwa";
 const flags = ["--disable-dev-shm-usage", "--no-sandbox"];   // in a container, as its only user
 if (IWA) flags.push("--enable-features=IsolatedWebApps,IsolatedWebAppDevMode", "--install-isolated-web-app-from-url=http://127.0.0.1:8080/");
@@ -115,7 +116,7 @@ async function typeForm() {
   return check("the form's Server is the server's 3388", (await ev("document.getElementById('server').value")) === "127.0.0.1:3388");
 }
 // Connect: the password typed, Connect clicked for real (its full screen request needs the browser's activation)
-async function connect() {
+async function connect(offer = 6000) {
   await caption("The password, then Connect");
   await clickOn("#pass"); await typeInPage(PASSWORD, 45);
   await sleep(400);
@@ -123,7 +124,7 @@ async function connect() {
   const ok = await waitFor("document.body.classList.contains('session') && !!document.getElementById('canvas')?.width", 60000, 300);
   await S.overlay();
   // the page offers to keep the typed password in its passkey vault (app.js offerSave): "Not now"
-  if (ok && await waitFor("!document.getElementById('saveBar').hidden", 6000, 200)) {
+  if (ok && await waitFor("!document.getElementById('saveBar').hidden", offer, 200)) {
     await sleep(1200); await clickOn("#saveLater"); await sleep(500);
   }
   if (!ok) {
@@ -158,7 +159,9 @@ const ring = labels => ev(`(() => { window.__ring = ${JSON.stringify(labels)};
       td.style.boxShadow = on ? "inset 0 2px 0 #ffb703, inset 0 -2px 0 #ffb703" : ""; } } };
   clearInterval(window.__ringTimer); lay(); if (window.__ring.length) window.__ringTimer = setInterval(lay, 150); return true; })()`);
 const closeInfo = async () => { await ring([]); if (await ev("!document.getElementById('info').hidden")) await clickOn("#tbInfo"); await sleep(400); };
-async function disconnect() {
+async function disconnect(last = false) {
+  // the film ends on the desktop, not on the empty form behind it
+  if (last) await send("Page.stopScreencast");
   await caption("");
   await ev("document.getElementById('tbQuit').click(), true");
   await sleep(1500);
@@ -200,7 +203,7 @@ async function connectWT() {
   await caption("Connected: QUIC over UDP to port 3388, no gateway");
   await sleep(3000);
   const ok = await proveTransport(/^WebTransport \(127\.0\.0\.1:3388, UDP\)/, /WebSocket|connecting/, "WebTransport to 127.0.0.1:3388, UDP");
-  await disconnect();
+  await disconnect(true);
   return end(ok && !failed ? 0 : 1);
 }
 
@@ -234,7 +237,7 @@ async function connectWS() {
     check("websockify carried the session to 127.0.0.1:3388", /connecting to: 127\.0\.0\.1:3388/.test(log), (log.match(/connecting to: \S+/) || [""])[0]);
   }
   void ws;
-  await disconnect();
+  await disconnect(true);
   return end(!failed ? 0 : 1);
 }
 
@@ -273,7 +276,7 @@ async function connectIWA() {
   // 48990784648 showed it, the check then asked for "direct TCP (IWA)"). A prefix: the page adds the mode, " (auto)"
   // (web 20261213). Not "direct TCP (IWA)": that is the app's fallback when RDP-UDP did not come up, a failure here
   const ok = await proveTransport(/^TCP \+ RDP-UDP \(installed app, Direct Sockets\)/, /WebSocket|WebTransport/, "TCP + RDP-UDP (installed app, Direct Sockets)");
-  await disconnect();
+  await disconnect(true);
   return end(ok && !failed ? 0 : 1);
 }
 
@@ -315,7 +318,7 @@ async function stats() {
   await sleep(4000);
   await closeInfo();
   await sleep(2500);
-  await disconnect();
+  await disconnect(true);
   return end(!failed ? 0 : 1);
 }
 
@@ -515,7 +518,7 @@ async function clipText() {
   await sleep(4000);
   await shot(join(out, "clip-picture-to-local.png"));
   await local("");
-  await disconnect();
+  await disconnect(true);
   return end(!failed ? 0 : 1);
 }
 
@@ -608,7 +611,7 @@ async function clipFiles() {
   await sleep(4500);
   await shot(join(out, "clip-files-to-local.png"));
   await local("");
-  await disconnect();
+  await disconnect(true);
   return end(!failed ? 0 : 1);
 }
 
@@ -649,7 +652,7 @@ async function camera() {
   await sleep(6000);
   await shot(join(out, "camera-snapshot.png"));
   await sleep(3000);
-  await disconnect();
+  await disconnect(true);
   return end(!failed ? 0 : 1);
 }
 
@@ -680,10 +683,95 @@ async function usb() {
   await caption("On the remote desktop: the device the browser lent, listed by lsusb");
   await sleep(5000);
   await shot(join(out, "usb-remote.png"));
-  await disconnect();
+  await disconnect(true);
   return end(!failed ? 0 : 1);
 }
 
-const ENTRIES = { "camera": camera, "usb": usb, "clip-files": clipFiles, "clip-text": clipText, "stats": stats, "codecs": codecs, "connect-wt": connectWT, "connect-ws": connectWS, "connect-iwa": connectIWA };
+// ---- Soul ----------------------------------------------------------------------------------------
+// The bed's other desktop (bed.sh BED_DESKTOP=soul): opened from the server's ready link, used by hand. Everything the
+// hand does goes through the page; Soul's own door only says where things are, and proves what the hand did
+const soulAsk = async (what, ms) => {
+  const r = await server("@ask " + JSON.stringify(what), ms);
+  try { return JSON.parse(r.out.trim().split("\n").pop()); } catch { return null; }
+};
+async function soul() {
+  const h = hashes();
+  if (!check("the server's WebTransport certificate hashes", h.length > 0, `${h.length} hashes`)) return end(1);
+  // fill: the remote desktop takes the whole window, and the page's toolbar hides itself
+  if (!await load(wtUrl("").replace("?fs=0", "?fill=1"))) return end(1);
+  await S.record();
+  await caption("The link your server printed, opened in a browser. Nothing to install");
+  await sleep(2000);
+  if (!await connect(1500)) return end(1);
+  // the captions at the top: the dock is at the bottom
+  await ev("(() => { const c = document.getElementById('demoCaption').style; c.bottom = 'auto'; c.top = '64px'; return true; })()");
+  await caption("Your Linux desktop, in the browser. This one is Soul");
+  const until1 = async (f, ms = 15000) => { for (let t = 0; t < ms; t += 400) { const v = await f(); if (v) return v; await sleep(400); } return null; };
+  // its screen follows the browser's size
+  const c = await ev("(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; })()");
+  const fits = await until1(async () => { const b = (await soulAsk({ do: "monitors" }))?.[0]?.box; return b && Math.abs(b[2] / b[3] - c.w / c.h) < 0.02 && b[2] > 1280 && b; });
+  if (!check("Soul's screen follows the browser's size", !!fits, `${fits?.slice(2).join("x")} in a page of ${Math.round(c.w)}x${Math.round(c.h)}`)) return end(1);
+  const [, , sw, sh] = fits, k = c.w / sw;
+  const at = (x, y) => [Math.round(c.l + x * k), Math.round(c.t + y * k)];
+  const windows = () => soulAsk({ do: "windows" }).then(w => w || []);
+  // the dock, bottom middle: tiles of 64; the overview, Files and the editor stay, then the other programs that run
+  const tile = (n, others = 0) => at(sw / 2 - (192 + (others ? 20 + 64 * others : 0)) / 2 + 32 + 64 * n, sh - 34);
+  const drag = async (w, x, y) => {
+    const [x0, y0] = at(w.box[0] + 120, w.box[1] + 16), [x1, y1] = at(x + 120, y + 16);
+    await S.moveTo(x0, y0, 500);
+    const mouse = (type, x, y, buttons) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
+    await mouse("mouseMoved", x0, y0, 0); await sleep(150); await mouse("mousePressed", x0, y0, 1); await sleep(150);
+    const moved = S.moveTo(x1, y1, 900);
+    for (let i = 1; i <= 30; i++) { const e = i / 30, s = e < .5 ? 2 * e * e : 1 - (-2 * e + 2) ** 2 / 2; await mouse("mouseMoved", Math.round(x0 + (x1 - x0) * s), Math.round(y0 + (y1 - y0) * s), 1); await sleep(30); }
+    await moved; await mouse("mouseReleased", x1, y1, 0); await sleep(300);
+  };
+  const place = async (re, x, y, name) => {
+    const w = (await windows()).find(w => re.test(w.app)); if (!w) return check(`${name} is on the desktop`, false);
+    await drag(w, x, y);
+    const now = (await windows()).find(o => o.id === w.id);
+    return check(`${name}, moved with the mouse`, !!now && Math.abs(now.box[0] - x) < 60 && Math.abs(now.box[1] - y) < 60, `${w.box} -> ${now?.box}`);
+  };
+
+  await sleep(1500);
+  await caption("Its dock starts your programs");
+  await S.click(...tile(2));
+  const editor = await until1(async () => (await windows()).find(w => /texteditor|text-editor/i.test(w.app)));
+  if (!check("the editor opened from the dock", !!editor, editor?.app)) return end(1);
+  await sleep(1200);
+  await S.typeRemote("Hello from a browser.\n\nThis desktop runs on another computer.", 45);
+  await sleep(600);
+  await place(/texteditor|text-editor/i, 60, 70, "the editor");
+  const video = await server("@scene");
+  check("a video plays (bed.sh scene)", video.code === 0, video.out.trim().split("\n").pop());
+  await until1(async () => (await windows()).find(w => /mpv/i.test(w.app)));
+  await caption("Text stays sharp, video plays, windows follow your hand");
+  await sleep(800);
+  await place(/mpv/i, sw - 960, 110, "the video");
+  await sleep(2500);
+  await shot(join(out, "soul-desktop.png"));
+  await caption("One click shows everything that is open");
+  await S.click(...tile(0, 1));
+  const all = await until1(async () => (await soulAsk({ do: "state" }))?.overview);
+  check("the overview opened from the dock", !!all);
+  await sleep(2600);
+  await shot(join(out, "soul-overview.png"));
+  await S.click(...tile(0, 1));
+  await until1(async () => (await soulAsk({ do: "state" }))?.overview === false);
+  await sleep(600);
+  await openInfo();
+  const want = /^WebTransport \(127\.0\.0\.1:3388, UDP\)/;
+  let row = ""; for (let t = 0; t < 20 && !want.test(row); t++) { row = (await info()).Transport || ""; await sleep(400); }
+  await ring(["Transport", "Live"]);
+  const ok = check("the stats panel's Transport row says WebTransport to 127.0.0.1:3388, UDP", want.test(row), JSON.stringify(row));
+  await caption("One port, 3388, straight from the browser: no gateway, no tunnel");
+  await sleep(4500);
+  await shot(join(out, "soul-transport.png"));
+  writeFileSync(join(out, "soul-info.txt"), JSON.stringify(await info(), null, 1) + "\n");
+  await closeInfo();
+  await disconnect(true);
+  return end(ok && !failed ? 0 : 1);
+}
+
+const ENTRIES = { "soul": soul, "camera": camera, "usb": usb, "clip-files": clipFiles, "clip-text": clipText, "stats": stats, "codecs": codecs, "connect-wt": connectWT, "connect-ws": connectWS, "connect-iwa": connectIWA };
 if (!ENTRIES[entry]) { check(`the entry ${entry} is written`, false, "not yet"); await end(1); }
 await ENTRIES[entry]();

@@ -5,9 +5,9 @@
    "id": "anywhere", "title": "Your computer from anywhere",
    "i18n": {"zh": {"title": "随处使用你的电脑"}, "ja": {"title": "どこからでも自分のパソコン"}, "fr": {"title": "Votre ordinateur, de partout"}},
    "web": [
+    {"id": "web-soul", "title": "Linux, Soul", "i18n": {"zh": {"title": "Linux，Soul"}, "ja": {"title": "Linux、Soul"}, "fr": {"title": "Linux, Soul"}}},
     {"id": "windows-host", "title": "Windows", "i18n": {"zh": {"title": "Windows"}, "ja": {"title": "Windows"}, "fr": {"title": "Windows"}}},
-    {"id": "mac-host", "title": "Mac", "i18n": {"zh": {"title": "Mac"}, "ja": {"title": "Mac"}, "fr": {"title": "Mac"}}},
-    {"title": "Linux", "i18n": {"zh": {"title": "Linux"}, "ja": {"title": "Linux"}, "fr": {"title": "Linux"}}}
+    {"id": "mac-host", "title": "Mac", "i18n": {"zh": {"title": "Mac"}, "ja": {"title": "Mac"}, "fr": {"title": "Mac"}}}
    ],
    "app": [
     {"id": "windows-shadow-native-client", "title": "Windows", "i18n": {"zh": {"title": "Windows"}, "ja": {"title": "Windows"}, "fr": {"title": "Windows"}}},

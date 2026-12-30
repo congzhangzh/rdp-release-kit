@@ -6,7 +6,7 @@
 #
 # entries: connect-ws (the page over WebSocket, websockify in front of the server's 3388), connect-iwa (the
 # page installed as an Isolated Web App: its own TCP to 3388), connect-wt (WebTransport, QUIC, to 3388),
-# camera, usb (CI only: DEMO_DEVICES=on), clip-text, clip-files, stats, codecs.
+# camera, usb (CI only: DEMO_DEVICES=on), clip-text, clip-files, stats, codecs; soul (a bed with BED_DESKTOP=soul).
 #
 # The client is a computer of its own: a container (web-client.Containerfile, image demo-web-client) in
 # the server's network namespace, so the page reaches the server at 127.0.0.1:3388 as on the server

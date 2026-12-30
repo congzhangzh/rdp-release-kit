@@ -42,7 +42,7 @@ export DEMO_SHOW=$TMP/table.json
 bad() { jq "$1" "$KIT/build/demo-show.json" > "$DEMO_SHOW"; ! show --check; }
 check "an address the site doesn't know fails" 'bad ".groups[0].web[0].id = \"no-such-demo\"" && grep -q "no-such-demo: not in build/site-anchors.json" "$TMP/out"'
 check "a group without its app list fails" 'bad "del(.groups[4].app)" && grep -q "others: no \"app\" list" "$TMP/out"'
-check "a video named twice fails" 'bad ".groups[1].web += [.groups[0].web[0]]" && grep -q "windows-host: named twice" "$TMP/out"'
+check "a video named twice fails" 'bad ".groups[1].web += [.groups[0].web[0]]" && grep -q "web-soul: named twice" "$TMP/out"'
 check "a missing language fails" 'bad "del(.groups[2].web[0].i18n.ja)" && grep -q "no title in ja" "$TMP/out"'
 check "a recorded entry in no group fails" 'bad "del(.groups[1].web[2])" && grep -q "web-camera: recorded by test/demo-groups, but in no group" "$TMP/out"'
 unset DEMO_SHOW

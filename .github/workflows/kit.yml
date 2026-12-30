@@ -2365,7 +2365,7 @@ jobs:
           # and the intro's last video ("videos"; build/site-anchors.json gives its address)
           jq '{title: "FreeRDP Web on a Windows host, AV1",
                src: "demo/windows-host.mp4", poster: "demo/windows-host.jpg",
-               caption: "FreeRDP Web in a browser on a Windows Server 2025 machine of the CI, through websockify, to FreeRDP'"'"'s shadow server run by freerdp-shadow-service as SYSTEM on the console session: Notepad from Win+R, typing, then Firefox there with web video and WebGL; the picture in AV1 (the CI machine has no sound card, so no sound here). Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."} as $w
+               caption: "A Windows PC'"'"'s own screen, in a browser: open Notepad, type, then watch a web video and moving 3D. A small gateway (websockify) stands in between here. No sound: the machine that recorded this has no sound card. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."} as $w
               | {title: "FreeRDP Web to Windows'"'"' own Remote Desktop",
                  src: "demo/windows-rdp.mp4", poster: "demo/windows-rdp.jpg",
                  caption: "FreeRDP Web in a browser to Windows Server 2025'"'"'s own Remote Desktop on a CI machine, through websockify: a session of its own for the user, Notepad from Win+R, then Firefox in the session with web video and WebGL, with sound. Nothing installed on Windows. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."} as $r
@@ -2397,7 +2397,7 @@ jobs:
           # client to the shadow server, at the end of the order, when the round recorded it
           if [ -s dist/demo/windows-native.mp4 ]; then
             jq --arg t "FreeRDP shadow server + Windows Server 2025, native client, AV1" \
-               --arg c "The kit's native client (sdl-freerdp) on a Windows Server 2025 machine of the CI, to FreeRDP's shadow server on the same machine (loopback, no network in between): the server shares only the first monitor (/monitors:0), where Edge plays web video, and the client's window sits on a second, virtual monitor, so it doesn't show itself. AV1 4:2:0, decoded in software (dav1d: the CI machine has no GPU); the label's rate is the server encoder's own (the CI machine has no sound card, so no sound here). Big Buck Bunny © Blender Foundation, CC BY 3.0." \
+               --arg c "A Windows PC's screen in the desktop app, while a web video plays there. The server and the app run on the same machine here, without a graphics card, so everything is done in software (AV1). The rate on the label is the server's own count. Big Buck Bunny © Blender Foundation, CC BY 3.0." \
                --slurpfile r dist/demo/windows-native.json \
                '.videos += [{title: $t, src: "demo/windows-native.mp4", poster: "demo/windows-native.jpg", caption: $c, recorded: $r[0]}]' \
               dist/demo/demo.json > dist/demo/demo.json.new && mv dist/demo/demo.json.new dist/demo/demo.json

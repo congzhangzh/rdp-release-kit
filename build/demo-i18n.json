@@ -127,19 +127,19 @@
    "fr": "Page web, AV1 et AV2, 4:2:0 et 4:4:4"
   },
   "Desktop app over TCP": {
-   "zh": "桌面应用，经 TCP",
-   "ja": "デスクトップアプリ（TCP）",
-   "fr": "L'application de bureau en TCP"
+   "zh": "桌面应用，TCP",
+   "ja": "デスクトップ アプリ、TCP",
+   "fr": "Application de bureau en TCP"
   },
   "Desktop app over TCP + UDP": {
-   "zh": "桌面应用，经 TCP + UDP",
-   "ja": "デスクトップアプリ（TCP + UDP）",
-   "fr": "L'application de bureau en TCP + UDP"
+   "zh": "桌面应用，TCP + UDP",
+   "ja": "デスクトップ アプリ、TCP + UDP",
+   "fr": "Application de bureau en TCP + UDP"
   },
   "Desktop app over QUIC": {
-   "zh": "桌面应用，经 QUIC",
-   "ja": "デスクトップアプリ（QUIC）",
-   "fr": "L'application de bureau en QUIC"
+   "zh": "桌面应用，QUIC",
+   "ja": "デスクトップ アプリ、QUIC",
+   "fr": "Application de bureau en QUIC"
   },
   "The laptop's camera on the remote desktop": {
    "zh": "笔记本的摄像头，用在远程桌面上",
@@ -157,9 +157,9 @@
    "fr": "Texte et images, dans les deux sens"
   },
   "Files, both ways": {
-   "zh": "文件，双向复制",
+   "zh": "文件，双向传送",
    "ja": "ファイルを双方向に",
-   "fr": "Des fichiers, dans les deux sens"
+   "fr": "Des fichiers dans les deux sens"
   },
   "The desktop app's stats panel": {
    "zh": "桌面应用的统计面板",
@@ -170,6 +170,61 @@
    "zh": "HEVC、AV1、AV2，4:2:0 与 4:4:4",
    "ja": "HEVC・AV1・AV2 を 4:2:0 と 4:4:4 で",
    "fr": "HEVC, AV1 et AV2 en 4:2:0 et 4:4:4"
+  },
+  "Your Linux desktop in the browser: Soul": {
+   "zh": "浏览器里的 Linux 桌面：Soul",
+   "ja": "ブラウザーで使う Linux デスクトップ：Soul",
+   "fr": "Votre bureau Linux dans le navigateur : Soul"
+  },
+  "Straight from the browser": {
+   "zh": "浏览器直接连接",
+   "ja": "ブラウザーから直接",
+   "fr": "Directement depuis le navigateur"
+  },
+  "Through a gateway": {
+   "zh": "经过网关",
+   "ja": "ゲートウェイ経由",
+   "fr": "Par une passerelle"
+  },
+  "The page as an installed app": {
+   "zh": "把网页装成应用",
+   "ja": "アプリとして入れたページ",
+   "fr": "La page installée comme application"
+  },
+  "Your camera on the remote desktop": {
+   "zh": "远程桌面用上你的摄像头",
+   "ja": "リモート デスクトップで自分のカメラ",
+   "fr": "Votre caméra sur le bureau distant"
+  },
+  "A USB device through the browser": {
+   "zh": "通过浏览器使用 USB 设备",
+   "ja": "ブラウザー経由の USB デバイス",
+   "fr": "Un appareil USB par le navigateur"
+  },
+  "Copy here, paste there: text and pictures": {
+   "zh": "这边复制，那边粘贴：文字和图片",
+   "ja": "こちらでコピー、向こうで貼り付け：文字と画像",
+   "fr": "Copier ici, coller là-bas : texte et images"
+  },
+  "Live numbers while you work": {
+   "zh": "边用边看实时数据",
+   "ja": "使いながら見る実際の数値",
+   "fr": "Les chiffres en direct pendant le travail"
+  },
+  "The same picture in four forms": {
+   "zh": "同一画面，四种格式",
+   "ja": "同じ映像を四つの形式で",
+   "fr": "La même image sous quatre formes"
+  },
+  "What the app and the server can do": {
+   "zh": "应用和服务器能做什么",
+   "ja": "アプリとサーバーにできること",
+   "fr": "Ce que l’application et le serveur savent faire"
+  },
+  "The same picture in six forms": {
+   "zh": "同一画面，六种格式",
+   "ja": "同じ映像を六つの形式で",
+   "fr": "La même image sous six formes"
   }
  },
  "captions": {
@@ -322,6 +377,96 @@
    "zh": "六种形式，每种都严格指定，由服务器以软件编码；叠加面板逐一标出。",
    "ja": "6 つの形式をそれぞれ厳密に指定し、サーバーがソフトウェアでエンコードします。オーバーレイが各形式を示します。",
    "fr": "Six formes, chacune demandée strictement et encodée en logiciel par le serveur ; le panneau nomme chacune."
+  },
+  "A link from the server, your password, and the desktop is there: start a program, write, move a window, watch a video. Soul is our own small Linux desktop. One port, 3388, straight from the browser (WebTransport), no gateway and no tunnel. Big Buck Bunny © Blender Foundation, CC BY 3.0.": {
+   "zh": "打开服务器给出的链接，输入密码，桌面就在眼前：启动程序、写字、移动窗口、看视频。Soul 是我们自己的小巧 Linux 桌面。只用一个端口 3388，浏览器直接连接（WebTransport），不需要网关，也不需要隧道。Big Buck Bunny © Blender Foundation，CC BY 3.0。",
+   "ja": "サーバーが出すリンクを開き、パスワードを入れると、デスクトップがそこにあります。プログラムを起動し、文字を書き、ウィンドウを動かし、動画を見ます。Soul は私たちの小さな Linux デスクトップです。ポートは 3388 の一つだけ、ブラウザーから直接つながり（WebTransport）、ゲートウェイもトンネルも要りません。Big Buck Bunny © Blender Foundation、CC BY 3.0。",
+   "fr": "Un lien donné par le serveur, votre mot de passe, et le bureau est là : lancer un programme, écrire, déplacer une fenêtre, regarder une vidéo. Soul est notre petit bureau Linux. Un seul port, 3388, directement depuis le navigateur (WebTransport), sans passerelle ni tunnel. Big Buck Bunny © Blender Foundation, CC BY 3.0."
+  },
+  "Open the link the server printed, type your password, connect. The page talks to the server itself on port 3388, with no gateway in between. The Transport row shows it: WebTransport, that is QUIC over UDP.": {
+   "zh": "打开服务器给出的链接，输入密码，连接。页面自己与服务器的 3388 端口通信，中间没有网关。“Transport”一行会显示：WebTransport，也就是基于 UDP 的 QUIC。",
+   "ja": "サーバーが出したリンクを開き、パスワードを入れて接続します。ページがサーバーのポート 3388 と直接やり取りし、間にゲートウェイはありません。Transport の行に WebTransport（UDP 上の QUIC）と表示されます。",
+   "fr": "Ouvrez le lien donné par le serveur, tapez votre mot de passe, connectez-vous. La page parle elle-même au serveur, port 3388, sans passerelle. La ligne Transport l’indique : WebTransport, c’est-à-dire QUIC sur UDP."
+  },
+  "For a network that lets no UDP through, or a browser without WebTransport. A small gateway (websockify) stands beside the browser and passes everything on to the server's port 3388. You set it once, in Advanced.": {
+   "zh": "适合不让 UDP 通过的网络，或没有 WebTransport 的浏览器。浏览器旁边有一个小网关（websockify），把所有数据转给服务器的 3388 端口。只需在“高级”里设置一次。",
+   "ja": "UDP を通さないネットワークや、WebTransport のないブラウザーのための方法です。ブラウザーのそばの小さなゲートウェイ（websockify）が、すべてをサーバーのポート 3388 へ渡します。設定は「詳細」で一度だけです。",
+   "fr": "Pour un réseau qui bloque l’UDP, ou un navigateur sans WebTransport. Une petite passerelle (websockify), à côté du navigateur, transmet tout au port 3388 du serveur. Un seul réglage, dans Avancé."
+  },
+  "Installed as an app in Chromium, the page opens its own connection to the server's port 3388, as a desktop program does: TCP, with UDP beside it for the picture. No gateway. This way still needs the browser's developer mode.": {
+   "zh": "在 Chromium 里装成应用后，页面可以像桌面程序一样自己连接服务器的 3388 端口：TCP，画面另走 UDP。不需要网关。目前仍需要浏览器的开发者模式。",
+   "ja": "Chromium にアプリとして入れると、ページはデスクトップのプログラムと同じように、自分でサーバーのポート 3388 につながります。TCP と、映像のための UDP です。ゲートウェイは要りません。今はまだブラウザーの開発者モードが必要です。",
+   "fr": "Installée comme application dans Chromium, la page ouvre sa propre connexion au port 3388 du serveur, comme un programme de bureau : TCP, et UDP à côté pour l’image. Sans passerelle. Il faut encore le mode développeur du navigateur."
+  },
+  "Switch the camera on in Session settings, and the camera app on the remote desktop shows your picture. The browser asks you first. Here a test picture stands in for a real camera.": {
+   "zh": "在会话设置里打开摄像头，远程桌面上的相机程序就会显示你的画面。浏览器会先征求你的同意。这里用测试画面代替真实摄像头。",
+   "ja": "セッション設定でカメラをオンにすると、リモート デスクトップのカメラ アプリにあなたの映像が出ます。ブラウザーが先に許可を求めます。ここでは本物のカメラの代わりにテスト映像を使っています。",
+   "fr": "Activez la caméra dans les réglages de session : l’application photo du bureau distant montre votre image. Le navigateur demande d’abord votre accord. Ici, une image de test remplace une vraie caméra."
+  },
+  "Lend a USB device to the remote desktop: you pick it in the browser's list, and it appears over there. Browsers allow special devices only, never a USB stick, a keyboard, a camera or a headset; for those, use the desktop app.": {
+   "zh": "把一个 USB 设备借给远程桌面：在浏览器的列表里选中它，它就会出现在那一边。浏览器只允许专用设备，不允许 U 盘、键盘、摄像头或耳机；这些请用桌面应用。",
+   "ja": "USB デバイスをリモート デスクトップに貸します。ブラウザーの一覧で選ぶと、向こう側に現れます。ブラウザーが許すのは専用のデバイスだけで、USB メモリー、キーボード、カメラ、ヘッドセットは使えません。それらにはデスクトップ アプリを使ってください。",
+   "fr": "Prêtez un appareil USB au bureau distant : choisissez-le dans la liste du navigateur, il apparaît de l’autre côté. Les navigateurs n’autorisent que des appareils particuliers, jamais une clé USB, un clavier, une caméra ou un casque ; pour ceux-là, prenez l’application de bureau."
+  },
+  "Copy a line on your computer and paste it on the remote desktop, then the other way round. A picture and a screenshot travel too. The browser asks once whether the page may use the clipboard.": {
+   "zh": "在自己的电脑上复制一行字，粘贴到远程桌面，再反过来。图片和截图也一样。浏览器会问一次，页面是否可以使用剪贴板。",
+   "ja": "自分のパソコンで一行コピーして、リモート デスクトップに貼り付け、その逆もします。画像もスクリーンショットも行き来します。ページがクリップボードを使ってよいか、ブラウザーが一度だけ尋ねます。",
+   "fr": "Copiez une ligne sur votre ordinateur et collez-la sur le bureau distant, puis dans l’autre sens. Une image et une capture d’écran voyagent aussi. Le navigateur demande une fois si la page peut utiliser le presse-papiers."
+  },
+  "Pick a file with Files, or drop it on the page, and paste it on the remote desktop. A file copied over there comes back with the page's Save bar. Each one opens on the other side, unchanged.": {
+   "zh": "用“文件”按钮选择文件，或把它拖到页面上，然后在远程桌面粘贴。在那边复制的文件，会出现在页面的保存栏里。每个文件在另一边都能原样打开。",
+   "ja": "「ファイル」で選ぶか、ページにドロップして、リモート デスクトップに貼り付けます。向こうでコピーしたファイルは、ページの保存バーから受け取ります。どちらのファイルも、そのままの内容で開きます。",
+   "fr": "Choisissez un fichier avec Fichiers, ou déposez-le sur la page, puis collez-le sur le bureau distant. Un fichier copié là-bas revient par la barre d’enregistrement de la page. Chacun s’ouvre de l’autre côté, intact."
+  },
+  "One click on Info shows how the session really runs: the way it is connected, the picture form, frames per second, the data rate and the delay. A video plays beside a text meanwhile.": {
+   "zh": "点一下“信息”，就能看到会话的真实状态：连接方式、画面格式、每秒帧数、数据速率和延迟。同时一段视频在文字旁边播放。",
+   "ja": "「情報」を一度クリックすると、接続の方法、映像の形式、毎秒のフレーム数、通信量、遅延など、セッションの実際の様子が見えます。その間、文章の隣で動画が流れています。",
+   "fr": "Un clic sur Infos montre comment la session tourne vraiment : le mode de connexion, le format d’image, les images par seconde, le débit et le délai. Pendant ce temps, une vidéo passe à côté d’un texte."
+  },
+  "AV1 and the newer AV2, each with normal colour (4:2:0) and with full colour (4:4:4), which keeps coloured text sharp. The stats panel names each one. Everything runs in software here: this machine has no graphics card.": {
+   "zh": "AV1 和更新的 AV2，各有普通色彩（4:2:0）和完整色彩（4:4:4）两种；完整色彩让彩色文字保持清晰。统计面板会写明每一种。这里全部由软件完成：这台机器没有显卡。",
+   "ja": "AV1 と、より新しい AV2 を、通常の色（4:2:0）と完全な色（4:4:4）で比べます。完全な色では、色付きの文字もくっきりします。それぞれの名前は統計パネルに出ます。ここではすべてソフトウェア処理です。この機械にはグラフィックカードがありません。",
+   "fr": "AV1 et le plus récent AV2, chacun en couleur normale (4:2:0) et en couleur complète (4:4:4), qui garde nets les textes colorés. Le panneau de statistiques nomme chacun. Ici tout est logiciel : cette machine n’a pas de carte graphique."
+  },
+  "The plain way, which works on nearly every network. The panel in the picture names it. Same server, same port, 3388.": {
+   "zh": "最普通的方式，几乎在任何网络上都能用。画面里的面板会写明。同一台服务器，同一个端口 3388。",
+   "ja": "ほとんどのネットワークで使える、ふつうの方法です。画面のパネルに名前が出ます。サーバーもポートも同じ 3388 です。",
+   "fr": "La voie simple, qui marche sur presque tous les réseaux. Le panneau à l’image la nomme. Même serveur, même port, 3388."
+  },
+  "The picture takes UDP beside the TCP connection, so one lost packet doesn't hold up the rest. The panel names it. Same port, 3388.": {
+   "zh": "画面在 TCP 连接旁边走 UDP，丢一个数据包不会拖住其他数据。面板会写明。同一个端口 3388。",
+   "ja": "映像は TCP の隣で UDP を通るので、パケットが一つ失われても残りは待ちません。パネルに名前が出ます。ポートは同じ 3388 です。",
+   "fr": "L’image passe en UDP à côté de la connexion TCP : un paquet perdu ne retarde pas le reste. Le panneau la nomme. Même port, 3388."
+  },
+  "Everything in one modern connection over UDP. The panel names it. Same port, 3388.": {
+   "zh": "所有数据都走一条基于 UDP 的现代连接。面板会写明。同一个端口 3388。",
+   "ja": "すべてが UDP 上の一つの新しい接続を通ります。パネルに名前が出ます。ポートは同じ 3388 です。",
+   "fr": "Tout passe par une seule connexion moderne sur UDP. Le panneau la nomme. Même port, 3388."
+  },
+  "The app's panel lists what both sides can do, and shows live numbers: the connection, the picture form, frames and times.": {
+   "zh": "应用的面板列出两边的能力，并显示实时数据：连接方式、画面格式、帧数和时间。",
+   "ja": "アプリのパネルに両方の機能が並び、接続、映像の形式、フレーム、時間などの実際の数値も出ます。",
+   "fr": "Le panneau de l’application liste ce que savent faire les deux côtés et montre des chiffres en direct : connexion, format d’image, images et temps."
+  },
+  "HEVC, AV1 and AV2, each with normal colour (4:2:0) and full colour (4:4:4). The panel names each one. The server makes them all in software here.": {
+   "zh": "HEVC、AV1 和 AV2，各有普通色彩（4:2:0）和完整色彩（4:4:4）。面板会写明每一种。这里服务器全部用软件生成。",
+   "ja": "HEVC、AV1、AV2 を、通常の色（4:2:0）と完全な色（4:4:4）で。パネルにそれぞれの名前が出ます。ここではサーバーがすべてソフトウェアで作っています。",
+   "fr": "HEVC, AV1 et AV2, chacun en couleur normale (4:2:0) et complète (4:4:4). Le panneau nomme chacun. Ici, le serveur les produit tous en logiciel."
+  },
+  "A Windows PC's own screen, in a browser: open Notepad, type, then watch a web video and moving 3D. A small gateway (websockify) stands in between here. No sound: the machine that recorded this has no sound card. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.": {
+   "zh": "在浏览器里看到 Windows 电脑自己的屏幕：打开记事本、打字，然后看网页视频和动态 3D。这里中间有一个小网关（websockify）。没有声音：录制用的机器没有声卡。Big Buck Bunny © Blender Foundation，CC BY 3.0；WebGL Aquarium © Google，BSD。",
+   "ja": "Windows パソコンの画面そのものをブラウザーで。メモ帳を開いて文字を打ち、Web 動画と動く 3D を見ます。ここでは間に小さなゲートウェイ（websockify）があります。録画した機械にサウンドカードがないため、音はありません。Big Buck Bunny © Blender Foundation、CC BY 3.0。WebGL Aquarium © Google、BSD。",
+   "fr": "L’écran d’un PC Windows, dans un navigateur : ouvrir le Bloc-notes, écrire, puis regarder une vidéo et de la 3D animée. Une petite passerelle (websockify) se trouve ici entre les deux. Pas de son : la machine d’enregistrement n’a pas de carte son. Big Buck Bunny © Blender Foundation, CC BY 3.0 ; WebGL Aquarium © Google, BSD."
+  },
+  "A Windows PC's screen in the desktop app, while a web video plays there. The server and the app run on the same machine here, without a graphics card, so everything is done in software (AV1). The rate on the label is the server's own count. Big Buck Bunny © Blender Foundation, CC BY 3.0.": {
+   "zh": "在桌面应用里看到 Windows 电脑的屏幕，那边正在播放网页视频。这里服务器和应用在同一台没有显卡的机器上，所以全部由软件完成（AV1）。标签上的帧率是服务器自己统计的。Big Buck Bunny © Blender Foundation，CC BY 3.0。",
+   "ja": "Windows パソコンの画面をデスクトップ アプリで。向こうでは Web 動画が流れています。ここではサーバーとアプリが、グラフィックカードのない同じ機械で動くため、すべてソフトウェア処理です（AV1）。ラベルのレートはサーバー自身の計測値です。Big Buck Bunny © Blender Foundation、CC BY 3.0。",
+   "fr": "L’écran d’un PC Windows dans l’application de bureau, pendant qu’une vidéo y passe. Ici, serveur et application tournent sur la même machine, sans carte graphique : tout est logiciel (AV1). La cadence affichée est celle que compte le serveur. Big Buck Bunny © Blender Foundation, CC BY 3.0."
+  },
+  "One Linux desktop spread over two screens of your computer, in the desktop app. This film shows an X11 desktop, shared as it is; on Wayland desktops the server can also give you a monitor for each of your screens.": {
+   "zh": "在桌面应用里，把一个 Linux 桌面铺到你电脑的两个屏幕上。这段影片是一个按原样共享的 X11 桌面；在 Wayland 桌面上，服务器还可以为你的每个屏幕各建一个显示器。",
+   "ja": "一つの Linux デスクトップを、デスクトップ アプリでパソコンの 2 画面に広げます。この映像は、そのまま共有した X11 デスクトップです。Wayland のデスクトップでは、サーバーが画面ごとにモニターを用意することもできます。",
+   "fr": "Un bureau Linux étalé sur les deux écrans de votre ordinateur, dans l’application de bureau. Ce film montre un bureau X11 partagé tel quel ; sur les bureaux Wayland, le serveur peut aussi vous donner un moniteur par écran."
   }
  }
 }
