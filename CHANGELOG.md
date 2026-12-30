@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20261230.1 (the demos open with Soul and Next leads through them; FreeRDP's own server first).
+- **20261230.3: a logout of Soul ends the session; the app's one big screen stays one.**
 - **20261230.2: the same FreeRDP; app and server package: an update's signature is checked on the computer itself.**
 - **20261230.1: Linux app: the list of USB devices no longer opens them; Windows: a network adapter in use is never offered and a disk is written out first, the USB switch itself stays off there.**
 - **Pins:** freerdp-web 20261229.1 (sound, microphone and each camera are switched during a session, from Devices on the toolbar; the microphone works again).
@@ -77,6 +79,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261229.4 for the apps and the three servers (20261229.3 + 16).
 - **Pins:** FreeRDP 20261230.1 for the apps and the three servers (20261229.4 + 5).
 - **Pins:** FreeRDP 20261230.2 for the apps and the three servers (20261230.1 + 0).
+- **Pins:** FreeRDP 20261230.3 for the apps and the three servers (20261230.2 + 2).
 
 ## 2026-12-24
 
