@@ -293,13 +293,13 @@ freerdp_mac_host 20261230.2 git+https://github.com/congzhangzh/FreeRDP.git      
 # freerdp-ce's FreeRDP#14006 with its no-spin and end-on-Stop fixes) and the X11
 # one together and takes the first that finds a monitor (c6d03209e)
 freerdp_linux_host 20261230.2 git+https://github.com/congzhangzh/FreeRDP.git                              64d56cbbdb8b17ff205817d49356b3e174e0367c
-sdl3        3.4.18   https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz        9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3
+sdl3        3.4.22   https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz        60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
 sdl3_ttf    3.2.2    https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2/SDL3_ttf-3.2.2.tar.gz   63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d
 freetype    2.15.0   https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz                   93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5
 openssl     3.5.10    https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz      809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 ngtcp2      1.26.0   git+https://github.com/ngtcp2/ngtcp2.git                                                50370a0bd213f61df6b3a1b7836423027eac14e4
 opus        1.6.1    https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz                                   6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
-dav1d       1.5.5    https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz                   ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e
+dav1d       1.6.0    https://downloads.videolan.org/pub/videolan/dav1d/1.6.0/dav1d-1.6.0.tar.xz                   bf6e056c1260cd0de03bacc41a49c738809750c7c3544ec2629070dc512562b7
 # libaom, the AV1 encoder of the Windows host; the hash is of the tarball as
 # downloaded on 2026-10-30 (upstream publishes none next to it)
 aom         3.15.3   https://storage.googleapis.com/aom-releases/libaom-3.15.3.tar.gz                         12c01dc731ed7b5a999e28120b45bf58a002ba3435a4ba2cfbc1e084a27c9c04
@@ -324,7 +324,7 @@ kvazaar     master-9657b0ba4 git+https://github.com/ultravideo/kvazaar.git      
 # host; its source and LICENSE ship with it (build/gpl-sources.sh --host-gpl, build/gpl-allow.txt).
 # x265 publishes no checksums: this SHA-256 is of the release tarball as downloaded over HTTPS
 x265        4.2      https://bitbucket.org/multicoreware/x265_git/downloads/x265_4.2.tar.gz                      40b1ea0453e0309f0eba934e0ddf533f8f6295966679e8894e8f1c1c8d5e1210
-zlib        1.3.2    https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz                    bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16
+zlib        1.4    https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz                    02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
 jansson     2.15.1   https://github.com/akheron/jansson/releases/download/v2.15.1/jansson-2.15.1.tar.gz           0c7114dc0b2d22a670724a1f95922029d7077c19dbf79a584cb8084d2f267f2f
 # libfuse, the Linux client's paste of a server's files: a folder that fetches each
 # file when it is read. Static, its library only (LGPL 2.1, licenses/libfuse/); the
