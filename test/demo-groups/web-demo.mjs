@@ -143,6 +143,10 @@ const info = async () => {
 async function toolbar(sel) {
   await S.moveTo(960, 2, 500); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 960, y: 2 });
   await waitFor("!document.body.classList.contains('tbhide')", 4000, 100);
+  // it slides in: a click aimed while it moves misses the button on a slow runner (kit run 52797918714,
+  // web-soul: the bar on the screen, the panel never open), so it waits until the button stands still
+  let was = ""; const place = `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return r.top >= 0 && r.width ? [r.left, r.top].join() : ""; })()`;
+  for (let i = 0; i < 30; i++) { const now = await ev(place); if (now && now === was) break; was = now; await sleep(120); }
   await clickOn(sel);
 }
 async function openInfo() {
