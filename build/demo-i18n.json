@@ -467,6 +467,36 @@
    "zh": "在桌面应用里，把一个 Linux 桌面铺到你电脑的两个屏幕上。这段影片是一个按原样共享的 X11 桌面；在 Wayland 桌面上，服务器还可以为你的每个屏幕各建一个显示器。",
    "ja": "一つの Linux デスクトップを、デスクトップ アプリでパソコンの 2 画面に広げます。この映像は、そのまま共有した X11 デスクトップです。Wayland のデスクトップでは、サーバーが画面ごとにモニターを用意することもできます。",
    "fr": "Un bureau Linux étalé sur les deux écrans de votre ordinateur, dans l’application de bureau. Ce film montre un bureau X11 partagé tel quel ; sur les bureaux Wayland, le serveur peut aussi vous donner un moniteur par écran."
+  },
+  "The xrdp that comes with Debian 13, unchanged, with the Xfce desktop: log in, type, then a web video and moving 3D, with sound. The browser gets there through SSH and a small gateway (websockify). Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.": {
+   "zh": "Debian 13 自带的 xrdp，未作改动，配 Xfce 桌面：登录、打字，然后看网页视频和动态 3D，有声音。浏览器通过 SSH 和一个小网关（websockify）到达那里。Big Buck Bunny © Blender Foundation，CC BY 3.0；WebGL Aquarium © Google，BSD。",
+   "ja": "Debian 13 に付属の xrdp をそのまま、Xfce デスクトップで。ログインして文字を打ち、Web 動画と動く 3D を音声付きで見ます。ブラウザーは SSH と小さなゲートウェイ（websockify）を通ってつながります。Big Buck Bunny © Blender Foundation、CC BY 3.0。WebGL Aquarium © Google、BSD。",
+   "fr": "Le xrdp fourni avec Debian 13, tel quel, avec le bureau Xfce : se connecter, écrire, puis une vidéo et de la 3D animée, avec le son. Le navigateur y arrive par SSH et une petite passerelle (websockify). Big Buck Bunny © Blender Foundation, CC BY 3.0 ; WebGL Aquarium © Google, BSD."
+  },
+  "GNOME's own remote desktop server on Debian 13: the page logs in and starts a program, on a computer without a screen. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.": {
+   "zh": "Debian 13 上 GNOME 自带的远程桌面服务器：在一台没有屏幕的电脑上，网页登录并启动一个程序。Big Buck Bunny © Blender Foundation，CC BY 3.0；WebGL Aquarium © Google，BSD。",
+   "ja": "Debian 13 の GNOME に付属のリモートデスクトップ サーバー。画面のないコンピューターに、ページからログインしてプログラムを起動します。Big Buck Bunny © Blender Foundation、CC BY 3.0。WebGL Aquarium © Google、BSD。",
+   "fr": "Le serveur de bureau à distance de GNOME, sur Debian 13 : la page se connecte et lance un programme, sur un ordinateur sans écran. Big Buck Bunny © Blender Foundation, CC BY 3.0 ; WebGL Aquarium © Google, BSD."
+  },
+  "Our xrdp with the GNOME desktop: each person who logs in gets a desktop of their own. A terminal, then a web video and moving 3D, with sound (AV1, Fedora 45). Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.": {
+   "zh": "我们的 xrdp 配 GNOME 桌面：每个登录的人都有自己的桌面。先是终端，然后是网页视频和动态 3D，有声音（AV1，Fedora 45）。Big Buck Bunny © Blender Foundation，CC BY 3.0；WebGL Aquarium © Google，BSD。",
+   "ja": "私たちの xrdp と GNOME デスクトップ。ログインした一人ひとりが自分のデスクトップを持ちます。端末、それから Web 動画と動く 3D を音声付きで（AV1、Fedora 45）。Big Buck Bunny © Blender Foundation、CC BY 3.0。WebGL Aquarium © Google、BSD。",
+   "fr": "Notre xrdp avec le bureau GNOME : chaque personne qui se connecte a son propre bureau. Un terminal, puis une vidéo et de la 3D animée, avec le son (AV1, Fedora 45). Big Buck Bunny © Blender Foundation, CC BY 3.0 ; WebGL Aquarium © Google, BSD."
+  },
+  "Our xrdp with the KDE Plasma desktop, on a computer without a graphics card: a terminal, then a web video and moving 3D, with sound (AV1, Arch Linux). Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.": {
+   "zh": "我们的 xrdp 配 KDE Plasma 桌面，电脑没有显卡：先是终端，然后是网页视频和动态 3D，有声音（AV1，Arch Linux）。Big Buck Bunny © Blender Foundation，CC BY 3.0；WebGL Aquarium © Google，BSD。",
+   "ja": "私たちの xrdp と KDE Plasma デスクトップを、グラフィックカードのないコンピューターで。端末、それから Web 動画と動く 3D を音声付きで（AV1、Arch Linux）。Big Buck Bunny © Blender Foundation、CC BY 3.0。WebGL Aquarium © Google、BSD。",
+   "fr": "Notre xrdp avec le bureau KDE Plasma, sur un ordinateur sans carte graphique : un terminal, puis une vidéo et de la 3D animée, avec le son (AV1, Arch Linux). Big Buck Bunny © Blender Foundation, CC BY 3.0 ; WebGL Aquarium © Google, BSD."
+  },
+  "Two screens on your computer, two on the remote desktop: All screens gives GNOME a monitor for each. A window moves from one to the other, and closing the second brings you back to one (our xrdp, Fedora 45).": {
+   "zh": "你的电脑有两个屏幕，远程桌面也有两个：“所有屏幕”为 GNOME 的每个屏幕各建一个显示器。窗口可以从一个移到另一个，关掉第二个就回到一个屏幕（我们的 xrdp，Fedora 45）。",
+   "ja": "パソコンに 2 画面、リモートデスクトップにも 2 画面。「すべての画面」を選ぶと、GNOME に画面ごとのモニターができます。ウィンドウは画面の間を移動でき、2 枚目を閉じると 1 画面に戻ります（私たちの xrdp、Fedora 45）。",
+   "fr": "Deux écrans chez vous, deux sur le bureau à distance : « Tous les écrans » donne à GNOME un moniteur pour chacun. Une fenêtre passe de l’un à l’autre, et fermer le second ramène à un seul (notre xrdp, Fedora 45)."
+  },
+  "Windows' own Remote Desktop, with nothing installed on Windows: open Notepad, then a web video and moving 3D, with sound (Windows Server 2025). A small gateway (websockify) stands in between. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.": {
+   "zh": "Windows 自带的远程桌面，Windows 上什么都不用安装：打开记事本，然后看网页视频和动态 3D，有声音（Windows Server 2025）。中间有一个小网关（websockify）。Big Buck Bunny © Blender Foundation，CC BY 3.0；WebGL Aquarium © Google，BSD。",
+   "ja": "Windows に付属のリモートデスクトップ。Windows には何もインストールしません。メモ帳を開き、それから Web 動画と動く 3D を音声付きで見ます（Windows Server 2025）。間に小さなゲートウェイ（websockify）があります。Big Buck Bunny © Blender Foundation、CC BY 3.0。WebGL Aquarium © Google、BSD。",
+   "fr": "Le Bureau à distance de Windows, sans rien installer sous Windows : ouvrir le Bloc-notes, puis une vidéo et de la 3D animée, avec le son (Windows Server 2025). Une petite passerelle (websockify) se trouve entre les deux. Big Buck Bunny © Blender Foundation, CC BY 3.0 ; WebGL Aquarium © Google, BSD."
   }
  }
 }

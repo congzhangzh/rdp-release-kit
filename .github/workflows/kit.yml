@@ -2368,7 +2368,7 @@ jobs:
                caption: "A Windows PC'"'"'s own screen, in a browser: open Notepad, type, then watch a web video and moving 3D. A small gateway (websockify) stands in between here. No sound: the machine that recorded this has no sound card. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."} as $w
               | {title: "FreeRDP Web to Windows'"'"' own Remote Desktop",
                  src: "demo/windows-rdp.mp4", poster: "demo/windows-rdp.jpg",
-                 caption: "FreeRDP Web in a browser to Windows Server 2025'"'"'s own Remote Desktop on a CI machine, through websockify: a session of its own for the user, Notepad from Win+R, then Firefox in the session with web video and WebGL, with sound. Nothing installed on Windows. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."} as $r
+                 caption: "Windows'"'"' own Remote Desktop, with nothing installed on Windows: open Notepad, then a web video and moving 3D, with sound (Windows Server 2025). A small gateway (websockify) stands in between. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD."} as $r
               | if $there then .windows = [$w, $r]
               | .videos += [$w + {title: "FreeRDP shadow server + Windows Server 2025, AV1"},
                             $r + {title: "Windows Server 2025'"'"'s own Remote Desktop"}] else . end' \
