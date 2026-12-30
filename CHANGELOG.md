@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261230.2: the same FreeRDP; app and server package: an update's signature is checked on the computer itself.**
 - **20261230.1: Linux app: the list of USB devices no longer opens them; Windows: a network adapter in use is never offered and a disk is written out first, the USB switch itself stays off there.**
 - **Pins:** freerdp-web 20261229.1 (sound, microphone and each camera are switched during a session, from Devices on the toolbar; the microphone works again).
 - **20261229.4: web page and Windows app: sound, microphone and cameras are switched during a session; Linux app: USB devices too; a server never shares another desktop's screen.**
@@ -75,6 +76,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261229.3 for the apps and the three servers (20261229.2 + 1).
 - **Pins:** FreeRDP 20261229.4 for the apps and the three servers (20261229.3 + 16).
 - **Pins:** FreeRDP 20261230.1 for the apps and the three servers (20261229.4 + 5).
+- **Pins:** FreeRDP 20261230.2 for the apps and the three servers (20261230.1 + 0).
 
 ## 2026-12-24
 
