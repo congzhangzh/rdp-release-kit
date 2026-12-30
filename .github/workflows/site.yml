@@ -32,6 +32,10 @@ on:
         description: Publish it (without, only the checks)
         type: boolean
         default: false
+      page_test:
+        description: "A freerdp-web commit whose repaired test-page.mjs checks this release's page (its web/ must be the page's, file by file); empty: the page's own"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -75,9 +79,21 @@ jobs:
       - name: The page with the client (freerdp-web's test-page.mjs)
         env:
           PAGE: ${{ steps.site.outputs.page }}
+          PAGE_TEST: ${{ inputs.page_test }}
         run: |
+          source_at() { curl -fsSL "https://github.com/$PAGES_REPO/archive/$1.tar.gz" | tar -xz --strip-components=1 -C "$2"; }
           src=$(mktemp -d /tmp/page-XXXXXX)
-          curl -fsSL "https://github.com/$PAGES_REPO/archive/$PAGE.tar.gz" | tar -xz --strip-components=1 -C "$src"
+          source_at "$PAGE" "$src"
+          # a fault in the test itself, found after the release: the repaired one, of a later commit, but only for the
+          # very same page (2026-12-30, 20261230.3: the test's list of the shadow server's demos lacked the new one)
+          if [ -n "$PAGE_TEST" ]; then
+            [[ $PAGE_TEST =~ ^[0-9a-f]{40}$ ]] || { echo "page_test: a full commit id" >&2; exit 1; }
+            later=$(mktemp -d /tmp/page-XXXXXX)
+            source_at "$PAGE_TEST" "$later"
+            diff -r --exclude=tests "$src/web" "$later/web" || { echo "page_test $PAGE_TEST has another page than the release" >&2; exit 1; }
+            echo "the page's test: freerdp-web ${PAGE_TEST:0:12}, the page itself ${PAGE:0:12}" | tee -a "$GITHUB_STEP_SUMMARY"
+            src=$later
+          fi
           (cd "$src" && node test-page.mjs "$GITHUB_WORKSPACE/site" "$GITHUB_WORKSPACE/out/page")
 
       - uses: actions/upload-artifact@v7
