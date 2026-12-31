@@ -1074,7 +1074,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        desktop: [gnome, xorg]
+        # the checks of both desktops in parts, side by side, each with a test bed of its own
+        # (test/linux-host/inside.sh); the release needs every one of them
+        desktop: [gnome-unit, gnome-sesman, gnome-headless, xorg-server, xorg-hevc, xorg-speed, xorg-screens]
         runner: [ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -1121,8 +1123,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        desktop: [gnome, xorg]
+        desktop: [gnome-unit, gnome-sesman, gnome-headless, xorg-server, xorg-hevc, xorg-speed, xorg-screens]
         runner: [ubuntu-24.04-arm]
+      # GitHub gives this repository about 20 machines at once: Linux x86_64, the must, takes them first
+      max-parallel: 4
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps: *linux-host-test-steps
@@ -1700,6 +1704,8 @@ jobs:
       matrix:
         image: ${{ fromJSON(needs.releases.outputs.images) }}
         runner: [ubuntu-24.04-arm]
+      # optional: not all at once at minute 7, when Linux x86_64's tests wait for a machine
+      max-parallel: 3
     runs-on: ${{ matrix.runner }}
     steps: *xrdp-steps
 
@@ -2129,31 +2135,56 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-  # The demo videos of this commit's web client and xrdp
-  # (.github/workflows/demo.yml), published as the pre-release demo-* for
-  # freerdp-web's splash and carried by the release below
-  # a push to main, or a run started by hand from main (a release a push alone does not make:
-  # a push that only moves the freerdp_web pin builds the web client, not a release)
-  demo:
+  # The demo videos of this commit (.github/workflows/demo.yml), in three calls: each film starts as soon as
+  # what it shows is built. Published as the pre-release demo-* for freerdp-web's splash and carried by the
+  # release below, on a push to main, or a run started by hand from main (a release a push alone does not
+  # make: a push that only moves the freerdp_web pin builds the web client, not a release)
+  #
+  # The demo groups and shadow-multimon: FreeRDP's own server, client and page, no xrdp. They waited for
+  # xrdp's packages until 20261231.1: 21 films began at minute 33 of the round, their files stood at 15
+  demo-groups:
     if: >-
       github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      !cancelled() && needs.build.result == 'success' && needs.wasm.result == 'success' && needs.linux-host.result == 'success' &&
-      (needs.xrdp-release.result == 'success' || needs.xrdp.result == 'failure' || needs.xrdp-debian-13.result == 'failure')
-    # build: the Linux client the RDP Kit Client release video unpacks; linux-host: the server of shadow-multimon
-    # and of the demo groups (their jobs download its artifact; without the wait they raced it).
-    # xrdp is optional: when its build failed (so no xrdp pre-release of this commit), the xrdp
-    # demos record with the newest xrdp pre-release, and the demos still run. PipeWire's xrdp module
-    # comes from its newest pre-release, whichever round made it (test/record-demos.sh)
-    needs: [build, wasm, xrdp, xrdp-debian-13, xrdp-release, linux-host]
-    # actions: read because demo.yml asks for it (files_from_run reads another run's artifacts); a
-    # called workflow gets no more than its caller grants, else the run does not start (49007937166)
-    permissions:
+      needs.releases.outputs.scope == 'all'
+    needs: [releases, build, wasm-build, linux-host]
+    # actions: read because demo.yml asks for it (files_from_run reads another run's artifacts); a called
+    # workflow gets no more than its caller grants, else the run does not start (49007937166). contents: write
+    # for its publish job, which this part skips
+    permissions: &demo-permissions
       contents: write
       actions: read
     uses: ./.github/workflows/demo.yml
     with:
       kit_sha: ${{ github.sha }}
+      part: groups
+
+  # The films with an xrdp or GRD server, on the published page (web-*) and xrdp packages (xrdp-*).
+  # xrdp is optional: when its build failed (so no xrdp pre-release of this commit), they record with the
+  # newest xrdp pre-release. PipeWire's xrdp module comes from its newest pre-release, whichever round made
+  # it (test/record-demos.sh)
+  demo-record:
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      !cancelled() && needs.build.result == 'success' && needs.wasm.result == 'success' &&
+      (needs.xrdp-release.result == 'success' || needs.xrdp.result == 'failure' || needs.xrdp-debian-13.result == 'failure')
+    # build: the Linux client that RDP Kit Client's release video unpacks
+    needs: [build, wasm, xrdp, xrdp-debian-13, xrdp-release]
+    permissions: *demo-permissions
+    uses: ./.github/workflows/demo.yml
+    with:
+      kit_sha: ${{ github.sha }}
       xrdp_newest: ${{ needs.xrdp.result != 'success' || needs.xrdp-debian-13.result != 'success' }}
+      part: record
+
+  demo:
+    if: >-
+      !cancelled() && needs.demo-groups.result == 'success' && needs.demo-record.result == 'success'
+    needs: [demo-groups, demo-record]
+    permissions: *demo-permissions
+    uses: ./.github/workflows/demo.yml
+    with:
+      kit_sha: ${{ github.sha }}
+      part: publish
 
   # The Windows host (FreeRDP's shadow server and freerdp-shadow-service), built from the start of the
   # round, then tested on a Windows runner with this run's Windows client and web client

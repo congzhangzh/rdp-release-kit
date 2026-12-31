@@ -49,9 +49,13 @@ if [ $FAMILY = deb ]; then
     # 46242184783: exit 100 twice on the Ubuntu builders, with no message in the log): retry
     # each download, and on a failure show apt's own last lines
     APT_RETRY=(-o Acquire::Retries=5 -o Acquire::http::Timeout=60)
+    # a mirror that trickles trips no timeout (round 52884670609: 12.5 min for one image, 1 otherwise): the
+    # first two tries end after 4 minutes, and the next one keeps the packages that are there already
     for try in 1 2 3; do
-        if apt-get "${APT_RETRY[@]}" update -qq > /tmp/apt.log 2>&1 &&
-            apt-get "${APT_RETRY[@]}" install -y -qq --no-install-recommends "${PACKAGES[@]}" >> /tmp/apt.log 2>&1; then
+        limit=(timeout 240)
+        [ "$try" = 3 ] && limit=()
+        if "${limit[@]}" apt-get "${APT_RETRY[@]}" update -qq > /tmp/apt.log 2>&1 &&
+            "${limit[@]}" apt-get "${APT_RETRY[@]}" install -y -qq --no-install-recommends "${PACKAGES[@]}" >> /tmp/apt.log 2>&1; then
             break
         fi
         echo "tools.sh: apt failed (try $try of 3):" >&2

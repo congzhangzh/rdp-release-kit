@@ -20,6 +20,12 @@ on:
         description: the kit's xrdp build failed (xrdp is optional), so the xrdp demos record with the newest xrdp pre-release
         type: boolean
         default: false
+      # The kit's round calls this workflow three times, so that no film waits for a build it does not use:
+      # groups: the demo groups and shadow-multimon (the Linux host, the client, the page; no xrdp);
+      # record: the films with an xrdp or GRD server; publish: one pre-release of all of them. Empty: everything
+      part:
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       # one demo group's fix tried in minutes, without a kit round: gh workflow run demo.yml --ref <branch>
@@ -45,7 +51,7 @@ permissions:
 
 jobs:
   record:
-    if: ${{ !inputs.groups_only }}
+    if: ${{ !inputs.groups_only && (!inputs.part || inputs.part == 'record') }}
     strategy:
       fail-fast: false
       matrix:
@@ -162,7 +168,7 @@ jobs:
   # with the others since Boss Cong's go (2026-11-24); it joins demo.json at the end of the
   # order, after the splash's own
   shadow-multimon:
-    if: ${{ !inputs.groups_only }}
+    if: ${{ !inputs.groups_only && (!inputs.part || inputs.part == 'groups') }}
     runs-on: ubuntu-24.04
     continue-on-error: true
     timeout-minutes: 30
@@ -211,6 +217,7 @@ jobs:
   # entry proves itself (the client's own stats panel, the remote clipboard, the file on its disk) or fails and
   # drops out: never published under a label it does not prove; the others publish
   groups:
+    if: ${{ !inputs.part || inputs.part == 'groups' }}
     strategy:
       fail-fast: false
       matrix:
@@ -253,7 +260,9 @@ jobs:
       - uses: actions/download-artifact@v8
         if: inputs.kit_sha != ''
         with:
-          name: freerdp-web
+          # the page as wasm-build made it, before its login tests: a film of a page that fails them
+          # goes nowhere, the release needs both
+          name: wasm-build
           path: dist/web
       - uses: actions/download-artifact@v8
         if: inputs.kit_sha != '' && startsWith(matrix.entry, 'desktop-')
@@ -318,7 +327,11 @@ jobs:
   publish:
     # not for a push to demo-ci (an experiment): github.event_name is the
     # kit's own event when the kit calls this workflow
-    if: (inputs.kit_sha != '' || github.event_name == 'workflow_dispatch') && !inputs.groups_only
+    # with part publish, the three jobs ran in the round's other calls and are skipped here; kit.yml's demo
+    # asks for their results
+    if: >-
+      !cancelled() && !failure() && (!inputs.part || inputs.part == 'publish') &&
+      (inputs.kit_sha != '' || github.event_name == 'workflow_dispatch') && !inputs.groups_only
     needs: [record, shadow-multimon, groups]
     runs-on: ubuntu-24.04
     concurrency: publish-demo-${{ inputs.kit_sha || github.sha }}
