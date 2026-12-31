@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20261231.4 (your computers in the browser, through your own session hub).
+- **20261231.4: your computers in the browser through your own hub, and HEVC stays sharp on a fast line.**
 - **A new demo film: "By ID, through your own hub"** (`test/demo-groups/hub.sh`, `hub/`, `record.sh`): three containers, the
   released packages from PyPI: a hub, a computer that joins it, a laptop that reaches it by its nine-digit ID. The film counts
   only if the line typed at the laptop is saved in the file on that computer and no terminal shows an error.
@@ -108,6 +110,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261231.1 for the apps and the three servers (20261230.3 + 0).
 - **Pins:** FreeRDP 20261231.2 for the apps and the three servers (20261231.1 + 8).
 - **Pins:** FreeRDP 20261231.3 for the apps and the three servers (20261231.2 + 0).
+- **Pins:** FreeRDP 20261231.4 for the apps and the three servers (20261231.3 + 11).
 
 ## 2026-12-24
 
