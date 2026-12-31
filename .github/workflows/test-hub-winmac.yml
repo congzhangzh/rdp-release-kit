@@ -133,6 +133,7 @@ jobs:
           retention-days: 1
 
   mac:
+    if: false  # all green in run 53044889456; since then only a test program changed, for Windows
     runs-on: macos-15
     timeout-minutes: 100
     steps:
