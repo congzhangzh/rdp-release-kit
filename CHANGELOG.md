@@ -13,6 +13,11 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** RDP Kit Client 20261231.2, the connection window in the client downloads: a codec chosen during a session can be
+  kept for this computer, and the saved connections are written whole or not at all.
+- **The films with an xrdp server start sooner** (`kit.yml`, `demo.yml`, `build/xrdp-same.sh`): when this round would build
+  the same xrdp packages as the newest finished ones, they record with those at once; otherwise they wait, as before
+  (`test/xrdp-same.sh`). GNOME's xrdp film opens the app grid itself: it was missing in 20261231.2.
 - **Pins:** freerdp-web 20261231.2 (a server's link opens the form at once).
 - **20261231.2: the codec, colour and depth can be changed in a running session.**
 - **A faster round, with every check it had** (`kit.yml`, `demo.yml`, `windows-host.yml`, `test/linux-host/inside.sh`,
