@@ -59,9 +59,10 @@ terminal "$BED-server" tester "2  The computer to reach" 173x13+0+350 '#2a2233'
 terminal "$LAPTOP" demo "3  Where you sit" 173x13+0+700 '#1d2b22'
 as "$LAPTOP" demo "LINE='$LINE' timeout 240 bash /laptop.sh film" > "$OUT/laptop.log" 2>&1
 rc=$?
-rm -rf "$OUT/film"; $PODMAN cp "$LAPTOP:/tmp/film" "$OUT/film" > /dev/null 2>&1
+# as a stream, so that the files are ours: a rootful podman's (GitHub's) copies belong to root
+rm -rf "$OUT/film"; mkdir "$OUT/film"; $PODMAN exec "$LAPTOP" tar -C /tmp/film -cf - . | tar -C "$OUT/film" --no-same-owner -xf - || no "hub: the film can't be copied out"
 for f in raw.mp4 desktop.png driver.txt; do mv "$OUT/film/$f" "$OUT/$f" > /dev/null 2>&1; done
-for c in "$HUB hub" "$BED-server office" "$LAPTOP laptop"; do $PODMAN cp "${c% *}:/tmp/terminal.txt" "$OUT/terminal-${c#* }.txt" > /dev/null 2>&1; done
+for c in "$HUB hub" "$BED-server office" "$LAPTOP laptop"; do $PODMAN exec "${c% *}" cat /tmp/terminal.txt > "$OUT/terminal-${c#* }.txt" 2> /dev/null; done
 as "$HUB" demo "$U; uvx rdp-kit-server hub list" > "$OUT/devices.txt" 2>&1
 BED_NAME=$BED "$HERE/bed.sh" journal > "$OUT/server.txt" 2>&1
 rm -rf "$OUT/uv"
