@@ -1,0 +1,46 @@
+name: test-web-hub
+
+# The two checks of the page through a session hub, alone, on the round's own kind of machine, with that round's page and
+# hub: before a whole round is spent on them. Only on this branch; publishes nothing, needs no secret.
+on:
+  push:
+    branches: [test-web-hub]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  hub:
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      ROUND: 53031596865
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: The round's page and hub
+        run: |
+          gh run download $ROUND -n wasm-build -D dl/page
+          gh run download $ROUND -n freerdp-host-linux-x86_64 -D dl/host
+          find dl -maxdepth 4 | head -40
+          mkdir dl/hub && tar -xJf dl/host/freerdp-host-*-linux-x86_64.tar.xz -C dl/hub
+      - name: The page through a session hub
+        run: |
+          hub=$(find "$PWD/dl/hub" -name freerdp-session-hub -type f | head -1)
+          page=$(dirname "$(find "$PWD/dl/page" -name hub.js | head -1)")
+          CHROME=$(command -v google-chrome) python3 test/web-hub/safe.py "$hub" "$page" out/safe
+          CHROME=$(command -v google-chrome) python3 test/web-hub/whole.py "$hub" "$page" out/whole
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-${{ matrix.try }}
+          path: out
+          retention-days: 1
