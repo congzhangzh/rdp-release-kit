@@ -256,6 +256,19 @@ else
 fi
 ccache_stats
 
+# --- hub-seal: what the page needs of the session hub (FreeRDP's session-hub/web/page_seal.c and hub_seal.c): TLS 1.3
+# to the hub and to a computer behind it, with the client's own OpenSSL. A FreeRDP from before it has none.
+hub=$WORK/src/freerdp/session-hub
+rm -f "$WORK/client/hub-seal."{js,wasm}
+if [ -f "$hub/web/page_seal.c" ]; then
+    emcc -O2 -pthread -Wall -Wno-pthreads-mem-growth -I"$hub" -I"$DEPS/include" \
+        "$hub/web/page_seal.c" "$hub/hub_seal.c" "$DEPS/lib/libssl.a" "$DEPS/lib/libcrypto.a" \
+        -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMODULARIZE=1 -sEXPORT_NAME=createHubSeal \
+        -sENVIRONMENT=web,worker,node -sEXPORTED_FUNCTIONS=_malloc,_free \
+        -sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,stringToUTF8,UTF8ToString,lengthBytesUTF8 \
+        -o "$WORK/client/hub-seal.js"
+fi
+
 # --- the page: freerdp-web's web/ plus the client
 if [ -n "${PAGE_SRC:-}" ]; then
     page=$PAGE_SRC
@@ -270,6 +283,12 @@ mkdir -p "$OUT/web/licenses"
 cp -r "$page/web/." "$OUT/web/"
 rm -rf "$OUT/web/tests"
 cp "$WORK/client/sdl-freerdp.js" "$WORK/client/sdl-freerdp.wasm" "$OUT/web/"
+if [ -f "$WORK/client/hub-seal.js" ]; then
+    cp "$WORK/client/hub-seal.js" "$WORK/client/hub-seal.wasm" "$OUT/web/"
+elif [ -f "$OUT/web/hub.js" ]; then
+    echo "the page can join a hub (hub.js), but this FreeRDP has no session-hub/web/page_seal.c for it" >&2
+    exit 1
+fi
 mkdir -p "$OUT/web/jspi"
 cp "$WORK/client/jspi/sdl-freerdp.js" "$WORK/client/jspi/sdl-freerdp.wasm" "$OUT/web/jspi/"
 # what the client loads as files of their own beside it (FREERDP_EMSCRIPTEN_ASSETS): without the

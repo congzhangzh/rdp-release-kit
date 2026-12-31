@@ -1992,6 +1992,16 @@ jobs:
         if: needs.linux-host.result == 'success'
         run: SERVER=shadow test/wasm-session.sh dist/wasm/web dist/wasm/rdp-gateway.sh "$(ls dl/host/freerdp-host-*-linux-x86_64.tar.xz)"
 
+      # the page through a session hub of one's own, both from this round: what must be safe (wrong keys, used links, a
+      # removed browser) and the whole way (one link, the second visit, restarts, leaving)
+      - name: The page through a session hub
+        if: needs.linux-host.result == 'success'
+        run: |
+          mkdir -p dl/hub && tar -xJf dl/host/freerdp-host-*-linux-x86_64.tar.xz -C dl/hub
+          hub=$(find "$PWD/dl/hub" -name freerdp-session-hub -type f | head -1)
+          CHROME=$(command -v google-chrome) python3 test/web-hub/safe.py "$hub" dist/wasm/web dist/test/web-hub/safe
+          CHROME=$(command -v google-chrome) python3 test/web-hub/whole.py "$hub" dist/wasm/web dist/test/web-hub/whole
+
       # freerdp-web publishes the page; it builds nothing. The tested client
       # goes to a pre-release here, web-<YYYYMMDD>.<N>-<kit commit>, with the
       # xrdp packages its check of the published site logs in to; published
