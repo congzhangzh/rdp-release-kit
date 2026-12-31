@@ -51,7 +51,7 @@ cat << EOF
 </tr>
 </table>
 
-Click a clip for the whole film; [all films](https://congzhangzh.github.io/freerdp-web/#intro). They are recorded by this project's CI. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.
+Click a clip for the whole film; [all films](https://congzhangzh.github.io/freerdp-web/#intro). A script records them, from the real programs. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.
 EOF
 printf '\n## Downloads\n\n| What | For | File | Start |\n|---|---|---|---|\n'
 server='`uvx rdp-kit-server@latest install`'

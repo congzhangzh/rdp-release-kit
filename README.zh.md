@@ -26,7 +26,7 @@
 </tr>
 </table>
 
-点击片段观看完整影片；[全部影片](https://congzhangzh.github.io/freerdp-web/#intro)。它们由本项目的 CI 录制。Big Buck Bunny © Blender Foundation，CC BY 3.0；WebGL Aquarium © Google，BSD。
+点击片段观看完整影片；[全部影片](https://congzhangzh.github.io/freerdp-web/#intro)。它们由脚本录制，画面来自真实的程序。Big Buck Bunny © Blender Foundation，CC BY 3.0；WebGL Aquarium © Google，BSD。
 
 ## 下载
 

@@ -26,7 +26,7 @@ This is an independent community project. It is built on [FreeRDP](https://githu
 </tr>
 </table>
 
-Click a clip for the whole film; [all films](https://congzhangzh.github.io/freerdp-web/#intro). They are recorded by this project's CI. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.
+Click a clip for the whole film; [all films](https://congzhangzh.github.io/freerdp-web/#intro). A script records them, from the real programs. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.
 
 ## Download
 

@@ -26,7 +26,7 @@
 </tr>
 </table>
 
-クリップをクリックすると全編が見られます。[すべての動画](https://congzhangzh.github.io/freerdp-web/#intro)。このプロジェクトのCIが録画しました。Big Buck Bunny © Blender Foundation、CC BY 3.0。WebGL Aquarium © Google、BSD。
+クリップをクリックすると全編が見られます。[すべての動画](https://congzhangzh.github.io/freerdp-web/#intro)。実際のプログラムをスクリプトが録画したものです。Big Buck Bunny © Blender Foundation、CC BY 3.0。WebGL Aquarium © Google、BSD。
 
 ## ダウンロード
 
