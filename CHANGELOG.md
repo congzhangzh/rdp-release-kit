@@ -13,6 +13,12 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **A faster round, with every check it had** (`kit.yml`, `demo.yml`, `windows-host.yml`, `test/linux-host/inside.sh`,
+  `test/windows-host.ps1`): the round of 20261231.1 took 47 minutes for work that fills GitHub's 20 machines for 27.
+  The films that show no xrdp start once their files are built (`demo-groups`), not after xrdp's packages; the Linux
+  host's checks run in seven parts side by side, 7 to 9 minutes each (they were two lines of 21 and 25), the Windows
+  host's checks apart from its videos; the optional ARM64 jobs take fewer machines at once; an apt mirror that trickles
+  ends after 4 minutes. The names of all 460 checks were compared before and after: none is missing.
 - **Pins:** freerdp-web 20261231.1 (a new look, a page for Soul, and the demo of a desktop that waits for you).
 - **20261231.1: the same FreeRDP; the web page has a new look.**
 - **Pins:** freerdp-web 20261230.1 (the demos open with Soul and Next leads through them; FreeRDP's own server first).

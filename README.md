@@ -547,6 +547,7 @@ A pull request builds and tests only.
 HOST=1 ./build.sh     # dist/freerdp-host-<version>-linux-<arch>.tar.xz
 test/linux-host.sh gnome   # GNOME 50 headless (systemd, podman), the server as its user unit
 test/linux-host.sh xorg    # Xfce on Xvfb, /subsystem:x11
+test/linux-host.sh gnome-sesman   # one part of them, as CI runs them side by side (test/linux-host/inside.sh)
 ```
 
 FreeRDP's shadow server for a Linux desktop: it shares the session that is
