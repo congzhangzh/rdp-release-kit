@@ -13,6 +13,9 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **A new demo film: "By ID, through your own hub"** (`test/demo-groups/hub.sh`, `hub/`, `record.sh`): three containers, the
+  released packages from PyPI: a hub, a computer that joins it, a laptop that reaches it by its nine-digit ID. The film counts
+  only if the line typed at the laptop is saved in the file on that computer and no terminal shows an error.
 - **20261231.3: the same FreeRDP; the downloaded app can keep a codec chosen in a session.**
 - **Pins:** RDP Kit Client 20261231.2, the connection window in the client downloads: a codec chosen during a session can be
   kept for this computer, and the saved connections are written whole or not at all.

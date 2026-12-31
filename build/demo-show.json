@@ -62,7 +62,8 @@
    "app": [
     {"id": "desktop-quic", "title": "QUIC", "i18n": {"zh": {"title": "QUIC"}, "ja": {"title": "QUIC"}, "fr": {"title": "QUIC"}}},
     {"id": "desktop-udp", "title": "TCP + UDP", "i18n": {"zh": {"title": "TCP + UDP"}, "ja": {"title": "TCP + UDP"}, "fr": {"title": "TCP + UDP"}}},
-    {"id": "desktop-tcp", "title": "TCP", "i18n": {"zh": {"title": "TCP"}, "ja": {"title": "TCP"}, "fr": {"title": "TCP"}}}
+    {"id": "desktop-tcp", "title": "TCP", "i18n": {"zh": {"title": "TCP"}, "ja": {"title": "TCP"}, "fr": {"title": "TCP"}}},
+    {"id": "desktop-hub", "title": "By ID, a hub", "i18n": {"zh": {"title": "用 ID，经 hub"}, "ja": {"title": "ID、ハブ経由"}, "fr": {"title": "Par ID, un hub"}}}
    ]
   },
   {
