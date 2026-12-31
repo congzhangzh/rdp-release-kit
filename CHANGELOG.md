@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20261231.2 (a server's link opens the form at once).
+- **20261231.2: the codec, colour and depth can be changed in a running session.**
 - **A faster round, with every check it had** (`kit.yml`, `demo.yml`, `windows-host.yml`, `test/linux-host/inside.sh`,
   `test/windows-host.ps1`): the round of 20261231.1 took 47 minutes for work that fills GitHub's 20 machines for 27.
   The films that show no xrdp start once their files are built (`demo-groups`), not after xrdp's packages; the Linux
@@ -89,6 +91,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261230.2 for the apps and the three servers (20261230.1 + 0).
 - **Pins:** FreeRDP 20261230.3 for the apps and the three servers (20261230.2 + 2).
 - **Pins:** FreeRDP 20261231.1 for the apps and the three servers (20261230.3 + 0).
+- **Pins:** FreeRDP 20261231.2 for the apps and the three servers (20261231.1 + 8).
 
 ## 2026-12-24
 
