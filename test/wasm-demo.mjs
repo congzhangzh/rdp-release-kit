@@ -352,6 +352,9 @@ if (GNOME) {   // GNOME starts in the overview: typing searches, Enter starts th
   await sleep(XRDP_GNOME ? 3500 : 1500);
   if (XRDP_GNOME) {
     await caption("GNOME on Wayland: type to search, Enter to start");
+    // GNOME comes up without its overview now and then, and the typing went nowhere (a silent film, kit runs
+    // of 2026-12-23 and 12-31): Super+A opens the app grid from the desktop and from the overview alike
+    await chordRemote("a");
     await sleep(1500);
   }
   // typing goes to the overview's search; Fedora's terminal is Ptyxis, Debian's Console

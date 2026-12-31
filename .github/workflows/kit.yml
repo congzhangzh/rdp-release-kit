@@ -44,6 +44,7 @@ jobs:
       - run: test/overrides.sh
       - run: test/publish.sh
       - run: test/changes.sh
+      - run: test/xrdp-same.sh
       - run: test/site-go.sh
       - run: test/demo-show.sh
       - run: test/optional-systems.py
@@ -1588,6 +1589,7 @@ jobs:
       images: ${{ steps.list.outputs.images }}
       images_but_debian_13: ${{ steps.list.outputs.images_but_debian_13 }}
       scope: ${{ steps.scope.outputs.scope }}
+      xrdp_same: ${{ steps.xrdp-same.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1605,6 +1607,17 @@ jobs:
           scope=$(build/changes.sh "$BEFORE" "$GITHUB_SHA")
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
           echo "this push builds: $scope"
+      # the kit commit whose finished xrdp packages are the very ones this round would build, or nothing:
+      # the films with an xrdp server then don't wait for this round's
+      - id: xrdp-same
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              -q '[.[] | select(.draft | not) | .tag_name | select(test("^xrdp-[0-9]"))][0] // ""')
+          commit=$(build/xrdp-same.sh "$tag" "$GITHUB_SHA")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "the films' xrdp packages: ${commit:+$tag, the same as this round's}${commit:-this round's own}"
       - id: list
         run: |
           # the image, without its marks (no-sway, no-kde ...)
@@ -2162,13 +2175,29 @@ jobs:
   # xrdp is optional: when its build failed (so no xrdp pre-release of this commit), they record with the
   # newest xrdp pre-release. PipeWire's xrdp module comes from its newest pre-release, whichever round made
   # it (test/record-demos.sh)
+  #
+  # Two calls, one of them runs: demo-record at once, with the newest finished xrdp packages, when this
+  # round's would be the very same (build/xrdp-same.sh); demo-record-xrdp after this round's own
   demo-record:
     if: >-
       github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      !cancelled() && needs.build.result == 'success' && needs.wasm.result == 'success' &&
+      needs.releases.outputs.xrdp_same != ''
+    needs: [releases, build, wasm]
+    permissions: *demo-permissions
+    uses: ./.github/workflows/demo.yml
+    with:
+      kit_sha: ${{ github.sha }}
+      xrdp_commit: ${{ needs.releases.outputs.xrdp_same }}
+      part: record
+
+  demo-record-xrdp:
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      !cancelled() && needs.releases.outputs.xrdp_same == '' &&
+      needs.build.result == 'success' && needs.wasm.result == 'success' &&
       (needs.xrdp-release.result == 'success' || needs.xrdp.result == 'failure' || needs.xrdp-debian-13.result == 'failure')
     # build: the Linux client that RDP Kit Client's release video unpacks
-    needs: [build, wasm, xrdp, xrdp-debian-13, xrdp-release]
+    needs: [releases, build, wasm, xrdp, xrdp-debian-13, xrdp-release]
     permissions: *demo-permissions
     uses: ./.github/workflows/demo.yml
     with:
@@ -2178,8 +2207,9 @@ jobs:
 
   demo:
     if: >-
-      !cancelled() && needs.demo-groups.result == 'success' && needs.demo-record.result == 'success'
-    needs: [demo-groups, demo-record]
+      !cancelled() && needs.demo-groups.result == 'success' &&
+      (needs.demo-record.result == 'success' || needs.demo-record-xrdp.result == 'success')
+    needs: [demo-groups, demo-record, demo-record-xrdp]
     permissions: *demo-permissions
     uses: ./.github/workflows/demo.yml
     with:

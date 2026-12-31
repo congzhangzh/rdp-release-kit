@@ -20,6 +20,10 @@ on:
         description: the kit's xrdp build failed (xrdp is optional), so the xrdp demos record with the newest xrdp pre-release
         type: boolean
         default: false
+      xrdp_commit:
+        description: the kit commit whose xrdp pre-release the xrdp demos record with, when it isn't kit_sha's (build/xrdp-same.sh)
+        type: string
+        default: ''
       # The kit's round calls this workflow three times, so that no film waits for a build it does not use:
       # groups: the demo groups and shadow-multimon (the Linux host, the client, the page; no xrdp);
       # record: the films with an xrdp or GRD server; publish: one pre-release of all of them. Empty: everything
@@ -138,7 +142,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           KIT_COMMIT: ${{ inputs.kit_sha || (github.event_name == 'push' && 'newest') || github.sha }}
-          XRDP_COMMIT: ${{ inputs.xrdp_newest && 'newest' || '' }}
+          XRDP_COMMIT: ${{ inputs.xrdp_newest && 'newest' || inputs.xrdp_commit }}
           PODMAN: /usr/local/bin/podman-root
           # Ubuntu's AppArmor profile for rootful podman forbids the mounts
           # systemd makes for its own sandboxes ("Failed to remount root
