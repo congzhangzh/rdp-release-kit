@@ -121,11 +121,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # the checks and the videos side by side, each on a machine of its own (windows-host.ps1 -Part):
+          # one after the other they took 18 minutes, 10 of them the videos
           - arch: x86_64
             runner: windows-2025
+            what: checks
+            suffix: ''
+          - arch: x86_64
+            runner: windows-2025
+            what: films
             suffix: ''
           - arch: aarch64
             runner: windows-11-arm
+            what: checks
+            suffix: -aarch64
+          - arch: aarch64
+            runner: windows-11-arm
+            what: films
             suffix: -aarch64
     runs-on: ${{ matrix.runner }}
     steps:
@@ -185,7 +197,7 @@ jobs:
           ./test/windows-host.ps1 (Get-ChildItem host -Directory | Select-Object -First 1).FullName
           (Get-ChildItem client -Directory | Select-Object -First 1).FullName dl/wasm/web out dl/media
           (Get-ChildItem dl/client/*.zip | Select-Object -First 1).FullName
-          (Get-ChildItem dl/h264/*.exe | Select-Object -First 1).FullName
+          (Get-ChildItem dl/h264/*.exe | Select-Object -First 1).FullName -Part ${{ matrix.what }}
 
       # A shadow server in the user's own session (not the service) while the screen is
       # locked and unlocked (freerdp-71's lock-resume.ps1): with the DXGI fix it logs one
@@ -193,7 +205,7 @@ jobs:
       # now (VERDICT in out/lock-resume/after-summary.txt), never a failure; after the main
       # test, whose end leaves the screen locked
       - name: DXGI across a lock and unlock in the user's session (a record)
-        if: always()
+        if: always() && matrix.what == 'checks'
         continue-on-error: true
         timeout-minutes: 5
         shell: pwsh
@@ -205,11 +217,12 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: windows-host-test${{ matrix.suffix }}
+          name: windows-host-test${{ matrix.what == 'films' && '-films' || '' }}${{ matrix.suffix }}
           path: out
           retention-days: 7
       # the demo video of the web client on the Windows host, for the release
       - uses: actions/upload-artifact@v7
+        if: matrix.what == 'films'
         with:
           name: windows-host-demo${{ matrix.suffix }}
           path: |

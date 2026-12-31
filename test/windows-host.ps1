@@ -22,7 +22,12 @@
 #    locked (last: this job's desktop stays locked).
 # Everything listens on 127.0.0.1 only. A local Windows user is made for the
 # test (the machine is thrown away afterwards). It fails when a check fails.
-param([string]$HostDir, [string]$ClientDir, [string]$WebDir, [string]$Out, [string]$Media = "", [string]$ClientZip = "", [string]$H264Client = "")
+#
+# -Part: "checks" (everything but the videos) or "films" (the service, the web client on it, then the three
+# videos with their own checks: sound, held keys), so that CI runs the two side by side, each on a machine of its
+# own; empty: both, in one line
+param([string]$HostDir, [string]$ClientDir, [string]$WebDir, [string]$Out, [string]$Media = "", [string]$ClientZip = "", [string]$H264Client = "",
+      [ValidateSet("", "checks", "films")][string]$Part = "")
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $HostDir = (Resolve-Path $HostDir).Path
@@ -245,6 +250,7 @@ function GfxBytes([string]$Log, [int]$Seconds) {
         }
 }
 
+if ($Part -ne "films") {
 # ---- 1. by hand, as the user
 $sam = "$Out\SAM"
 Set-Content -Path $sam -Value (& "$HostDir\winpr-hash.exe" -u $user -p $pass -f sam) -Encoding ascii
@@ -587,6 +593,7 @@ $env:WLOG_APPENDER = "CONSOLE"
     if ($line -match "^(PASS|FAIL)  (webtransport: [^(]*?)(  \((.*)\))?$") { Check $Matches[2] ($Matches[1] -eq "PASS") $Matches[4] } else { $line }
 }
 $env:WLOG_APPENDER = $appender
+}   # -Part films
 
 # ---- 2. the service
 $port = 4490
@@ -661,6 +668,7 @@ if ($hashes) {
     }
 }
 
+if ($Part -ne "checks") {
 # a demo video of the same: the web client on this Windows host
 # (wasm-demo.mjs, SERVER=windows), finished as the site's other videos are
 # (test/record-demos.sh: 720p, H.264 CRF 28, AAC 96 kbit/s, a poster from 70 %)
@@ -787,6 +795,8 @@ if ($playback) {
         Tee-Object -FilePath "$Out\checks.txt" -Append
 }
 
+}   # -Part checks
+
 # Windows' own Remote Desktop on this PC, for the next two videos (FreeRDP Web, then
 # RDP Kit Client, each in a session of its own for the test user at 127.0.0.2): allowed for
 # the user, its sound (the session's Remote Audio needs the audio service, started
@@ -903,6 +913,7 @@ if ($ClientZip -and $site) {
 Stop $site
 Stop $gw; Stop $http
 
+if ($Part -ne "films") {
 # the native client: an AV1 session, Ctrl+Alt+Del, the lock screen
 $session = Client @("/p:$pass", "/gfx:AV1:on", "/size:1280x720", "/sound") "session" 0 -Window
 Start-Sleep -Seconds 15
@@ -1035,6 +1046,7 @@ Check "service stop: a server that hangs is ended by force after 5 s, none is le
     ($up -and $hung -eq 0 -and $left -eq 0 -and $took -ge 4 -and $took -lt 15 -and
      (Get-Service FreeRDPShadow -ErrorAction SilentlyContinue).Status -eq "Stopped" -and
      (Get-Content "$logs\service.log" -Raw -ErrorAction SilentlyContinue) -match "did not end as asked: by force") ("{0:N1} s; suspend {1}; {2} left" -f $took, $hung, $left)
+}   # -Part films
 
 & "$HostDir\freerdp-shadow-service.exe" uninstall 2>&1 | Tee-Object -Append "$Out\install.txt"
 Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
