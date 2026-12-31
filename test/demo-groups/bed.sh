@@ -133,7 +133,7 @@ sesman_up() {
 }
 # up's server with BED_PACKAGE: rdp-kit-server from PyPI, by its README's command (sudo asks nothing here)
 package_up() {
-    $PODMAN cp "$out/uv" "$NAME:/home/tester/.uv" && $PODMAN exec "$NAME" bash -c 'chown -R tester: /home/tester/.uv
+    "$HERE/hub/cache-in.sh" "$out/uv" "$NAME" /home/tester/.uv && $PODMAN exec "$NAME" bash -c 'chown -R tester: /home/tester/.uv
         echo "tester ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/tester && chmod 440 /etc/sudoers.d/tester' &&
         as "UV_CACHE_DIR=\$HOME/.uv UV_OFFLINE=1 uvx rdp-kit-server install --enable-quic" > "$out/install.log" 2>&1 ||
         { cat "$out/install.log"; die "rdp-kit-server did not install"; }

@@ -39,7 +39,7 @@ for c in "$HUB 192.0.2.10 hub" "$LAPTOP 192.0.2.30 laptop"; do
     $PODMAN rm -f -t 0 "$name" > /dev/null 2>&1
     $PODMAN run -d --name "$name" --hostname "$host" --network "$NET" --ip "$ip" --add-host hub.example:192.0.2.10 \
         --shm-size 1g --device /dev/fuse --cap-add SYS_ADMIN "${RUN_OPTS[@]}" kit-demo-groups-hub sleep infinity > /dev/null &&
-        $PODMAN cp "$OUT/uv" "$name:/home/demo/.uv" && $PODMAN exec "$name" chown -R demo: /home/demo/.uv ||
+        "$HERE/hub/cache-in.sh" "$OUT/uv" "$name" /home/demo/.uv && $PODMAN exec "$name" chown -R demo: /home/demo/.uv ||
         { no "hub: $name did not start"; exit 1; }
 done
 $PODMAN cp "$HERE/hub/laptop.sh" "$LAPTOP:/laptop.sh"
