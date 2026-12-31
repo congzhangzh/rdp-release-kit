@@ -80,6 +80,9 @@
   "desktop-quic": [
     "desktop-quic"
   ],
+  "desktop-hub": [
+    "desktop-hub"
+  ],
   "desktop-camera": [
     "desktop-camera"
   ],

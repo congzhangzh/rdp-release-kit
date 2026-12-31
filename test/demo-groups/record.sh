@@ -37,8 +37,16 @@ PIDS=()
 cleanup() {
     for p in "${PIDS[@]}"; do kill "$p" 2> /dev/null || true; done
     "$HERE/bed.sh" down "$OUT/bed" > /dev/null 2>&1 || true
+    [ -z "${HUB_NET:-}" ] || ${PODMAN:-podman} network rm -f "$HUB_NET" > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
+if [ "$ENTRY" = desktop-hub ]; then
+    # three computers on a network of their own that leads nowhere; the server is rdp-kit-server from PyPI
+    export HUB_NET=$BED_NAME-net BED_PACKAGE=on BED_HOSTNAME=office
+    ${PODMAN:-podman} network create --internal --disable-dns --subnet 192.0.2.0/24 "$HUB_NET" > /dev/null ||
+        { echo "FAIL  the hub's network" | tee "$OUT/checks.txt"; exit 1; }
+    export SERVER_RUN_OPTS="${SERVER_RUN_OPTS:-} --network $HUB_NET --ip 192.0.2.20 --add-host hub.example:192.0.2.10"
+fi
 case $ENTRY in
 *-camera | *-usb | *-usb-*)
     [ "${GITHUB_ACTIONS:-}" = true ] ||
@@ -82,6 +90,7 @@ echo "== $ENTRY: the visit"
 NAME=${ENTRY#*-}
 case $ENTRY in
 web-*) timeout --kill-after=30 20m "$HERE/web-demo.sh" "$NAME" "$PAGE" "$OUT/run" ;;
+desktop-hub) { "$HERE/bed.sh" scene && timeout --kill-after=30 20m "$HERE/hub.sh" "$OUT/run"; } ;;
 desktop-*) timeout --kill-after=30 20m "$HERE/desktop.sh" "$(realpath "${CLIENT_ARCHIVE:?CLIENT_ARCHIVE: the Linux client}")" "$OUT/run" "$NAME" ;;
 esac > "$OUT/visit.log" 2>&1
 status=$?
@@ -156,6 +165,9 @@ def first(path, rx):
 recorded = {"date": f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%d}", "version": first(page_manifest, r"^\s+freerdp\s+(\d{8}\.\d+)"),
             "kit": kit, "page": first(page_manifest, r"^page: freerdp-web (\S+)"),
             "freerdp": first(page_manifest, r"^\s+freerdp\s+(\S+)"), "host": first(host_manifest, r"(\S*20\d{6}\.\d+[^\s,;]*)")}
+if entry == "desktop-hub":   # server and app are the packages from PyPI, not this round's files
+    recorded["version"] = recorded["freerdp"] = first(host_manifest, r"(20\d{6}\.\d+)")
+    del recorded["page"]
 checks = [l.rstrip("\n") for l in open(f"{out}/checks.txt", encoding="utf-8") if l.startswith(("PASS", "NOTE"))]
 piece = {"recorded": {"kit": kit}, "videos": [{"title": e["title"], "src": f"demo/{entry}.mp4", "poster": f"demo/{entry}.jpg",
          "caption": e["caption"], "recorded": recorded, "checks": checks}]}
