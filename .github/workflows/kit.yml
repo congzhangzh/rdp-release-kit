@@ -1617,7 +1617,7 @@ jobs:
               -q '[.[] | select(.draft | not) | .tag_name | select(test("^xrdp-[0-9]"))][0] // ""')
           commit=$(build/xrdp-same.sh "$tag" "$GITHUB_SHA")
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "the films' xrdp packages: ${commit:+$tag, the same as this round's}${commit:-this round's own}"
+          if [ -n "$commit" ]; then echo "the films take the finished xrdp packages of $tag"; else echo "the films wait for the new xrdp packages"; fi
       - id: list
         run: |
           # the image, without its marks (no-sway, no-kde ...)
