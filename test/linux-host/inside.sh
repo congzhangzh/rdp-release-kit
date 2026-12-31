@@ -6,13 +6,26 @@
 #   inside.sh xorg      Xfce on Xvfb (no systemd), the server with the unit's
 #                       arguments and /subsystem:x11
 #
+# Each is one long line of checks (gnome 19 min, xorg 23), in parts that need only the desktop's start
+# (gnome_start, xorg_start), so that CI runs them side by side, each in a test bed of its own:
+#   gnome-unit      the user unit: codecs, HEVC on Wayland, sound, a shared folder, the lock, UDP, the stop
+#   gnome-sesman    the session manager: logins, an update, UDP, QUIC, one screen picked
+#   gnome-headless  the session manager's own GNOME: its session, monitors, a full-screen window, typing
+#   xorg-server     the server with the unit's arguments: AV1, UDP and its loss, a shared folder, one monitor
+#   xorg-hevc       HEVC, every form the server sends
+#   xorg-speed      where the time goes: a flashing screen, the CPUs split; HEVC, with AV1 to compare
+#   xorg-screens    what the server refuses and tells: codecs, abilities, screens
+# "gnome" and "xorg" alone run all of theirs, one after the other
+#
 # Mounted by test/linux-host.sh: /host.tar.xz (the host), /client.tar.xz (the kit's
 # Linux client), /out (logs, screenshots). The client runs as root on an Xvfb of its
 # own; the desktop and the server as the user tester, whose password is set here.
 # check() evaluates its condition itself: single quotes, variables read only there
 # shellcheck disable=SC2016,SC2034
 set -u
-MODE=$1
+MODE=${1%%-*}
+PART=${1#"$MODE"}
+PART=${PART#-}
 OUT=/out
 PW=kit-test-pw
 T_HOME=/home/tester
@@ -859,10 +872,16 @@ hevc_open_chroma() {
         "$(grep -o -m1 'Sending RDPGFX_CAPVERSION_FRDP_3.*' "$OUT/open-chroma-open.wlog" 2> /dev/null)"
     kill "$STRICT_PID" 2> /dev/null; sleep 2
 }
+# text_screen: display :2 with scrolling text at 1920x1080, once for the parts that use it
+text_screen() {
+    [ -z "${HEVC_SIZE[:2]:-}" ] || return 0
+    hevc_screen :2 1920x1080
+    sleep 3
+}
 # hevc_modes: the four modes at 1920x1080, the 8-bit fallback for a client without FRDP_3, and
 # 4:4:4 10-bit and 4:2:0 10-bit at 2560x1440 (the bit rate a QP 22 default gives there)
 hevc_modes() {
-    hevc_screen :2 1920x1080
+    text_screen
     hevc_screen :3 2560x1440
     sleep 3
     hevc hevc-420-8 :2 i420 8
@@ -880,8 +899,11 @@ hevc_modes() {
         '! grep -q "Sending RDPGFX_CAPVERSION_FRDP_3" "$OUT/hevc-444-noflag.wlog"'
     hevc hevc-1440-444-10 :3 i444 10
     hevc hevc-1440-420-10 :3 i420 10
-    # where the time goes (the speed plan's S1): the same HEVC sessions on a screen with a known change
-    # rate, and AV1 on both screens as controls; records only
+}
+# where the time goes (the speed plan's S1): the same HEVC sessions on a screen with a known change
+# rate, and AV1 on both screens as controls; records only
+hevc_speed() {
+    text_screen
     hevc_screen :4 1920x1080 flash
     sleep 3
     hevc hevc-444-10-flash :4 i444 10
@@ -1352,7 +1374,7 @@ hevc_wayland() {
     check "the unit runs again after the HEVC sessions" '[ "$(unit ActiveState)" = active ]'
 }
 
-if [ "$MODE" = gnome ]; then
+gnome_start() {
     for _ in $(seq 60); do
         systemctl is-system-running 2> /dev/null | grep -q -E 'running|degraded' && break
         sleep 1
@@ -1405,6 +1427,9 @@ if [ "$MODE" = gnome ]; then
         'grep -q "\* Mutter: [1-9]" "$OUT/subsystem-list.txt"' \
         "$(grep -ohE '[* ] [A-Za-z0-9]+: [0-9]+ monitor' "$OUT/subsystem-list.txt" | tr '\n' ',')"
 
+}
+
+gnome_unit() {
     # AV1: the kit's client offers AV2 and AV1, and the server takes AV2 first: AV2 off
     # /astats: the server's screens and abilities on Mutter, recorded (4a, 2a)
     connect av1 /gfx:AV2:off /astats
@@ -1551,6 +1576,9 @@ if [ "$MODE" = gnome ]; then
     check "journald appender: an INFO line at priority info, as freerdp-shadow-cli" 'jlevel info | grep -q "subsystem: Mutter"'
     check "journald appender: a WARN line at priority warning" 'jlevel warning | grep -q "stopped the sharing"'
 
+}
+
+sesman_install() {
     # the session manager (a root system unit on 127.0.0.1:3388, the user unit's port too:
     # the README says install one or the other, so the user unit goes first), installed
     # as the archive's README says: a connection that names tester goes to tester's
@@ -1566,6 +1594,30 @@ if [ "$MODE" = gnome ]; then
     check "sesman: the system unit runs, on 127.0.0.1:3388 only (0D3C)" \
         '[ "$(systemctl show freerdp-shadow-sesman -p ActiveState --value)" = active ] && [ "$(listeners)" = "0100007F:0D3C" ]' \
         "$(listeners | tr '\n' ' ')"
+}
+
+sesman_udp_on() {
+    # RDP's UDP through the session manager (--udp): it owns 127.0.0.1:3388/udp as root and relays
+    # each tunnel to the user's shadow server, which it starts with /multitransport (tester's
+    # running one goes first, so that the next connection starts it so). The shadow server holds
+    # no UDP port itself: only its end of a socket pair, which is no inet socket
+    # with it, TCP's congestion control for the clients' connections (--tcp-congestion, FreeRDP
+    # next90): bbr, so that the root path is checked live (the session manager sets it on the
+    # client's socket before its privilege drop); only when this session manager lists the option
+    tcpcc=""
+    if /opt/freerdp-host/bin/freerdp-shadow-sesman --help 2>&1 | grep -q -- "--tcp-congestion"; then
+        tcpcc="--tcp-congestion bbr "
+    fi
+    sed -i "s|bin/freerdp-shadow-sesman --bind|bin/freerdp-shadow-sesman ${tcpcc}--udp --bind|" \
+        /etc/systemd/system/freerdp-shadow-sesman.service
+    as "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
+    { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
+    for _ in $(seq 30); do sesman | grep -q "relayed to each user's shadow server" && break; sleep 1; done
+    SESMAN_PID=$(systemctl show freerdp-shadow-sesman -p MainPID --value)
+}
+
+gnome_sesman() {
+    sesman_install
     as "nohup foot sh -c '$CLOCK' > /tmp/foot-clock.log 2>&1 &"
     # the first connection waits for the shadow server to start
     connect sesman /gfx:AV2:off
@@ -1613,23 +1665,7 @@ if [ "$MODE" = gnome ]; then
     check "sesman: a user with no GNOME session is refused, and sees nothing" \
         'sesman | grep -q "other has no GNOME session: refused" && [ "$(frames sesman-other AV1)$(frames sesman-other AV2)" = 00 ]'
 
-    # RDP's UDP through the session manager (--udp): it owns 127.0.0.1:3388/udp as root and relays
-    # each tunnel to the user's shadow server, which it starts with /multitransport (tester's
-    # running one goes first, so that the next connection starts it so). The shadow server holds
-    # no UDP port itself: only its end of a socket pair, which is no inet socket
-    # with it, TCP's congestion control for the clients' connections (--tcp-congestion, FreeRDP
-    # next90): bbr, so that the root path is checked live (the session manager sets it on the
-    # client's socket before its privilege drop); only when this session manager lists the option
-    tcpcc=""
-    if /opt/freerdp-host/bin/freerdp-shadow-sesman --help 2>&1 | grep -q -- "--tcp-congestion"; then
-        tcpcc="--tcp-congestion bbr "
-    fi
-    sed -i "s|bin/freerdp-shadow-sesman --bind|bin/freerdp-shadow-sesman ${tcpcc}--udp --bind|" \
-        /etc/systemd/system/freerdp-shadow-sesman.service
-    as "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
-    { systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service; } >> "$OUT/install.log" 2>&1
-    for _ in $(seq 30); do sesman | grep -q "relayed to each user's shadow server" && break; sleep 1; done
-    SESMAN_PID=$(systemctl show freerdp-shadow-sesman -p MainPID --value)
+    sesman_udp_on
     check "sesman udp: --udp, it owns 127.0.0.1:3388/udp (as root)" \
         'sesman | grep -q "UDP on 127.0.0.1:3388, relayed to each user" && udp_sockets "$SESMAN_PID" | grep -q -x "0100007F:0D3C"' \
         "$(udp_sockets "$SESMAN_PID" | tr '\n' ' ')"
@@ -1768,6 +1804,11 @@ if [ "$MODE" = gnome ]; then
 
     gnome_pick
     gnome_some
+}
+
+gnome_headless() {
+    # alone: the session manager as gnome_sesman leaves it, offering UDP
+    [ -n "${SESMAN_PID:-}" ] || { sesman_install; sesman_udp_on; }
     # headless: other, now in the unit's group freerdp-headless, gets a GNOME of
     # its own. tester's GNOME stops first: a rootless podman counts every
     # container's inotify instances against one host user (128), too few for two
@@ -1977,16 +2018,24 @@ if [ "$MODE" = gnome ]; then
     rm -f /etc/systemd/system/freerdp-shadow-sesman.service.d/typing.conf
     systemctl daemon-reload && systemctl restart freerdp-shadow-sesman.service
     as_other "systemctl --user stop freerdp-sesman-shadow-gnome.service" >> "$OUT/units.log" 2>&1
-    sesman > "$OUT/sesman.log"
-    sesman_shadow > "$OUT/sesman-shadow.log"
-    other_shadow > "$OUT/sesman-shadow-other.log"
+}
+
+# the logs, whichever parts ran
+gnome_end() {
+    if [ -n "${SESMAN_PID:-}" ]; then
+        sesman > "$OUT/sesman.log"
+        sesman_shadow > "$OUT/sesman-shadow.log"
+    fi
+    [ -z "${OTHER_UID:-}" ] || other_shadow > "$OUT/sesman-shadow-other.log"
     journalctl -u freerdp-sesman-gnome-other -o cat --no-pager > "$OUT/sesman-gnome-other.log" 2>&1
 
     journal > "$OUT/server.log"
     echo "INFO  the server's lines in the unit's journal (journalctl --user -u): $(wc -l < "$OUT/server.log"), by identifier (-t freerdp-shadow-cli): $(journalctl -t freerdp-shadow-cli -o cat --no-pager 2> /dev/null | wc -l)"
     journalctl --user-unit=gnome-shell-test.service -o cat --no-pager > "$OUT/gnome-shell.log" 2>&1
     journalctl -b --no-pager > "$OUT/journal.log" 2>&1
-else
+}
+
+xorg_start() {
     # Xfce on its own X server, with its own session bus
     mkdir -p /tmp/runtime-tester && chown tester /tmp/runtime-tester && chmod 700 /tmp/runtime-tester
     Xvfb :1 -noreset -screen 0 1280x800x24 > "$OUT/xvfb-desktop.log" 2>&1 &
@@ -2002,6 +2051,9 @@ else
     check "/subsystem picks X11 outside GNOME" \
         'grep -q "\* X11: [1-9]" "$OUT/subsystem-list.txt" && grep -q "  Mutter: 0" "$OUT/subsystem-list.txt"' \
         "$(grep -ohE '[* ] [A-Za-z0-9]+: [0-9]+ monitor' "$OUT/subsystem-list.txt" | tr '\n' ',')"
+}
+
+xorg_server() {
     as "WLOG_LEVEL=INFO WLOG_APPENDER=FILE WLOG_FILEAPPENDER_OUTPUT_FILE_PATH=$OUT \
         WLOG_FILEAPPENDER_OUTPUT_FILE_NAME=server.log WLOG_FILTER=com.freerdp.codec.av1:DEBUG nohup $ARGS /subsystem:x11 > $OUT/server.out 2>&1 &"
     for _ in $(seq 30); do grep -q "Listening on" "$OUT/server.log" 2> /dev/null && break; sleep 1; done
@@ -2049,13 +2101,7 @@ else
     udp_loss "cat $OUT/server.log"
     # AV1 4:2:0, the xterm's clock changing
     i420 "cat $OUT/server.log"
-    # HEVC in its four modes from the host's software encoder (Kvazaar), on servers of their own
-    hevc_modes
-    codec_strict
-    abilities_told
-    screens_told
     topbar_pinned
-    hevc_open_chroma
     multimon_one "cat $OUT/server.log"
     modes_one_screen
     drive_share "cat $OUT/server.log"
@@ -2068,8 +2114,34 @@ else
         'tail -n +$((before + 1)) "$OUT/server.log" | grep -q "client authentication failure" && [ "$(frames other AV1)" = 0 ]'
     check "another account: the client says the login was refused (exit 9 or 144, the sentence)" \
         'refused_said other' "exit $RC_"
-    cp /tmp/xfce.log "$OUT/" 2> /dev/null
-fi
+}
+
+# HEVC in its four modes from the host's software encoder (Kvazaar), on servers of their own
+xorg_hevc() { hevc_modes; }
+xorg_speed() { hevc_speed; }
+
+xorg_screens() {
+    text_screen
+    codec_strict
+    abilities_told
+    screens_told
+    hevc_open_chroma
+}
+
+xorg_end() { cp /tmp/xfce.log "$OUT/" 2> /dev/null; }
+
+case $MODE in
+    gnome) parts="unit sesman headless" ;;
+    xorg) parts="server hevc speed screens" ;;
+    *) echo "FAIL  no such desktop: $MODE"; exit 2 ;;
+esac
+[ -z "$PART" ] || [[ " $parts " = *" $PART "* ]] || { echo "FAIL  $MODE has no part $PART (its parts: $parts)"; exit 2; }
+"${MODE}_start"
+for part in ${PART:-$parts}; do
+    echo "== $MODE: $part ($(date -u +%T))"
+    "${MODE}_$part"
+done
+"${MODE}_end"
 
 chmod -R a+rX "$OUT"
 echo "passed $pass, failed $fail"
