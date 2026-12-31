@@ -5,6 +5,25 @@ l1=link(); time.sleep(1.2); r=ask("open",link=l1); ok("the link's code leaves th
 r=ask("click",id="hubNotNow"); r=ask("hash",link=l1); ok("also in a tab that already shows the page, and it asks to join","code" not in r["url"] and r["join"],r)
 ok("no step back leads to the code",ask("history")["same"])
 r=ask("click",id="hubJoin",until="hub-"+ID); ok("joined, both computers in the list","office" in r["text"] and "other" in r["text"],r)
+# a hub that lies: only its real IDs and names count, and an address of a hub never leads elsewhere
+ID2=open(f"{T}/pc2/hub",encoding="utf-8").read().split()[1]; SPACED=lambda i: f"{i[:3]} {i[3:6]} {i[6:]}"
+for bad_id in ("relay.example/","constructor","0"+ID2[1:],ID2+"0"):
+    r=ask("lied",pairs=[[ID2,bad_id]],until="hub-"+ID); ok(f"a hub lists the ID {bad_id}: not shown","office" in r["text"] and "other" not in r["text"],r)
+r=ask("lied",pairs=[["other","<b>x"]],until="hub-"+ID); ok("nor a name that is none","office" in r["text"] and ID2[:3] not in r["text"],r)
+ask("open",link="")
+for a in ("relay.example/.hub:3388","482913007.hub.hub","wss://relay.example/.hub:3388/","48291300.hub",".HUB:3388"):
+    r=ask("dial",host=a); ok(f"typed by hand as the gateway, {a}: refused, nothing opened",r["went"]==[] and "names no computer of a hub" in r["status"],r)
+for a in ("relay.example/.hub:3388",ID+".hub:3388"): r=ask("dial",server=a); ok(f"as the server, {a.replace(ID,'a real ID')}: the same",r["went"]==[] and "names no computer of a hub" in r["status"],r)
+r=ask("dial",host="relay.example:3388"); ok("(and an ordinary gateway is dialled: the check above sees it)",any("relay.example" in x for x in r["went"]),r)
+r=ask("open",link="",until="hub-"+ID); r=ask("seals",key=keys["pc"]); ok("no seal without a whole key, only the question for one",r["made"]==[False,False,False,True,True],r)
+# a known name that leads to another computer now
+ask("trust",id=ID,key=keys["pc"]); ask("trust",id=ID2,key=keys["pc2"]); r=ask("click",id="hub-"+ID); ok("a pick remembers which computer the name led to","another computer" not in r["text"],r)
+swap=[["office","other"],["other","office"]]
+r=ask("lied",pairs=swap,until="hub-"+ID2); r=ask("click",id="hub-"+ID2,until="hubMovedNo"); ok("the name leads to another one now: said, both IDs, No has the focus",all(x in r["text"] for x in ("office is another computer than last time",SPACED(ID),SPACED(ID2))) and r["focus"]=="hubMovedNo",r)
+r=ask("enter"); ok("Enter alone is No: the list again","Your computers" in r["text"] and "another computer" not in r["text"],r)
+r=ask("click",id="hub-"+ID2,until="hubMovedYes"); r=ask("click",id="hubMovedYes"); f=ask("form"); ok("Connect all the same: that one",f["way"]==ID2+".hub:3388",(r,f))
+r=ask("click",id="hub-"+ID2); ok("and it is not asked again","another computer" not in r["text"],r)
+ask("forgetKeys"); r=ask("open",link="",until="hub-"+ID)
 r=ask("hash",link=l1); r=ask("click",id="hubJoin",says=True); ok("a used link says so","already used" in r["says"],r)
 f=[x for x in os.listdir(f"{T}/hub")]; l2=link(); old=[p for p in f if "code" in p or "invite" in p]
 p=f"{T}/hub/codes"; s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").write(re.sub(r"\b1[789]\d{8}\b",lambda m:str(int(m[0])-3600),s))
@@ -12,7 +31,7 @@ r=ask("hash",link=l2); r=ask("click",id="hubJoin",says=True); ok("an old link sa
 r=ask("hash",link=l2[:-96]+"0"*32+l2[-64:]); r=ask("click",id="hubJoin",says=True); ok("an unknown link says so","doesn't know this link" in r["says"],r)
 # the computer's key: No is the default
 r=ask("click",id="hub-"+ID,until="hubKeyNo"); ok("the first time: its key is shown, No has the focus",keys["pc"] in r["text"] and r["focus"]=="hubKeyNo",r)
-r=ask("press",key="Enter"); ok("Enter alone is No: nothing remembered, nothing sent",r["known"]=={} and got==[],(r,got))
+r=ask("enter"); ok("Enter alone is No: the list again, nothing remembered, nothing sent","Your computers" in r["text"] and r["known"]=={} and got==[],(r,got))
 SECRET="Cookie: mstshash=verysecretname\r\n"
 r=ask("session",id=ID,send=SECRET); ok("no session without a known key",not r["open"] and got==[],(r,got))
 ask("trust",id=ID,key=keys["pc2"]); r=ask("session",id=ID,send=SECRET); ok("another key than the known one: refused, said, nothing sent",not r["open"] and "has another key" in r["says"] and got==[],(r,got))
