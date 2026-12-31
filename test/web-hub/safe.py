@@ -1,7 +1,7 @@
 """What must be safe: wrong keys, used and old links, a removed browser, another hub, another page (bed.py)."""
 from bed import *
 # the code and the address line
-l1=link(); time.sleep(1.2); r=ask("open",link=l1); ok("the link's code leaves the address line",r["url"].endswith("fs=0") and "code" not in r["url"],r)
+l1=link(); time.sleep(2.5); r=ask("open",link=l1); ok("the link's code leaves the address line",r["url"].endswith("fs=0") and "code" not in r["url"],r)
 r=ask("click",id="hubNotNow"); r=ask("hash",link=l1); ok("also in a tab that already shows the page, and it asks to join","code" not in r["url"] and r["join"],r)
 ok("no step back leads to the code",ask("history")["same"])
 r=ask("click",id="hubJoin",until="hub-"+ID); ok("joined, both computers in the list","office" in r["text"] and "other" in r["text"],r)
@@ -39,8 +39,8 @@ ask("trust",id=ID,key=keys["pc"]); r=ask("session",id=ID,send=SECRET,keep=True);
 # removed while the session runs
 me=ask("me")["id"]; t=time.monotonic(); do(HUB,"remove",f"{T}/hub",me); r=ask("ended"); ms=1000*(time.monotonic()-t)
 ok(f"removed: the session ended and it was said, {ms:.0f} ms after the command (said {r.get('later')} ms after the end)",r["closed"] and "was removed" in r["says"] and ms<3000,r); ok("and its key is forgotten here",not r["joined"],r)
-# removed while the page is closed (the hub reads its list once a second: a visit within that second still gets the old one)
-r=ask("hash",link=link()); r=ask("click",id="hubJoin",until="hub-"+ID); do(HUB,"remove",f"{T}/hub",ask("me")["id"]); time.sleep(1.5); r=ask("open",link="",says=True); ok("removed while away: said at the next visit","was removed" in r["says"] and not r["joined"],r)
+# removed while the page is closed (the hub reads its list about once a second, and within two: a visit before that still gets the old one)
+r=ask("hash",link=link()); r=ask("click",id="hubJoin",until="hub-"+ID); do(HUB,"remove",f"{T}/hub",ask("me")["id"]); time.sleep(2.5); r=ask("open",link="",says=True); ok("removed while away: said at the next visit","was removed" in r["says"] and not r["joined"],r)
 # not even a page or a stream too early
 l4=link(); hs=re.search("hash=([0-9a-f]{64})",l4)[1]; hl=lambda: open(f"{OUT}/hub.log",encoding="utf-8").read()
 r=ask("raw",hash=hs,streams=2); time.sleep(.4); ok("a stream before the key: the hub ends the line and logs why",r["ready"] and r["ended"] and "wanted a pipe before" in hl(),(r,hl()[-300:]))

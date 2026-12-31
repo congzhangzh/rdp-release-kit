@@ -1,14 +1,11 @@
 """The whole way: the door, one link, the second visit, restarts, leaving (bed.py)."""
 from bed import *
 log=lambda: open(f"{OUT}/hub.log",encoding="utf-8").read()
-def h3():   # does the hub answer a browser's handshake at all?
-    r=sp.run(["/usr/bin/openssl","s_client","-quic","-alpn","h3","-connect","127.0.0.1:3395"],capture_output=True,encoding="utf-8",errors="replace",input="",timeout=6); return "BEGIN CERTIFICATE" in r.stdout and "ALPN protocol: h3" in r.stdout
-def door():
-    try: return h3()
-    except sp.TimeoutExpired: return False
+def door(h): return ask("raw",hash=h,streams=0)["ready"]   # does the hub answer a browser's handshake at all?
+LOOK=2.5   # s: the hub reads its files about once a second, and within two
 devices=lambda: do(HUB,"devices",f"{T}/hub")
-ok("before any invitation the door is closed",not door()); l=link(); time.sleep(1.2); print("     the link has",len(page+l),"characters")
-ok("an invitation opens it",door() and "browsers may come from "+O in log(),log()[-300:])
+ask("open",link=""); ok("before any invitation the door is closed",not door("00"*32) and "browsers may come" not in log(),log()[-300:]); l=link(); hs=re.search("hash=([0-9a-f]{64})",l)[1]; time.sleep(LOOK); print("     the link has",len(page+l),"characters")
+ok("an invitation opens it",door(hs) and "browsers may come from "+O in log(),log()[-300:])
 r=ask("bare",link=l); ok("a browser without WebTransport is told before the code is used","no WebTransport" in r["says"] and " open browser" in open(f"{T}/hub/codes",encoding="utf-8").read(),r)
 r=ask("open",link=l); r=ask("click",id="hubJoin",until="hub-"+ID); ok("joined with the same link","office" in r["text"],r)
 ok("the hub's list calls it a browser",devices().count(" browser")==1,devices())
@@ -27,7 +24,7 @@ ok(f"it is back: 'on' after {time.monotonic()-t:.1f} s",on,r); r=ask("session",i
 h.terminate(); h.wait(5); h=hub("hub"); time.sleep(1.2); r=ask("open",link="",until="hub-"+ID); ok("the hub restarted: the browser comes back without a code","office" in r["text"],r)
 # leaving
 r=ask("click",id="hubLeave"); time.sleep(1.5); r=ask("state"); ok("left: forgotten here and at the hub",not r["joined"] and " browser" not in devices(),(r,devices()))
-ok("the door stays while the hub can still say 'used'",door()); s=open(f"{T}/hub/codes",encoding="utf-8").read(); open(f"{T}/hub/codes","w",encoding="utf-8").write(re.sub(r"\b1[789]\d{8}\b",lambda m:str(int(m[0])-90000),s)); time.sleep(1.6)
-ok("a day later, no browser on the list: closed again",not door() and "closed for browsers" in log(),log()[-300:])
+ok("the door stays while the hub can still say 'used'",door(hs)); s=open(f"{T}/hub/codes",encoding="utf-8").read(); open(f"{T}/hub/codes","w",encoding="utf-8").write(re.sub(r"\b1[789]\d{8}\b",lambda m:str(int(m[0])-90000),s)); time.sleep(LOOK)
+ok("a day later, no browser on the list: closed again",not door(hs) and "closed for browsers" in log(),log()[-300:])
 ok("the desktop app's line is as before",do(HUB,"devices",f"{T}/hub").count("computer")==2)
 w.stdin.write('{"cmd":"quit"}\n'); w.stdin.flush(); w.wait(9); [x.terminate() for x in [h,*pcs.values()]]; raise SystemExit(done())
