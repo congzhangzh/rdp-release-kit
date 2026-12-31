@@ -5,13 +5,28 @@
 **自己的电脑，触手可及：一套完整的 FreeRDP 方案，从服务器到浏览器**。免费、开源，各部分配合使用：
 
 - **Shadow server** 运行在你想连接的电脑上：Linux、Windows 或 Mac。它共享那台电脑自己的桌面，带声音。
-- **会话管理器**（sesman）让一台 Linux 电脑可以供它的每个用户使用：只用一个端口，每个人都进入自己的桌面。如果你愿意，没有人登录时它也能启动一个桌面：GNOME、KDE Plasma 或 sway。
+- **会话管理器**（sesman）让一台 Linux 电脑可以供它的每个用户使用：只用一个端口，每个人都进入自己的桌面。如果你愿意，没有人登录时它也能启动一个桌面：GNOME、KDE Plasma、sway，或我们自己的 [Soul](https://congzhangzh.github.io/freerdp-web/soul.html)。
 - **网页** [FreeRDP Web](https://congzhangzh.github.io/freerdp-web/) 就是在你的浏览器里运行的 FreeRDP。你这边什么都不用安装。它可以直接连接我们的 Linux 服务器；连接 Windows 和 Mac 时，需要一个小网关。
 - **应用 RDP Kit Client** 用于 Linux、Windows 和 Mac：把你保存的连接放在一个窗口里。
 
 这四个部分都由同一份 FreeRDP 源码构建。从两条命令开始：在你想连接的电脑上运行 `uvx rdp-kit-server@latest install`，在你面前的电脑上运行 `uvx rdp-kit-client@latest`。这里也有 **xrdp**，它是 Linux 上的另一种方式，有自己的登录界面。
 
 这是一个独立的社区项目。它基于 [FreeRDP](https://github.com/FreeRDP/FreeRDP) 构建，但不是 FreeRDP 或 xrdp 的官方项目。我们的 FreeRDP 来自[我们的分支](https://github.com/congzhangzh/FreeRDP)，其中的修改正在陆续提交给上游。每个版本都公开构建，每个文件的来源都可以核实。
+
+## 看看实际效果
+
+<table>
+<tr>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#web-soul"><img src="docs/media/web-soul.webp" alt="浏览器里的 Soul，我们自己的 Linux 桌面"></a><br><b>浏览器里的 Soul，我们自己的 Linux 桌面</b></td>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#web-sesman-soul"><img src="docs/media/web-sesman-soul.webp" alt="会话管理器：你的桌面一直等着你"></a><br><b>会话管理器：你的桌面一直等着你</b></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#windows-host"><img src="docs/media/windows-host.webp" alt="Shadow server 共享的 Windows"></a><br><b>Shadow server 共享的 Windows</b></td>
+<td width="50%"><img src="docs/media/mac-host.webp" alt="Mac 自己的屏幕"><br><b>Mac 自己的屏幕</b></td>
+</tr>
+</table>
+
+点击片段观看完整影片；[全部影片](https://congzhangzh.github.io/freerdp-web/#intro)。它们由本项目的 CI 录制。Big Buck Bunny © Blender Foundation，CC BY 3.0；WebGL Aquarium © Google，BSD。
 
 ## 下载
 

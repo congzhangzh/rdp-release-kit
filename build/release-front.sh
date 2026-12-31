@@ -18,7 +18,7 @@ cat << 'EOF'
 **Your own computers, within reach: one FreeRDP solution, from the server to the browser.** Free, open source, and made to work together:
 
 - **The shadow server** runs on the computer you want to reach: Linux, Windows or Mac. It shows that computer's own desktop, with sound.
-- **The session manager (sesman)** makes a Linux computer ready for everybody who uses it: one port, and each person lands in their own desktop. If you like, it starts one when nobody is logged in: GNOME, KDE Plasma or sway.
+- **The session manager (sesman)** makes a Linux computer ready for everybody who uses it: one port, and each person lands in their own desktop. If you like, it starts one when nobody is logged in: GNOME, KDE Plasma, sway or [Soul](https://congzhangzh.github.io/freerdp-web/soul.html), our own.
 - **The web page, [FreeRDP Web](https://congzhangzh.github.io/freerdp-web/),** is FreeRDP itself, running in your browser. Nothing to install where you sit. It can talk straight to our Linux server; for Windows and Mac it needs a small gateway.
 - **The app, RDP Kit Client,** for Linux, Windows and Mac: your saved connections in one window.
 
@@ -35,6 +35,24 @@ row() {
     *) printf '| %s | %s | %s | |\n' "$1" "$2" "${3:?no file and no word where it is: $1 $2}" ;;
     esac
 }
+# the clips stand in this commit's docs/media
+cat << EOF
+
+## See it work
+
+<table>
+<tr>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#web-soul"><img src="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/docs/media/web-soul.webp" alt="Soul, our own Linux desktop, in a browser"></a><br><b>Soul, our own Linux desktop, in a browser</b></td>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#web-sesman-soul"><img src="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/docs/media/web-sesman-soul.webp" alt="The session manager: your desktop waits for you"></a><br><b>The session manager: your desktop waits for you</b></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#windows-host"><img src="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/docs/media/windows-host.webp" alt="Windows, shared by the shadow server"></a><br><b>Windows, shared by the shadow server</b></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/docs/media/mac-host.webp" alt="A Mac's own screen"><br><b>A Mac's own screen</b></td>
+</tr>
+</table>
+
+Click a clip for the whole film; [all films](https://congzhangzh.github.io/freerdp-web/#intro). They are recorded by this project's CI. Big Buck Bunny © Blender Foundation, CC BY 3.0; WebGL Aquarium © Google, BSD.
+EOF
 printf '\n## Downloads\n\n| What | For | File | Start |\n|---|---|---|---|\n'
 server='`uvx rdp-kit-server@latest install`'
 app='`uvx rdp-kit-client@latest`'

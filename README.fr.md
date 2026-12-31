@@ -5,13 +5,28 @@
 **Vos propres ordinateurs, à portée de main : une seule solution FreeRDP, du serveur au navigateur.** Gratuite, open source, et dont les éléments sont faits pour fonctionner ensemble :
 
 - **Le serveur shadow** tourne sur l'ordinateur que vous voulez joindre : Linux, Windows ou Mac. Il montre le bureau de cet ordinateur, avec le son.
-- **Le gestionnaire de sessions (sesman)** ouvre un ordinateur Linux à tous ceux qui l'utilisent : un seul port, et chacun arrive sur son propre bureau. Si vous le souhaitez, il en démarre un quand personne n'est connecté : GNOME, KDE Plasma ou sway.
+- **Le gestionnaire de sessions (sesman)** ouvre un ordinateur Linux à tous ceux qui l'utilisent : un seul port, et chacun arrive sur son propre bureau. Si vous le souhaitez, il en démarre un quand personne n'est connecté : GNOME, KDE Plasma, sway ou [Soul](https://congzhangzh.github.io/freerdp-web/soul.html), le nôtre.
 - **La page web, [FreeRDP Web](https://congzhangzh.github.io/freerdp-web/),** c'est FreeRDP lui-même, qui tourne dans votre navigateur. Rien à installer là où vous êtes. Elle peut parler directement à notre serveur Linux ; pour Windows et Mac, il lui faut une petite passerelle.
 - **L'application, RDP Kit Client,** pour Linux, Windows et Mac : vos connexions enregistrées dans une seule fenêtre.
 
 Les quatre sont compilés à partir du même code source de FreeRDP. Deux commandes suffisent pour commencer : `uvx rdp-kit-server@latest install` sur l'ordinateur à joindre, `uvx rdp-kit-client@latest` là où vous êtes. **xrdp** est là aussi, comme autre solution sous Linux, avec son propre écran de connexion.
 
 Ceci est un projet communautaire indépendant. Il est construit sur [FreeRDP](https://github.com/FreeRDP/FreeRDP), mais ce n'est pas un projet officiel de FreeRDP ni de xrdp. Notre FreeRDP vient de [notre branche](https://github.com/congzhangzh/FreeRDP), dont les modifications sont en cours de proposition en amont. Chaque version est compilée publiquement, et l'origine de chaque fichier peut être vérifiée.
+
+## En action
+
+<table>
+<tr>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#web-soul"><img src="docs/media/web-soul.webp" alt="Soul, notre propre bureau Linux, dans un navigateur"></a><br><b>Soul, notre propre bureau Linux, dans un navigateur</b></td>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#web-sesman-soul"><img src="docs/media/web-sesman-soul.webp" alt="Le gestionnaire de sessions : votre bureau vous attend"></a><br><b>Le gestionnaire de sessions : votre bureau vous attend</b></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#windows-host"><img src="docs/media/windows-host.webp" alt="Windows, partagé par le serveur shadow"></a><br><b>Windows, partagé par le serveur shadow</b></td>
+<td width="50%"><img src="docs/media/mac-host.webp" alt="L'écran d'un Mac"><br><b>L'écran d'un Mac</b></td>
+</tr>
+</table>
+
+Cliquez sur un extrait pour voir tout le film ; [tous les films](https://congzhangzh.github.io/freerdp-web/#intro). Ils sont enregistrés par la CI de ce projet. Big Buck Bunny © Blender Foundation, CC BY 3.0 ; WebGL Aquarium © Google, BSD.
 
 ## Téléchargement
 

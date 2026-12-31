@@ -6,6 +6,11 @@
    "caption": "A link from the server, your password, and the desktop is there: start a program, write, move a window, watch a video. Soul is our own small Linux desktop. One port, 3388, straight from the browser (WebTransport), no gateway and no tunnel. Big Buck Bunny © Blender Foundation, CC BY 3.0.",
    "poster": "soul-desktop.png"
   },
+  "web-sesman-soul": {
+   "title": "Log in, and your own desktop starts: the session manager",
+   "caption": "Nobody is logged in on the server. One login, and the session manager starts your own desktop, here Soul. Close the page, and it keeps running; log in again, and everything is where you left it. Log out, and it is gone. One port, 3388, for every user. In this film a small gateway stands beside the browser.",
+   "poster": "sesman-soul-again.png"
+  },
   "web-connect-ws": {
    "title": "Through a gateway",
    "caption": "For a network that lets no UDP through, or a browser without WebTransport. A small gateway (websockify) stands beside the browser and passes everything on to the server's port 3388. You set it once, in Advanced.",

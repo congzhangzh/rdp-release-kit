@@ -225,6 +225,11 @@
    "zh": "同一画面，六种格式",
    "ja": "同じ映像を六つの形式で",
    "fr": "La même image sous six formes"
+  },
+  "Log in, and your own desktop starts: the session manager": {
+   "zh": "登录，你自己的桌面就启动：会话管理器",
+   "ja": "ログインすると自分のデスクトップが始まる：セッションマネージャー",
+   "fr": "Connectez-vous, et votre propre bureau démarre : le gestionnaire de sessions"
   }
  },
  "captions": {
@@ -497,6 +502,11 @@
    "zh": "Windows 自带的远程桌面，Windows 上什么都不用安装：打开记事本，然后看网页视频和动态 3D，有声音（Windows Server 2025）。中间有一个小网关（websockify）。Big Buck Bunny © Blender Foundation，CC BY 3.0；WebGL Aquarium © Google，BSD。",
    "ja": "Windows に付属のリモートデスクトップ。Windows には何もインストールしません。メモ帳を開き、それから Web 動画と動く 3D を音声付きで見ます（Windows Server 2025）。間に小さなゲートウェイ（websockify）があります。Big Buck Bunny © Blender Foundation、CC BY 3.0。WebGL Aquarium © Google、BSD。",
    "fr": "Le Bureau à distance de Windows, sans rien installer sous Windows : ouvrir le Bloc-notes, puis une vidéo et de la 3D animée, avec le son (Windows Server 2025). Une petite passerelle (websockify) se trouve entre les deux. Big Buck Bunny © Blender Foundation, CC BY 3.0 ; WebGL Aquarium © Google, BSD."
+  },
+  "Nobody is logged in on the server. One login, and the session manager starts your own desktop, here Soul. Close the page, and it keeps running; log in again, and everything is where you left it. Log out, and it is gone. One port, 3388, for every user. In this film a small gateway stands beside the browser.": {
+   "zh": "服务器上没有人登录。登录一次，会话管理器就启动你自己的桌面，这里是 Soul。关闭网页，它继续运行；再次登录，一切都在原来的位置。注销后，它就结束了。所有用户共用一个端口 3388。在这段影片里，浏览器旁边有一个小网关。",
+   "ja": "サーバーには誰もログインしていません。ログインすると、セッションマネージャーがあなた自身のデスクトップ、ここでは Soul を起動します。ページを閉じても動き続け、もう一度ログインすれば、すべてが元のままです。ログアウトすると終わります。すべての利用者にポートは 3388 の一つだけ。この動画ではブラウザーの横に小さなゲートウェイがあります。",
+   "fr": "Personne n’a ouvert de session sur le serveur. Une connexion, et le gestionnaire de sessions démarre votre propre bureau, ici Soul. Fermez la page, il continue de tourner ; reconnectez-vous, et tout est là où vous l’avez laissé. Fermez la session, et il disparaît. Un seul port, 3388, pour tous les utilisateurs. Dans ce film, une petite passerelle se trouve à côté du navigateur."
   }
  }
 }

@@ -5,13 +5,28 @@
 **自分のコンピューターを、いつでも手元に: サーバーからブラウザーまで、1つのFreeRDPソリューション。** 無料でオープンソース、すべてが組み合わせて使えるように作られています:
 
 - **シャドウサーバー**は、接続したいコンピューター(Linux、Windows、Mac)で動きます。そのコンピューター自身のデスクトップを、音声付きで共有します。
-- **セッションマネージャー**(sesman)は、1台のLinuxコンピューターを、それを使う全員が接続できるようにします。ポートは1つで、それぞれが自分のデスクトップに入ります。希望すれば、誰もログインしていないときにデスクトップを起動することもできます(GNOME、KDE Plasma、sway)。
+- **セッションマネージャー**(sesman)は、1台のLinuxコンピューターを、それを使う全員が接続できるようにします。ポートは1つで、それぞれが自分のデスクトップに入ります。希望すれば、誰もログインしていないときにデスクトップを起動することもできます(GNOME、KDE Plasma、sway、または私たちの[Soul](https://congzhangzh.github.io/freerdp-web/soul.html))。
 - **Webページ**の[FreeRDP Web](https://congzhangzh.github.io/freerdp-web/)は、ブラウザーの中で動くFreeRDPそのものです。手元のコンピューターには何もインストールしません。私たちのLinuxサーバーには直接つながります。WindowsとMacには、小さなゲートウェイが必要です。
 - **アプリのRDP Kit Client**は、Linux、Windows、Mac用です。保存した接続を1つのウィンドウにまとめます。
 
 4つとも、同じFreeRDPのソースからビルドしています。始めるには2つのコマンドを使います。接続したいコンピューターで `uvx rdp-kit-server@latest install`、手元のコンピューターで `uvx rdp-kit-client@latest` です。Linux向けのもう1つの方法として、独自のログイン画面を持つ **xrdp** もあります。
 
 これは独立したコミュニティのプロジェクトです。[FreeRDP](https://github.com/FreeRDP/FreeRDP)をもとに作られていますが、FreeRDPやxrdpの公式プロジェクトではありません。私たちのFreeRDPは[私たちのブランチ](https://github.com/congzhangzh/FreeRDP)からのもので、その変更は順次アップストリームに提案しています。どのバージョンも公開の場でビルドされ、各ファイルの出所を確認できます。
+
+## 動く様子
+
+<table>
+<tr>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#web-soul"><img src="docs/media/web-soul.webp" alt="ブラウザーの中のSoul、私たちのLinuxデスクトップ"></a><br><b>ブラウザーの中のSoul、私たちのLinuxデスクトップ</b></td>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#web-sesman-soul"><img src="docs/media/web-sesman-soul.webp" alt="セッションマネージャー: デスクトップが待っていてくれる"></a><br><b>セッションマネージャー: デスクトップが待っていてくれる</b></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://congzhangzh.github.io/freerdp-web/#windows-host"><img src="docs/media/windows-host.webp" alt="シャドウサーバーが共有するWindows"></a><br><b>シャドウサーバーが共有するWindows</b></td>
+<td width="50%"><img src="docs/media/mac-host.webp" alt="Mac自身の画面"><br><b>Mac自身の画面</b></td>
+</tr>
+</table>
+
+クリップをクリックすると全編が見られます。[すべての動画](https://congzhangzh.github.io/freerdp-web/#intro)。このプロジェクトのCIが録画しました。Big Buck Bunny © Blender Foundation、CC BY 3.0。WebGL Aquarium © Google、BSD。
 
 ## ダウンロード
 

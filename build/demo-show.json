@@ -2,10 +2,18 @@
  "_": "The demo groups of the page (freerdp-web, demo-groups.js), the only place for groups and order; the product plan's drafts/web-in-step.v3.md. Each group has two lists, the two sides of the page's switch: \"web\" (the demo shows the web page) and \"app\" (the desktop app); at most six demos in a list, a name of at most three words. \"id\" is a video's lasting address (build/site-anchors.json); an entry without one, or whose video a release doesn't have, is shown grey, \"not recorded yet\". build/site.sh puts them into the site's demo.json (build/demo-show.py); demo.yml orders the recorded entries by them. A new demo goes into a group here.",
  "groups": [
   {
+   "id": "soul", "title": "Soul Desktop",
+   "i18n": {"zh": {"title": "Soul 桌面"}, "ja": {"title": "Soul デスクトップ"}, "fr": {"title": "Bureau Soul"}},
+   "web": [
+    {"id": "web-soul", "title": "In your browser", "i18n": {"zh": {"title": "在浏览器里"}, "ja": {"title": "ブラウザーで"}, "fr": {"title": "Dans le navigateur"}}},
+    {"id": "web-sesman-soul", "title": "Waits for you", "i18n": {"zh": {"title": "等你回来"}, "ja": {"title": "待っていてくれる"}, "fr": {"title": "Il vous attend"}}}
+   ],
+   "app": []
+  },
+  {
    "id": "anywhere", "title": "Your computer from anywhere",
    "i18n": {"zh": {"title": "随处使用你的电脑"}, "ja": {"title": "どこからでも自分のパソコン"}, "fr": {"title": "Votre ordinateur, de partout"}},
    "web": [
-    {"id": "web-soul", "title": "Linux, Soul", "i18n": {"zh": {"title": "Linux，Soul"}, "ja": {"title": "Linux、Soul"}, "fr": {"title": "Linux, Soul"}}},
     {"id": "windows-host", "title": "Windows", "i18n": {"zh": {"title": "Windows"}, "ja": {"title": "Windows"}, "fr": {"title": "Windows"}}},
     {"id": "mac-host", "title": "Mac", "i18n": {"zh": {"title": "Mac"}, "ja": {"title": "Mac"}, "fr": {"title": "Mac"}}}
    ],

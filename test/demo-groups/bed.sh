@@ -40,6 +40,7 @@
 #
 # BED_DESKTOP=soul: the desktop is Soul (https://github.com/congzhangzh/soul-desktop, the newest package on PyPI,
 # or SOUL_WHEEL=<file>) instead of GNOME Shell; the same server, port and arguments, its wlroots subsystem.
+# BED_SESMAN=on (with soul): no desktop runs; the session manager listens on 3388 and starts one at the first login.
 #
 # The user tester's password: kit-test-pw (synthetic, as the test bed's). The WebTransport
 # certificate hashes the server keeps are copied to <out dir>/webtransport-hashes.json at up.
@@ -52,6 +53,7 @@ MONITOR=${MONITOR:-1600x900}
 ORIGINS=${QUIC_WEB_ORIGIN:-http://127.0.0.1:8199,http://localhost:8199}
 DEVICES=${DEMO_DEVICES:-off}
 DESKTOP=${BED_DESKTOP:-gnome}
+SESMAN=${BED_SESMAN:-off}
 PW=kit-test-pw
 read -r -a RUN_OPTS <<< "${SERVER_RUN_OPTS:-}"
 RUN=/run/user/1000
@@ -61,7 +63,10 @@ as() {
         DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN/bus WAYLAND_DISPLAY=$([ "$DESKTOP" = soul ] && echo wayland-soul || echo wayland-0) \
         SOUL_PYTHON=/usr/bin/python3 HOME=/home/tester; cd; $*"
 }
-journal() { as "journalctl --user -u freerdp-shadow -o cat --no-pager" 2> /dev/null; }
+journal() {
+    if [ "$SESMAN" = on ]; then $PODMAN exec "$NAME" journalctl -u freerdp-shadow-sesman -o cat --no-pager 2> /dev/null
+    else as "journalctl --user -u freerdp-shadow -o cat --no-pager" 2> /dev/null; fi
+}
 die() { echo "bed.sh: $*" >&2; exit 1; }
 
 # up's desktop (out is up's): GNOME Shell headless
@@ -101,11 +106,26 @@ print(next(u["url"] for u in json.load(sys.stdin)["urls"] if u["filename"].endsw
         echo "soul-desktop: ${url##*/}" > "$out/soul.log"
     fi
     $PODMAN cp "$whl" "$NAME:/tmp/soul.whl" &&
-        as "python3 -I -m zipfile -e /tmp/soul.whl ~/.local/lib/soul && systemd-run --user --unit=soul-demo --setenv=SOUL_PYTHON=/usr/bin/python3 \
+        as "python3 -I -m zipfile -e /tmp/soul.whl ~/.local/lib/soul" >> "$out/soul.log" 2>&1 || { cat "$out/soul.log"; die "Soul did not install"; }
+    [ "$SESMAN" != on ] || return 0
+    as "systemd-run --user --unit=soul-demo --setenv=SOUL_PYTHON=/usr/bin/python3 \
             bash ~/.local/lib/soul/soul_desktop/soul desktop" >> "$out/soul.log" 2>&1 || { cat "$out/soul.log"; die "Soul did not install"; }
     for _ in $(seq 60); do soul_ask '{"do": "windows"}' > /dev/null 2>&1 && return; sleep 0.5; done
     as "journalctl --user -u soul-demo -n 30 -o cat --no-pager"
     die "Soul did not come up"
+}
+# up's server with BED_SESMAN: the session manager as its README installs it, for a user nobody has logged in yet
+sesman_up() {
+    # the command uv tool install puts there; the bed's python is Debian's
+    as "mkdir -p ~/.local/bin && printf '%s\n' '#!/bin/sh' 'SOUL_PYTHON=/usr/bin/python3 exec bash ~/.local/lib/soul/soul_desktop/soul \"\$@\"' > ~/.local/bin/soul && chmod +x ~/.local/bin/soul"
+    $PODMAN exec "$NAME" bash -c 'tar -xJf /host.tar.xz -C /opt && mv /opt/freerdp-host-*-linux-* /opt/freerdp-host && chown -R root:root /opt/freerdp-host &&
+        groupadd -f freerdp-headless && usermod -aG freerdp-headless tester &&
+        sed "s| --headless-group| --headless-desktop soul --headless-group|" /opt/freerdp-host/freerdp-shadow-sesman.service > /etc/systemd/system/freerdp-shadow-sesman.service &&
+        systemctl daemon-reload && systemctl enable --now freerdp-shadow-sesman.service' > "$out/install.log" 2>&1 || { cat "$out/install.log"; die "the session manager did not install"; }
+    for _ in $(seq 60); do [[ $(journal) == *"listening on"* ]] && break; sleep 0.5; done
+    [[ $(journal) == *"listening on"* ]] || { journal | tail -20; die "the session manager is not listening"; }
+    $PODMAN exec "$NAME" cat /opt/freerdp-host/MANIFEST > "$out/MANIFEST" 2> /dev/null
+    echo "== bed $NAME up: the session manager, nobody logged in; $(head -1 "$out/soul.log"), $(head -1 "$out/MANIFEST")"
 }
 soul_ask() { as "bash ~/.local/lib/soul/soul_desktop/soul in desktop ask '$1'"; }
 
@@ -204,6 +224,7 @@ except OSError as e: print(\"prime failed:\", e)"
             --method org.freedesktop.impl.portal.PermissionStore.Lookup devices camera" >> "$out/devices.log" 2>&1
     fi
     if [ "$DESKTOP" = soul ]; then soul_up; else gnome_up; fi
+    [ "$SESMAN" != on ] || { sesman_up; return; }
     # the server, installed as its README says, as the package's user unit; the demo's
     # arguments in a drop-in: every way to connect on 3388, every codec, the stats socket
     # devices on: the camera sink (the runner's v4l2loopback "FreeRDP Camera") and USB from the

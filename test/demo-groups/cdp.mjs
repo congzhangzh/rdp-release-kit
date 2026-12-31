@@ -125,11 +125,12 @@ export async function start(out, { flags = [], port = 9348, label = "", kit = ""
   // real key events into the remote desktop (the client reads them by their code)
   const KEYS = {
     "\n": { key: "Enter", code: "Enter", vk: 13, text: "\r" }, " ": { key: " ", code: "Space", vk: 32, text: " " },
-    "-": { key: "-", code: "Minus", vk: 189, text: "-" }, ".": { key: ".", code: "Period", vk: 190, text: "." },
+    "=": { key: "=", code: "Equal", vk: 187, text: "=" }, "-": { key: "-", code: "Minus", vk: 189, text: "-" }, ".": { key: ".", code: "Period", vk: 190, text: "." },
     "/": { key: "/", code: "Slash", vk: 191, text: "/" }, ",": { key: ",", code: "Comma", vk: 188, text: "," },
     ":": { key: ":", code: "Semicolon", vk: 186, text: ":", shift: true }, "!": { key: "!", code: "Digit1", vk: 49, text: "!", shift: true },
     Escape: { key: "Escape", code: "Escape", vk: 27 }, Meta: { key: "Meta", code: "MetaLeft", vk: 91 },
     Control: { key: "Control", code: "ControlLeft", vk: 17 }, Shift: { key: "Shift", code: "ShiftLeft", vk: 16 },
+    ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 }, ArrowRight: { key: "ArrowRight", code: "ArrowRight", vk: 39 },
     Tab: { key: "Tab", code: "Tab", vk: 9 }, Home: { key: "Home", code: "Home", vk: 36 }, End: { key: "End", code: "End", vk: 35 }, Alt: { key: "Alt", code: "AltLeft", vk: 18 },
     PrintScreen: { key: "PrintScreen", code: "PrintScreen", vk: 44 },
   };
@@ -182,7 +183,7 @@ export async function start(out, { flags = [], port = 9348, label = "", kit = ""
       list.push(`file '${shots.at(-1).file}'`);
       writeFileSync(join(out, "frames.txt"), list.join("\n") + "\n");
       const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", join(out, "frames.txt"),
-        "-vf", `scale=${W}:${H}:flags=lanczos,format=yuv420p`, "-r", "30", "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
+        "-vf", `scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${W}:${H}:-1:-1:color=0x0b1220,setsar=1,format=yuv420p`, "-r", "30", "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
         "-movflags", "+faststart", video], { encoding: "utf8" });
       if (r.status !== 0) throw new Error("ffmpeg: " + r.stderr);
     }

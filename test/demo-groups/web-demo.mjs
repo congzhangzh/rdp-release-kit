@@ -50,6 +50,7 @@ const LABELS = {
   "codecs": "Web page → FreeRDP shadow server, GNOME Wayland: AV1 and AV2",
   "camera": "Web page camera → FreeRDP shadow server, GNOME Wayland",
   "usb": "Web page USB device → FreeRDP shadow server, GNOME Wayland",
+  "sesman-soul": "",
   "soul": "",   // Soul's dock is where the label would be
 };
 if (LABELS[entry] === undefined) { console.error("unknown entry " + entry); process.exit(2); }
@@ -116,8 +117,8 @@ async function typeForm() {
   return check("the form's Server is the server's 3388", (await ev("document.getElementById('server').value")) === "127.0.0.1:3388");
 }
 // Connect: the password typed, Connect clicked for real (its full screen request needs the browser's activation)
-async function connect(offer = 6000) {
-  await caption("The password, then Connect");
+async function connect(offer = 6000, words = "The password, then Connect") {
+  await caption(words);
   await clickOn("#pass"); await typeInPage(PASSWORD, 45);
   await sleep(400);
   await clickOn("#go");
@@ -698,6 +699,20 @@ const soulAsk = async (what, ms) => {
   const r = await server("@ask " + JSON.stringify(what), ms);
   try { return JSON.parse(r.out.trim().split("\n").pop()); } catch { return null; }
 };
+// Soul's screen in the page, once it has the browser's size: where its windows and its dock are
+async function soulScreen(least = 1280) {
+  const until1 = async (f, ms = 15000) => { for (let t = 0; t < ms; t += 400) { const v = await f(); if (v) return v; await sleep(400); } return null; };
+  // its screen follows the browser's size
+  const c = await ev("(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; })()");
+  const fits = await until1(async () => { const b = (await soulAsk({ do: "monitors" }))?.[0]?.box; return b && Math.abs(b[2] / b[3] - c.w / c.h) < 0.02 && b[2] > least && b; });
+  if (!check("Soul's screen follows the browser's size", !!fits, `${fits?.slice(2).join("x")} in a page of ${Math.round(c.w)}x${Math.round(c.h)}`)) return null;
+  const [, , sw, sh] = fits, k = c.w / sw;
+  const at = (x, y) => [Math.round(c.l + x * k), Math.round(c.t + y * k)];
+  const windows = () => soulAsk({ do: "windows" }).then(w => w || []);
+  // the dock, bottom middle: tiles of 64; the overview, Files and the editor stay, then the other programs that run
+  const tile = (n, others = 0) => at(sw / 2 - (192 + (others ? 20 + 64 * others : 0)) / 2 + 32 + 64 * n, sh - 34);
+  return { sw, sh, at, windows, tile, until1 };
+}
 async function soul() {
   const h = hashes();
   if (!check("the server's WebTransport certificate hashes", h.length > 0, `${h.length} hashes`)) return end(1);
@@ -710,16 +725,8 @@ async function soul() {
   // the captions at the top: the dock is at the bottom
   await ev("(() => { const c = document.getElementById('demoCaption').style; c.bottom = 'auto'; c.top = '64px'; return true; })()");
   await caption("Your Linux desktop, in the browser. This one is Soul");
-  const until1 = async (f, ms = 15000) => { for (let t = 0; t < ms; t += 400) { const v = await f(); if (v) return v; await sleep(400); } return null; };
-  // its screen follows the browser's size
-  const c = await ev("(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; })()");
-  const fits = await until1(async () => { const b = (await soulAsk({ do: "monitors" }))?.[0]?.box; return b && Math.abs(b[2] / b[3] - c.w / c.h) < 0.02 && b[2] > 1280 && b; });
-  if (!check("Soul's screen follows the browser's size", !!fits, `${fits?.slice(2).join("x")} in a page of ${Math.round(c.w)}x${Math.round(c.h)}`)) return end(1);
-  const [, , sw, sh] = fits, k = c.w / sw;
-  const at = (x, y) => [Math.round(c.l + x * k), Math.round(c.t + y * k)];
-  const windows = () => soulAsk({ do: "windows" }).then(w => w || []);
-  // the dock, bottom middle: tiles of 64; the overview, Files and the editor stay, then the other programs that run
-  const tile = (n, others = 0) => at(sw / 2 - (192 + (others ? 20 + 64 * others : 0)) / 2 + 32 + 64 * n, sh - 34);
+  const d = await soulScreen(); if (!d) return end(1);
+  const { sw, at, windows, tile, until1 } = d;
   const drag = async (w, x, y) => {
     const [x0, y0] = at(w.box[0] + 120, w.box[1] + 16), [x1, y1] = at(x + 120, y + 16);
     await S.moveTo(x0, y0, 500);
@@ -776,6 +783,93 @@ async function soul() {
   return end(ok && !failed ? 0 : 1);
 }
 
-const ENTRIES = { "soul": soul, "camera": camera, "usb": usb, "clip-files": clipFiles, "clip-text": clipText, "stats": stats, "codecs": codecs, "connect-wt": connectWT, "connect-ws": connectWS, "connect-iwa": connectIWA };
+// The session manager: nobody is logged in on the server; one login starts the user's own desktop, it goes on without
+// them, the next login finds it, and a logout ends it. Its first connection is TCP (sesman starts no desktop for QUIC),
+// so a browser comes through the gateway (web-demo.sh)
+async function sesmanSoul() {
+  if (!await load(`${PAGE}?fill=1`)) return end(1);
+  const none = await server("pgrep -u tester -f soul_desktop/compositor.py");
+  if (!check("nobody is logged in on the server, no desktop runs", none.code === 1, none.out.trim())) return end(1);
+  await ev(`(() => { const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event("change", { bubbles: true })); };
+    set("transport", "tcp"); set("gateway", "127.0.0.1:3390"); return true; })()`);
+  await S.record();
+  await caption("A Linux computer somewhere else. Nobody is logged in there");
+  await sleep(2600);
+  await typeForm();
+  if (!await connect(1500)) return end(1);
+  // the captions above the dock, clear of the page's own hint at the top
+  const low = () => ev("(() => { document.getElementById('demoCaption').style.bottom = '92px'; return true; })()");
+  await low();
+  await caption("One login, and the session manager starts your own desktop");
+  let d = await soulScreen(); if (!d) return end(1);
+  await sleep(2200);
+  const opened = async (tile, re, name) => {
+    await S.click(...d.tile(tile));
+    const w = await d.until1(async () => (await d.windows()).find(w => re.test(w.app)));
+    check(`${name} opened from the dock`, !!w, w?.app); await sleep(1200);
+    return w;
+  };
+  const half = async (w, key, left) => {
+    await S.chord("Meta", key);
+    const on = await d.until1(async () => { const b = (await d.windows()).find(o => o.id === w.id)?.box; return b && Math.abs(b[2] - d.sw / 2) < 40 && (b[0] < 40) === left && b; }, 5000);
+    check(`Super+${key}: half of the screen`, !!on, String(on)); await sleep(700);
+  };
+  const files = await opened(1, /nautilus|files/i, "Files"); if (!files) return end(1);
+  await half(files, "ArrowRight", false);
+  const editor = await opened(2, /texteditor|text-editor/i, "the editor"); if (!editor) return end(1);
+  await half(editor, "ArrowLeft", true);
+  // larger letters: Text Editor's own zoom
+  for (let i = 0; i < 8; i++) { await S.chord("Control", "="); await sleep(60); }
+  await S.typeRemote("Started at the office.\n", 45);
+  await sleep(900);
+  await caption("Close the page: your desktop keeps running");
+  await sleep(2200);
+  await disconnect();
+  const alone = (await d.windows()).filter(w => [editor.id, files.id].includes(w.id));
+  check("without a viewer the desktop runs on, both windows open", alone.length === 2, alone.map(w => w.title).join(", "));
+  // another computer: a smaller screen
+  await send("Page.stopScreencast");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await sleep(400);
+  await S.record();
+  // the page loads itself anew after a session: the pointer and the captions are laid on it again
+  await waitFor("self.crossOriginIsolated === true && document.getElementById('status')?.textContent === 'ready'", 60000, 200);
+  await S.overlay(); await low();
+  await caption("Later, on another computer: log in again");
+  await sleep(500);
+  check("the caption stands in the picture", await ev("(() => { const c = document.getElementById('demoCaption'), r = c?.getBoundingClientRect(); return !!c && c.textContent.startsWith('Later') && +getComputedStyle(c).opacity > .9 && r.top > 0 && r.bottom < innerHeight; })()"));
+  await sleep(1900);
+  if (!await connect(1500, "Later, on another computer: log in again")) return end(1);
+  await low();
+  await caption("The same desktop, just as you left it");
+  d = await soulScreen(1000); if (!d) return end(1);
+  const again = (await d.windows()).filter(w => [editor.id, files.id].includes(w.id));
+  check("the same desktop, the same two windows", again.length === 2, again.map(w => `${w.id} ${w.title} ${w.box}`).join(", "));
+  await sleep(2000);
+  await S.typeRemote("Finished at home.", 45);
+  await sleep(1500);
+  await shot(join(out, "sesman-soul-again.png"));
+  await caption("Log out in Soul's menu, and the remote desktop closes");
+  await S.click(...d.at(22, 12));
+  await sleep(1300);
+  // its rows are 30 apart: Log out… is the fourth, then "No, stay" and "Yes, close 2 windows and log out"
+  await S.click(...d.at(46, 134));
+  await sleep(1600);
+  await shot(join(out, "sesman-soul-menu.png"));
+  await S.click(...d.at(90, 74));
+  await caption("");
+  const said = "[...document.querySelectorAll('body *')].some(e => !e.children.length && e.offsetParent && /logged off/.test(e.textContent))";
+  const closed = await waitFor(said, 20000, 200);
+  check("the logout closed the remote desktop, and the page says so: logged off", !!closed);
+  await caption("Logged out: the desktop is gone. One port, one login, your own desktop");
+  await sleep(2000);
+  await send("Page.stopScreencast");
+  await shot(join(out, "sesman-soul-end.png"));
+  const after = await server("pgrep -u tester -f soul_desktop/compositor.py");
+  check("the desktop has ended on the server too", after.code === 1, after.out.trim());
+  return end(!failed ? 0 : 1);
+}
+
+const ENTRIES = { "sesman-soul": sesmanSoul, "soul": soul, "camera": camera, "usb": usb, "clip-files": clipFiles, "clip-text": clipText, "stats": stats, "codecs": codecs, "connect-wt": connectWT, "connect-ws": connectWS, "connect-iwa": connectIWA };
 if (!ENTRIES[entry]) { check(`the entry ${entry} is written`, false, "not yet"); await end(1); }
 await ENTRIES[entry]();

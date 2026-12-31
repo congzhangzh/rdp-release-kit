@@ -6,7 +6,7 @@
 #
 # entries: connect-ws (the page over WebSocket, websockify in front of the server's 3388), connect-iwa (the
 # page installed as an Isolated Web App: its own TCP to 3388), connect-wt (WebTransport, QUIC, to 3388),
-# camera, usb (CI only: DEMO_DEVICES=on), clip-text, clip-files, stats, codecs; soul (a bed with BED_DESKTOP=soul).
+# camera, usb (CI only: DEMO_DEVICES=on), clip-text, clip-files, stats, codecs; soul (a bed with BED_DESKTOP=soul), sesman-soul (and BED_SESMAN=on).
 #
 # The client is a computer of its own: a container (web-client.Containerfile, image demo-web-client) in
 # the server's network namespace, so the page reaches the server at 127.0.0.1:3388 as on the server
@@ -57,7 +57,7 @@ $PODMAN run -d --name "$NAME" --network "container:$SERVER" --user 0 --shm-size=
     -e DEMO_AV1_DECODER="${DEMO_AV1_DECODER:-}" -e DEMO_DEVICES="${DEMO_DEVICES:-off}" \
     -v "$PAGE":/page:ro -v "$HERE":/drv:ro -v "$OUT":/out "$IMAGE" bash -c '
         python3 -m http.server 8199 --bind 127.0.0.1 -d /page > /out/page-server.log 2>&1 &
-        [ "$ENTRY" != connect-ws ] || websockify 127.0.0.1:3390 127.0.0.1:3388 > /out/websockify.log 2>&1 &
+        [[ $ENTRY != connect-ws && $ENTRY != sesman-soul ]] || websockify 127.0.0.1:3390 127.0.0.1:3388 > /out/websockify.log 2>&1 &
         [ "$ENTRY" != connect-iwa ] || python3 -m http.server 8080 --bind 127.0.0.1 -d /page > /out/iwa-server.log 2>&1 &
         # usb: a headed Chromium on its own X server; :74, clear of the server'"'"'s Xwayland (:0, :1) in this namespace
         if [ "$ENTRY" = usb ]; then Xvfb :74 -nolisten tcp -screen 0 1920x1080x24 > /out/xvfb.log 2>&1 & export DISPLAY=:74; fi
