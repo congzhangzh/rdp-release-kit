@@ -258,7 +258,7 @@
 # a refine when the screen is still or every 1 s, AV1/AV2 follow the link on TCP too, Opus 96 -> 32 kbit/s below
 # 1 Mbit/s, a fast link stays fast), the X11 shadow turns the horizontal wheel, and a pinned fingerprint beats the
 # known hosts store (a wrong pin is refused, also for a stored or CA-valid certificate) (story #713)
-freerdp     20261231.3 git+https://github.com/congzhangzh/FreeRDP.git                                     f9b4fbcc97765ca56024e07a1b7fb3a9bda1574b
+freerdp     20261231.3 git+https://github.com/congzhangzh/FreeRDP.git                                     de2e52d30a1273b13743addb55d6f2cf1c685a3d
 # FreeRDP for the Windows host (freerdp-shadow-cli, freerdp-shadow-service),
 # not for the clients: our release-20261030.7, picked from the fork's
 # integration-shadow-win, FreeRDP master 2a508c725 (2026-10-31) plus our pull
