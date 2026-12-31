@@ -67,8 +67,8 @@ says who owns it, what it waits on, and where it lives.
   sequence"), after passing in every earlier round. Watch whether they come back.
 - **The ARM builder image** sometimes fails on the Rocky/EPEL mirror (`dnf`, 3 tries), and
   then xrdp and the screens tests skip. Rerun the failed jobs.
-- **This machine** is short of memory (about 2 GB free), and Claude Code stops background
-  watchers. Check rounds by hand.
+- **The build machine** is short of memory (about 2 GB free), and background watchers get
+  stopped. Check rounds by hand.
 
 ## AV2 (the owner chose these on 2026-10-31)
 
@@ -96,7 +96,7 @@ says who owns it, what it waits on, and where it lives.
 - **The site:** a page release only when the page code changed. The site is published with
   `site.yml` from a kit release.
 
-## Upstream, open (fork branches stay; see ~/.claude/upstream-ledger.md)
+## Upstream, open (fork branches stay)
 
 - FreeRDP: #13924 (/gfx:AV1), #13925 (AV2), #13931–#13935 (the Windows host),
   #13943 (rdpsnd), #13946 (padded bitmaps), #13952 (rdpsnd padding), #13954 (Windows
