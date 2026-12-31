@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20261231.3: the same FreeRDP; the downloaded app can keep a codec chosen in a session.**
 - **Pins:** RDP Kit Client 20261231.2, the connection window in the client downloads: a codec chosen during a session can be
   kept for this computer, and the saved connections are written whole or not at all.
 - **The films with an xrdp server start sooner** (`kit.yml`, `demo.yml`, `build/xrdp-same.sh`): when this round would build
@@ -97,6 +98,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261230.3 for the apps and the three servers (20261230.2 + 2).
 - **Pins:** FreeRDP 20261231.1 for the apps and the three servers (20261230.3 + 0).
 - **Pins:** FreeRDP 20261231.2 for the apps and the three servers (20261231.1 + 8).
+- **Pins:** FreeRDP 20261231.3 for the apps and the three servers (20261231.2 + 0).
 
 ## 2026-12-24
 
