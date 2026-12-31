@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20261231.1 (a new look, a page for Soul, and the demo of a desktop that waits for you).
+- **20261231.1: the same FreeRDP; the web page has a new look.**
 - **Pins:** freerdp-web 20261230.1 (the demos open with Soul and Next leads through them; FreeRDP's own server first).
 - **20261230.3: a logout of Soul ends the session; the app's one big screen stays one.**
 - **20261230.2: the same FreeRDP; app and server package: an update's signature is checked on the computer itself.**
@@ -80,6 +82,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261230.1 for the apps and the three servers (20261229.4 + 5).
 - **Pins:** FreeRDP 20261230.2 for the apps and the three servers (20261230.1 + 0).
 - **Pins:** FreeRDP 20261230.3 for the apps and the three servers (20261230.2 + 2).
+- **Pins:** FreeRDP 20261231.1 for the apps and the three servers (20261230.3 + 0).
 
 ## 2026-12-24
 
