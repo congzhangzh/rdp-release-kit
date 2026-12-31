@@ -18,7 +18,7 @@ if [ "$1" = windows ]; then
         cmake -G Ninja -S /work/src/freerdp/session-hub -B /b -DCMAKE_TOOLCHAIN_FILE=/kit/build/windows/llvm-mingw-x86_64.cmake \
             -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DOPENSSL_ROOT_DIR=/work/deps -DOPENSSL_USE_STATIC_LIBS=ON \
             -DCMAKE_FIND_ROOT_PATH=/work/deps -DPKG_CONFIG_EXECUTABLE="$(command -v pkg-config)" \
-            -DCMAKE_C_FLAGS=-DNGTCP2_STATICLIB -DCMAKE_EXE_LINKER_FLAGS=-static > /b.log || { tail -20 /b.log; exit 1; }
+            -DCMAKE_EXE_LINKER_FLAGS=-static > /b.log || { tail -20 /b.log; exit 1; }
         ninja -C /b | tail -1
         /llvm-mingw/bin/x86_64-w64-mingw32-clang -O2 -Wall -static -o /out/hub-listen.exe /kit/test/hub-app/listen.c -lws2_32
         cp /b/Test*.exe /out/; chmod a+rw /out/*'
