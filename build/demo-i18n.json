@@ -136,6 +136,11 @@
    "ja": "デスクトップ アプリ、TCP + UDP",
    "fr": "Application de bureau en TCP + UDP"
   },
+  "By ID, through your own hub": {
+   "zh": "用 ID 连接，通过你自己的 hub",
+   "ja": "IDで接続、自分のハブ経由",
+   "fr": "Par identifiant, via votre propre hub"
+  },
   "Desktop app over QUIC": {
    "zh": "桌面应用，QUIC",
    "ja": "デスクトップ アプリ、QUIC",
@@ -442,6 +447,11 @@
    "zh": "画面在 TCP 连接旁边走 UDP，丢一个数据包不会拖住其他数据。面板会写明。同一个端口 3388。",
    "ja": "映像は TCP の隣で UDP を通るので、パケットが一つ失われても残りは待ちません。パネルに名前が出ます。ポートは同じ 3388 です。",
    "fr": "L’image passe en UDP à côté de la connexion TCP : un paquet perdu ne retarde pas le reste. Le panneau la nomme. Même port, 3388."
+  },
+  "Each computer has a nine-digit number. No VPN, no router settings at the computer you reach.": {
+   "zh": "每台电脑有一个九位数字的 ID。不需要 VPN，被连接的电脑也不用改路由器设置。",
+   "ja": "各コンピューターに9桁の番号があります。VPNも、接続先のルーター設定も不要です。",
+   "fr": "Chaque ordinateur a un numéro à neuf chiffres. Ni VPN, ni réglage du routeur du côté de l’ordinateur à joindre."
   },
   "Everything in one modern connection over UDP. The panel names it. Same port, 3388.": {
    "zh": "所有数据都走一条基于 UDP 的现代连接。面板会写明。同一个端口 3388。",

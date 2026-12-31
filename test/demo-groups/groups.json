@@ -68,6 +68,10 @@
    "title": "Desktop app over QUIC",
    "caption": "Everything in one modern connection over UDP. The panel names it. Same port, 3388."
   },
+  "desktop-hub": {
+   "title": "By ID, through your own hub",
+   "caption": "Each computer has a nine-digit number. No VPN, no router settings at the computer you reach."
+  },
   "desktop-camera": {
    "title": "The laptop's camera on the remote desktop",
    "caption": "The desktop app sends the laptop's camera; Snapshot on the remote desktop shows it as the FreeRDP Camera."

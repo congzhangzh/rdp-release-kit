@@ -41,6 +41,8 @@
 # BED_DESKTOP=soul: the desktop is Soul (https://github.com/congzhangzh/soul-desktop, the newest package on PyPI,
 # or SOUL_WHEEL=<file>) instead of GNOME Shell; the same server, port and arguments, its wlroots subsystem.
 # BED_SESMAN=on (with soul): no desktop runs; the session manager listens on 3388 and starts one at the first login.
+# BED_PACKAGE=on (with GNOME): the server is the newest rdp-kit-server on PyPI, installed with its own command, as a
+# user does (the hub's film, hub.sh); the archive isn't used. BED_HOSTNAME=<name> the computer's name.
 #
 # The user tester's password: kit-test-pw (synthetic, as the test bed's). The WebTransport
 # certificate hashes the server keeps are copied to <out dir>/webtransport-hashes.json at up.
@@ -54,6 +56,8 @@ ORIGINS=${QUIC_WEB_ORIGIN:-http://127.0.0.1:8199,http://localhost:8199}
 DEVICES=${DEMO_DEVICES:-off}
 DESKTOP=${BED_DESKTOP:-gnome}
 SESMAN=${BED_SESMAN:-off}
+PACKAGE=${BED_PACKAGE:-off}
+IMAGE=kit-demo-groups-server
 PW=kit-test-pw
 read -r -a RUN_OPTS <<< "${SERVER_RUN_OPTS:-}"
 RUN=/run/user/1000
@@ -64,7 +68,7 @@ as() {
         SOUL_PYTHON=/usr/bin/python3 HOME=/home/tester; cd; $*"
 }
 journal() {
-    if [ "$SESMAN" = on ]; then $PODMAN exec "$NAME" journalctl -u freerdp-shadow-sesman -o cat --no-pager 2> /dev/null
+    if [ "$SESMAN" = on ] || [ "$PACKAGE" = on ]; then $PODMAN exec "$NAME" journalctl -u freerdp-shadow-sesman -o cat --no-pager 2> /dev/null
     else as "journalctl --user -u freerdp-shadow -o cat --no-pager" 2> /dev/null; fi
 }
 die() { echo "bed.sh: $*" >&2; exit 1; }
@@ -127,6 +131,16 @@ sesman_up() {
     $PODMAN exec "$NAME" cat /opt/freerdp-host/MANIFEST > "$out/MANIFEST" 2> /dev/null
     echo "== bed $NAME up: the session manager, nobody logged in; $(head -1 "$out/soul.log"), $(head -1 "$out/MANIFEST")"
 }
+# up's server with BED_PACKAGE: rdp-kit-server from PyPI, by its README's command (sudo asks nothing here)
+package_up() {
+    $PODMAN cp "$out/uv" "$NAME:/home/tester/.uv" && $PODMAN exec "$NAME" bash -c 'chown -R tester: /home/tester/.uv
+        echo "tester ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/tester && chmod 440 /etc/sudoers.d/tester' &&
+        as "UV_CACHE_DIR=\$HOME/.uv UV_OFFLINE=1 uvx rdp-kit-server install --enable-quic" > "$out/install.log" 2>&1 ||
+        { cat "$out/install.log"; die "rdp-kit-server did not install"; }
+    rm -rf "$out/uv"
+    $PODMAN exec "$NAME" cat /opt/freerdp-host/MANIFEST > "$out/MANIFEST" 2> /dev/null
+    echo "== bed $NAME up: $(as 'gnome-shell --version' 2> /dev/null), $(head -1 "$out/install.log")"
+}
 soul_ask() { as "bash ~/.local/lib/soul/soul_desktop/soul in desktop ask '$1'"; }
 
 up() {
@@ -146,7 +160,13 @@ up() {
     $PODMAN build -q -t kit-linux-host-test "$KIT/test/linux-host" > "$out/image-build.log" 2>&1 &&
         $PODMAN build -q -t kit-demo-groups-server --build-arg BASE=localhost/kit-linux-host-test "$HERE" \
             >> "$out/image-build.log" 2>&1 || { tail -20 "$out/image-build.log"; die "the images did not build"; }
-    local opts=(--systemd=always --hostname demo-server "${RUN_OPTS[@]}" -v "$archive":/host.tar.xz:ro)
+    if [ "$PACKAGE" = on ]; then
+        IMAGE=kit-demo-groups-hub-server
+        { $PODMAN build -q -t $IMAGE --build-arg BASE=localhost/kit-demo-groups-server "$HERE/hub" &&
+            "$HERE/hub/packages.sh" $IMAGE "$out/uv" rdp-kit-server; } >> "$out/image-build.log" 2>&1 ||
+            { tail -20 "$out/image-build.log"; die "the image with the package did not build"; }
+    fi
+    local opts=(--systemd=always --hostname "${BED_HOSTNAME:-demo-server}" "${RUN_OPTS[@]}" -v "$archive":/host.tar.xz:ro)
     # the file copies of the clipboard group: FreeRDP's clipboard files go through FUSE
     [ -c /dev/fuse ] && opts+=(--device /dev/fuse --cap-add SYS_ADMIN)
     if [ "$DEVICES" = on ]; then
@@ -158,7 +178,7 @@ up() {
     fi
     $PODMAN rm -f "$NAME" > /dev/null 2>&1
     echo "== bed $NAME: podman run ${opts[*]}" > "$out/container.log"
-    $PODMAN run -d --name "$NAME" "${opts[@]}" kit-demo-groups-server >> "$out/container.log" 2>&1 ||
+    $PODMAN run -d --name "$NAME" "${opts[@]}" "$IMAGE" >> "$out/container.log" 2>&1 ||
         { cat "$out/container.log"; die "the container did not start"; }
     # a container that stops (systemd as PID 1 failed) says why in its own log: kept, then shown
     stopped() {
@@ -225,6 +245,7 @@ except OSError as e: print(\"prime failed:\", e)"
     fi
     if [ "$DESKTOP" = soul ]; then soul_up; else gnome_up; fi
     [ "$SESMAN" != on ] || { sesman_up; return; }
+    [ "$PACKAGE" != on ] || { package_up; return; }
     # the server, installed as its README says, as the package's user unit; the demo's
     # arguments in a drop-in: every way to connect on 3388, every codec, the stats socket
     # devices on: the camera sink (the runner's v4l2loopback "FreeRDP Camera") and USB from the
