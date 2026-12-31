@@ -16,6 +16,12 @@ toolchain) gets an entry here in the same commit.
 - **A new demo film: "By ID, through your own hub"** (`test/demo-groups/hub.sh`, `hub/`, `record.sh`): three containers, the
   released packages from PyPI: a hub, a computer that joins it, a laptop that reaches it by its nine-digit ID. The film counts
   only if the line typed at the laptop is saved in the file on that computer and no terminal shows an error.
+- **The web page can reach your computers through your own session hub** (a preview, Linux hub). `rdp-kit-server hub invite web
+  <the hub's address>` prints one link; the browser that opens it joins, sees your computers and connects by a click, and later
+  visits need no link. The hub passes the session on sealed, as for the app. Needs UDP to the hub; a network without it: the
+  desktop app. Tried in Chromium with a real desktop, in Firefox 153 without one; Safari not yet.
+- **`hub-seal.js` and `hub-seal.wasm`** in the web client (`build/build-wasm-client.sh`): FreeRDP's own seal of the session hub for
+  the page, with the client's OpenSSL. `test/web-hub`: the page through a hub, in Chrome, in the `wasm` job of a round.
 - **20261231.3: the same FreeRDP; the downloaded app can keep a codec chosen in a session.**
 - **Pins:** RDP Kit Client 20261231.2, the connection window in the client downloads: a codec chosen during a session can be
   kept for this computer, and the saved connections are written whole or not at all.
