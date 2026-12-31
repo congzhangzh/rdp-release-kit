@@ -106,6 +106,8 @@ if [ -n "$QUIC" ]; then
     # FreeRDP finds ngtcp2 by pkg-config, which the cross toolchain does not find on its own:
     # the image's, which sees the Windows libraries only (PKG_CONFIG_LIBDIR above)
     QUIC_OPTS+=(-DPKG_CONFIG_EXECUTABLE="$(command -v pkg-config)")
+    # the session hub's program for where the app is (connect by ID), beside the client; needs ngtcp2
+    [ -n "${HOST:-}" ] || QUIC_OPTS+=(-DWITH_SESSION_HUB=ON)
 fi
 
 # Opus has no runtime NEON detection for MinGW on ARM64; AArch64 always has
@@ -520,6 +522,15 @@ mkdir -p "$PKG/licenses"
 EXE=$(find "$STAGE" -name 'sdl*-freerdp.exe' | head -1)
 cp "$EXE" "$PKG/"
 /llvm-mingw/bin/llvm-strip --strip-debug "$PKG/$(basename "$EXE")"
+# the session hub's program (rdp-kit-client hub starts it)
+if [ -n "$QUIC" ]; then
+    cp "$(find "$STAGE" -name freerdp-session-hub.exe | head -1)" "$PKG/" ||
+        { echo "no freerdp-session-hub.exe in the build (WITH_SESSION_HUB, log/freerdp.log)" >&2; exit 1; }
+    /llvm-mingw/bin/llvm-strip --strip-debug "$PKG/freerdp-session-hub.exe"
+    "$KIT/build/check-windows.sh" "$PKG/freerdp-session-hub.exe"
+    grep -a -q -F "freerdp-session-hub join <folder>" "$PKG/freerdp-session-hub.exe" ||
+        { echo "freerdp-session-hub.exe: no join in it" >&2; exit 1; }
+fi
 # the camera's Media Foundation backend is in the client
 grep -a -q -F "rdpecam-mf.client" "$PKG/$(basename "$EXE")" ||
     { echo "freerdp: no rdpecam Media Foundation backend in $(basename "$EXE")" >&2; exit 1; }

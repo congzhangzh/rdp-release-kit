@@ -90,6 +90,8 @@ export CC=/usr/bin/clang CXX=/usr/bin/clang++
 . "$KIT/build/quic.sh"
 # QUIC in the client and the host (build/quic.sh)
 quic_setup on
+# the session hub's program for where the app is (connect by ID), beside the client; needs ngtcp2
+[ -z "$QUIC" ] || [ -n "${HOST:-}" ] || QUIC_OPTS+=(-DWITH_SESSION_HUB=ON)
 mkdir -p "$OUT"
 
 # lib.sh's on_error finds the newest log with GNU find's -printf
@@ -541,6 +543,15 @@ strip -S "$APP/Contents/MacOS/sdl-freerdp"
 codesign --force --sign - --identifier "$CLIENT_ID.disclaim" "$APP/Contents/MacOS/freerdp-disclaim"
 codesign --force --sign - --identifier "$CLIENT_ID" --entitlements "$KIT/build/macos/client.entitlements" "$APP"
 codesign --verify --strict --deep "$APP"
+# the session hub's program (rdp-kit-client hub starts it)
+if [ -n "$QUIC" ]; then
+    cp "$STAGE/opt/freerdp/bin/freerdp-session-hub" "$PKG/bin/"
+    strip -S "$PKG/bin/freerdp-session-hub"
+    codesign --force --sign - --identifier "$CLIENT_ID.session-hub" "$PKG/bin/freerdp-session-hub"
+    "$KIT/build/check-macos.sh" "$PKG/bin/freerdp-session-hub" "$MACOS_MIN"
+    grep -a -q -F "freerdp-session-hub join <folder>" "$PKG/bin/freerdp-session-hub" ||
+        { echo "freerdp-session-hub: no join in it" >&2; exit 1; }
+fi
 # USB redirection is in the client (urbdrc's log tag)
 grep -a -q -F "com.freerdp.channels.urbdrc.client" "$APP/Contents/MacOS/sdl-freerdp" ||
     { echo "freerdp: no urbdrc (USB redirection) in sdl-freerdp" >&2; exit 1; }

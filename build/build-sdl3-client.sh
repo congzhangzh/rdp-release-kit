@@ -37,7 +37,7 @@ STAGE=$WORK/stage
 . "$KIT/build/quic.sh"
 # QUIC in the Linux host and client (build/quic.sh)
 quic_setup on
-# the session hub (freerdp-session-hub, connect by ID; Linux only for now): one program beside the
+# the session hub (freerdp-session-hub, connect by ID): one program beside the
 # server's and the app's, in both archives. It needs ngtcp2, so it goes with QUIC. Nothing starts it
 [ -z "$QUIC" ] || QUIC_OPTS+=(-DWITH_SESSION_HUB=ON)
 # add_session_hub <package dir> <libraries it may need besides glibc>: from the build into bin/
