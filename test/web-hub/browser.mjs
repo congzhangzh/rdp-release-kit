@@ -38,8 +38,9 @@ const does = {
   // the seal itself: without a whole key only the question for one
   async seals({ key }) { return { made: JSON.parse(await ev(`(async () => { const M = await createHubSeal(); M._page_key_make(); const made = (kind, want) => { const p = M._malloc(80); M.stringToUTF8(want, p, 80); return !!M._page_seal_new(kind, p); };
       return JSON.stringify([made(0, ""), made(2, ""), made(0, "ab"), made(1, ""), made(0, ${JSON.stringify(key)})]); })()`)) }; },
-  async hash({ link }) { await ev(`location.hash = ${JSON.stringify(link)}, true`); await waitFor(has("hubJoin"), 3000, 50); return state(); },
-  async click({ id, until, says: s }) { await waitFor(has(id), 8000, 50); await ev(`document.getElementById(${JSON.stringify(id)}).click(), true`); if (until) await waitFor(has(until), 12000, 50); if (s) await says(); else await sleep(150); return state(); },
+  // what the step before left on the page is taken away first: only what the page says now counts
+  async hash({ link }) { await ev(`document.getElementById("hubJoin")?.remove(), location.hash = ${JSON.stringify(link)}, true`); await waitFor(has("hubJoin"), 3000, 50); return state(); },
+  async click({ id, until, says: s }) { await waitFor(has(id), 8000, 50); await ev(`document.getElementById("hubSays")?.replaceChildren(), document.getElementById(${JSON.stringify(id)}).click(), true`); if (until) await waitFor(has(until), 12000, 50); if (s) await says(); else await sleep(150); return state(); },
   async enter() { const at = await ev("document.activeElement?.id"); await S.keyDown(S.KEYS["\n"]); await S.keyUp(S.KEYS["\n"]); await waitFor(`document.activeElement?.id !== ${JSON.stringify(at)}`, 3000, 50); await sleep(300); return state({ at }); },
   async history() { const h = await send("Page.getNavigationHistory"); return { same: !h.entries.some((e) => /code=/.test(e.url)) }; },
   async trust({ id, key }) { await ev(`FreeRDPHub.trust(${JSON.stringify(id)}, ${JSON.stringify(key)}), true`); return {}; },
