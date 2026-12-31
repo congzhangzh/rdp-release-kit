@@ -21,6 +21,8 @@ run)
     move=$!
     trap 'kill $move 2> /dev/null' EXIT
     # -auth: no login, on 127.0.0.1 of a runner that is thrown away (test/mac-host.sh says why)
-    python3 "$HERE/side.py" "$3" "$dir" "$4" "$5" 3388 "$server" /bind-address:127.0.0.1 /port:3388 /sec:tls -auth
+    # a copy of its own: app.py tells the app's helper from the hub and the computer by the program's path
+    cp "$3" "$dir/freerdp-session-hub"
+    python3 "$HERE/side.py" "$dir/freerdp-session-hub" "$dir" "$4" "$5" 3388 "$server" /bind-address:127.0.0.1 /port:3388 /sec:tls -auth
     ;;
 esac
