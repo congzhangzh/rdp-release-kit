@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20270101.1 (the session hub is no longer for Linux apps only).
+- **20270101.1: the session hub from a Mac and Windows, and with several users QUIC from the first connection after a logout.**
 - **Pins:** freerdp-web 20261231.4 (your computers in the browser, through your own session hub).
 - **20261231.4: your computers in the browser through your own hub, and HEVC stays sharp on a fast line.**
 - **A new demo film: "By ID, through your own hub"** (`test/demo-groups/hub.sh`, `hub/`, `record.sh`): three containers, the
@@ -111,6 +113,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261231.2 for the apps and the three servers (20261231.1 + 8).
 - **Pins:** FreeRDP 20261231.3 for the apps and the three servers (20261231.2 + 0).
 - **Pins:** FreeRDP 20261231.4 for the apps and the three servers (20261231.3 + 11).
+- **Pins:** FreeRDP 20270101.1 for the apps and the three servers (20261231.4 + 7).
 
 ## 2026-12-24
 
