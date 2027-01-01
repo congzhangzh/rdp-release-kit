@@ -209,8 +209,7 @@ class Workflow(unittest.TestCase):
     def test_every_job_is_known(self):
         # a new job on another system must stand in JOBS, or its failure would pass unseen
         pre_releases = {"pipewire-xrdp-release", "mutter-release"}
-        # freerdp-unit-tests: Linux x86_64, but the release does not wait for it yet
-        known = {"release", "screens", "demo-media", "freerdp-unit-tests"} | pre_releases | self.behind("release")
+        known = {"release", "screens", "demo-media"} | pre_releases | self.behind("release")
         self.assertEqual(set(self.kit) - known, {j.split(" / ")[0] for j in o.JOBS})
         # windows-host.yml is called twice: windows-host-build for its build, windows-host for the rest
         host = {f"windows-host / {j}" for j in workflow("windows-host.yml")} - {"windows-host / client"}
