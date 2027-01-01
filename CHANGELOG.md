@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20270101.2 (behind a gateway our server's port 3388 comes first, and xrdp's 3389 is the other choice).
+- **20270101.2: the same FreeRDP; the app package, a manual, the systems table, all unit tests at GitHub.**
 - **Pins:** RDP Kit Client 20270101.1, the connection window in the client downloads: HEVC 4:4:4 first where both computers can
   do it in hardware, and the session hub's commands for a Mac and Windows.
 - **Pins:** freerdp-web 20270101.1 (the session hub is no longer for Linux apps only).
@@ -116,6 +118,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261231.3 for the apps and the three servers (20261231.2 + 0).
 - **Pins:** FreeRDP 20261231.4 for the apps and the three servers (20261231.3 + 11).
 - **Pins:** FreeRDP 20270101.1 for the apps and the three servers (20261231.4 + 7).
+- **Pins:** FreeRDP 20270101.2 for the apps and the three servers (20270101.1 + 0).
 
 ## 2026-12-24
 
