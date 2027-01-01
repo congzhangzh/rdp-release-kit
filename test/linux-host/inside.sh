@@ -1429,6 +1429,41 @@ gnome_start() {
 
 }
 
+# the archive's web gateway beside the server: on this computer's own addresses, it lets the page it was told in
+# and no other, and hands that one to the server
+web_gateway() {
+    local own foreign
+    as "nohup ~/.local/opt/freerdp-host/bin/freerdp-web-gateway --origins https://page.example > $OUT/web-gateway.log 2>&1 &"
+    sleep 2
+    check "web gateway: it listens on 127.0.0.1 and ::1 only, port 3390" \
+        '[ "$(listeners 0D3E | sort | tr "\n" " ")" = "00000000000000000000000001000000:0D3E 0100007F:0D3E " ]' \
+        "$(listeners 0D3E | tr '\n' ' ')"
+    own=$(web_answer https://page.example)
+    foreign=$(web_answer https://other.example)
+    check "web gateway: the page on its list reaches the server (an RDP answer), another one gets 403" \
+        '[ "$own" = "101 rdp" ] && [ "$foreign" = 403 ]' "$own, $foreign"
+    as "pkill -f freerdp-web-gateway"
+}
+# web_answer <origin>: the status the gateway gives that page, and "rdp" when the server answers through it: a
+# connection request (TPKT, X.224) in one masked frame, and a TPKT back
+web_answer() {
+    python3 - "$1" << 'EOF'
+import socket, sys
+with socket.create_connection(("127.0.0.1", 3390), 10) as s:
+    s.sendall(("GET / HTTP/1.1\r\nHost: 127.0.0.1:3390\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+               "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+               f"Sec-WebSocket-Protocol: binary\r\nOrigin: {sys.argv[1]}\r\n\r\n").encode("ascii"))
+    f = s.makefile("rb")
+    status = f.readline().split()[1].decode("ascii")
+    if status == "101":
+        while f.readline().strip():
+            pass
+        hello = bytes.fromhex("030000130ee000000000000100080003000000")
+        s.sendall(bytes([0x82, 0x80 | len(hello), 0, 0, 0, 0]) + hello)
+        status += " rdp" if f.read(4)[2:] == b"\x03\x00" else " nothing"
+    print(status)
+EOF
+}
 gnome_unit() {
     # AV1: the kit's client offers AV2 and AV1, and the server takes AV2 first: AV2 off
     # /astats: the server's screens and abilities on Mutter, recorded (4a, 2a)
@@ -1468,6 +1503,8 @@ gnome_unit() {
     check "keys reach GNOME (typed into foot)" 'grep -qx kit-typed-42 /tmp/typed.txt'
     as "pkill -x foot"
     kill $CPID 2> /dev/null; sleep 2
+
+    web_gateway
 
     # AV2: asked for by name (a client that names no codec prefers HEVC, then AV1, since
     # FreeRDP 20261128.5). libavm, AV2's reference encoder: a

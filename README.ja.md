@@ -180,8 +180,10 @@ ssh -N -L 13388:127.0.0.1:3388 user@host &
 sdl-freerdp /v:127.0.0.1:13388 /u:user
 ```
 
-RDP Kit Clientで127.0.0.1:13388を指定して接続することもできます。FreeRDP Webの場合は、ホスト上でWebSocketゲートウェイ
-(`websockify 127.0.0.1:3390 127.0.0.1:3388`)を起動し、代わりに3390を転送してください。
+RDP Kit Clientで127.0.0.1:13388を指定して接続することもできます。FreeRDP Webの場合、
+`uvx rdp-kit-server install` で入れたLinuxホストにはWebゲートウェイが付いています。代わりに3390を転送してください
+(`ssh -N -L 13390:127.0.0.1:3390 user@host`、ページのゲートウェイは127.0.0.1:13390)。WindowsとmacOSでは、
+ホスト上で起動します(`websockify 127.0.0.1:3390 127.0.0.1:3388`)。
 `freerdp-shadow-cli /codec-list` で、そのコンピューターにあるエンコーダーが表示され、
 `/codec-first:software` または `/codec-first:hardware:<id>` で1つを選べます。使用中のエンコーダーはログに記録されます。例:
 `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT (hardware, …), libaom as fallback`。

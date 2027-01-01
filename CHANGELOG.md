@@ -13,6 +13,10 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **The Linux server archive carries `bin/freerdp-web-gateway`** (`-DWITH_WEB_GATEWAY=ON`): a browser on another computer
+  reaches the server with one SSH line, without websockify. The build checks that it is there, runs and needs only
+  glibc 2.34; `test/linux-host/inside.sh` checks who it lets in. `rdp-kit-server install` runs it. It needs a FreeRDP
+  pin that has the program. `test/freerdp-unit.sh` builds it and runs its tests too.
 - **20270101.3: Windows and Mac computers behind the session hub, openSUSE, and small repairs.**
 - **Pins:** RDP Kit Client 20270101.2, the connection window in the client downloads (the same window as 20270101.1).
 - **A release waits for FreeRDP's own unit tests** (`freerdp-unit-tests`): they were green at GitHub in the round of 20270101.2.

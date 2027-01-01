@@ -23,7 +23,8 @@
 # unit and a README (build/linux/). Also in it, off unless installed: the
 # session manager freerdp-shadow-sesman (WITH_SHADOW_SESMAN), a root system
 # unit on a port of its own that hands each connection to the shadow server of
-# the GNOME session of the user it names.
+# the GNOME session of the user it names. And freerdp-web-gateway (WITH_WEB_GATEWAY),
+# the WebSocket for a web page that reaches the server through SSH only.
 set -Eeuo pipefail
 
 KIT=$1
@@ -51,6 +52,20 @@ add_session_hub() {
     "$KIT/build/check-portable.sh" "$1/bin/freerdp-session-hub" 2.34 "$2"
     grep -a -q -F "freerdp-session-hub join <folder>" "$1/bin/freerdp-session-hub" ||
         { echo "freerdp-session-hub: no join in it" >&2; return 1; }
+}
+# add_web_gateway <package dir>: freerdp-web-gateway (the Linux host only), FreeRDP's own WebSocket in front of
+# the server, for a web page without a direct way. It needs glibc and nothing else, and it says its options
+add_web_gateway() {
+    local f bin=$1/bin/freerdp-web-gateway said
+    f=$(find "$STAGE" -type f -name freerdp-web-gateway -perm -u+x | head -1)
+    [ -n "$f" ] || { echo "no freerdp-web-gateway in the build (WITH_WEB_GATEWAY, log/freerdp.log)" >&2; return 1; }
+    cp "$f" "$bin"
+    strip --strip-debug "$bin"
+    "$KIT/build/check-portable.sh" "$bin" 2.34
+    said=$("$bin" --help)
+    for f in --origins --listen --server --from; do
+        [[ $said == *"$f "* ]] || { echo "freerdp-web-gateway --help has no $f" >&2; return 1; }
+    done
 }
 export PKG_CONFIG_PATH=$DEPS/lib/pkgconfig:$DEPS/lib64/pkgconfig
 export CFLAGS="-O2 -fPIC"
@@ -281,6 +296,7 @@ if [ -n "${HOST:-}" ]; then
         -DWITH_CLIENT=OFF -DWITH_CLIENT_COMMON=OFF -DWITH_CLIENT_CHANNELS=OFF \
         -DWITH_SERVER=ON -DWITH_SHADOW=ON -DWITH_SHADOW_X11=ON -DWITH_SHADOW_MUTTER=ON \
         -DWITH_SHADOW_SESMAN=ON -DWITH_SHADOW_PIPEWIRE=ON -DWINPR_UTILS_IMAGE_PNG=ON \
+        -DWITH_WEB_GATEWAY=ON \
         -DWITH_SHADOW_KWIN=ON -DPLASMA_WAYLAND_PROTOCOLS_DIR="$PLASMA_WP/src/protocols" \
         -DWITH_SHADOW_WLROOTS=ON \
         -DWAYLAND_PROTOCOLS_DIR="$WAYLAND_P" \
@@ -406,6 +422,7 @@ if [ -n "${HOST:-}" ]; then
         "$KIT/build/check-portable.sh" "$PKG/bin/$tool" 2.34 "$HOST_LIBS"
     done
     add_session_hub "$PKG" "$HOST_LIBS"
+    add_web_gateway "$PKG"
     # the unit logs with WLOG_APPENDER=journald: WinPR's journald appender must be
     # in it (before FreeRDP#14029 WITH_SYSTEMD=ON left it out without a word).
     # -W: names not cut short; grep without -q reads it all (pipefail)

@@ -2,8 +2,8 @@
 # FreeRDP's whole unit test suite (ctest) in Debug builds, as near to what the kit ships as Ubuntu
 # 24.04 allows. Two builds:
 # - static, the products' options: the SDL3 client and its channels, the shadow server with its session
-#   manager and every desktop, the session hub, QUIC, every codec; and the proxy and the samples, which
-#   are not shipped but have tests, or tests that need them (TestConnect: the sample server).
+#   manager and every desktop, the session hub, the web gateway, QUIC, every codec; and the proxy and the
+#   samples, which are not shipped but have tests, or tests that need them (TestConnect: the sample server).
 # - shared, what is not shipped: the login tests (TestSspi) once more with Kerberos, and the X11
 #   client's. TestKerberosWrap and TestX11DeferredAlt define functions of the library themselves, which
 #   a static library refuses ("multiple definition").
@@ -134,7 +134,7 @@ configure "$BUILD" cmake -B "$BUILD" "${COMMON[@]}" -DBUILD_SHARED_LIBS=OFF \
     -DWITH_PROXY=ON -DWITH_SAMPLE=ON -DWITH_WINPR_TOOLS=ON -DWITH_X11=OFF -DWITH_WAYLAND=OFF \
     -DCHANNEL_URBDRC=ON -DCHANNEL_URBDRC_CLIENT=ON -DCHANNEL_URBDRC_SERVER=ON \
     -DCHANNEL_RDPDR=ON -DCHANNEL_RDPDR_SERVER=ON -DCHANNEL_RDPECAM=ON -DCHANNEL_RDPECAM_SERVER=ON \
-    -DWITH_QUIC=ON -DWITH_SESSION_HUB=ON -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_SERVER=ON \
+    -DWITH_QUIC=ON -DWITH_SESSION_HUB=ON -DWITH_WEB_GATEWAY=ON -DWITH_RDPEUDP=ON -DWITH_RDPEUDP_SERVER=ON \
     -DWITH_GFX_AV1=ON -DWITH_AOM=ON -DWITH_AOM_INTRABC_DV_FIX=ON -DWITH_DAV1D=ON -DWITH_AV1_VAAPI=ON \
     -DWITH_GFX_AV2=ON -DWITH_AVM=ON -DWITH_GFX_AZURE=ON -DWITH_KVAZAAR=ON -DWITH_OPENH264=OFF \
     -DWITH_FFMPEG=ON -DWITH_VIDEO_FFMPEG=ON -DWITH_DSP_FFMPEG=OFF -DWITH_SWSCALE=ON \

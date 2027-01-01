@@ -8,6 +8,8 @@ there, like VNC or GNOME's own Desktop Sharing; it does not start sessions of it
   bin/freerdp-shadow-cli     the shadow server
   freerdp-shadow.service     a systemd user unit: starts it with your desktop session
   bin/winpr-hash             a line of a SAM file (not needed for the system's accounts)
+  bin/freerdp-web-gateway    lets a browser in through SSH, see "Connect"; `uvx rdp-kit-server
+                             install` runs it, an install by hand doesn't
 
 Optional, off unless you install it (see "The session manager" below; it runs as root):
 
@@ -104,8 +106,14 @@ exists, else login. Keep the server on 127.0.0.1 as the unit has it, and reach i
 
   ssh -L 13388:127.0.0.1:3388 <user>@<this computer>
 
-then connect a client to 127.0.0.1:13388. FreeRDP Web: start a WebSocket gateway on this
-computer (websockify 127.0.0.1:3390 127.0.0.1:3388) and forward 3390 instead.
+then connect a client to 127.0.0.1:13388. FreeRDP Web: start the web gateway on this
+computer, as any user, and forward 3390 instead:
+
+  ~/.local/opt/freerdp-host/bin/freerdp-web-gateway --origins https://congzhangzh.github.io
+  ssh -N -L 13390:127.0.0.1:3390 <user>@<this computer>
+
+then put the gateway 127.0.0.1:13390 in the page (Advanced). It listens on 127.0.0.1 and ::1
+only, lets in only the pages named, and leads to 127.0.0.1:3388 only (--help: the rest).
 
 The server makes its own TLS certificate on its first start, in ~/.config/freerdp/shadow/.
 

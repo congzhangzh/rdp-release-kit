@@ -181,8 +181,10 @@ ssh -N -L 13388:127.0.0.1:3388 user@host &
 sdl-freerdp /v:127.0.0.1:13388 /u:user
 ```
 
-Ou utilisez RDP Kit Client avec 127.0.0.1:13388. Pour FreeRDP Web, démarrez une passerelle WebSocket sur
-l'hôte (`websockify 127.0.0.1:3390 127.0.0.1:3388`) et redirigez plutôt le port 3390.
+Ou utilisez RDP Kit Client avec 127.0.0.1:13388. Pour FreeRDP Web, un hôte Linux installé
+avec `uvx rdp-kit-server install` apporte sa propre passerelle web : redirigez plutôt le port 3390
+(`ssh -N -L 13390:127.0.0.1:3390 user@host`, puis la passerelle 127.0.0.1:13390 dans la page). Sous Windows et macOS,
+démarrez-en une sur l'hôte (`websockify 127.0.0.1:3390 127.0.0.1:3388`).
 `freerdp-shadow-cli /codec-list` affiche les encodeurs dont dispose l'ordinateur, et
 `/codec-first:software` ou `/codec-first:hardware:<id>` en choisit un. Le journal indique l'encodeur
 utilisé, par exemple : `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT (hardware, …), libaom as fallback`.

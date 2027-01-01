@@ -175,8 +175,10 @@ ssh -N -L 13388:127.0.0.1:3388 user@host &
 sdl-freerdp /v:127.0.0.1:13388 /u:user
 ```
 
-或者在 RDP Kit Client 中使用 127.0.0.1:13388。对于 FreeRDP Web，在主机上启动 WebSocket 网关
-（`websockify 127.0.0.1:3390 127.0.0.1:3388`），然后转发 3390。
+或者在 RDP Kit Client 中使用 127.0.0.1:13388。对于 FreeRDP Web，用
+`uvx rdp-kit-server install` 安装的 Linux 主机自带网页网关：改为转发 3390
+（`ssh -N -L 13390:127.0.0.1:3390 user@host`，页面里的网关填 127.0.0.1:13390）。在 Windows 和 macOS 上，
+请在主机上启动一个（`websockify 127.0.0.1:3390 127.0.0.1:3388`）。
 `freerdp-shadow-cli /codec-list` 会列出这台电脑拥有的编码器，
 `/codec-first:software` 或 `/codec-first:hardware:<id>` 可以选定其中一个。日志会写出正在使用的编码器，
 例如 `AV1 encoder: Media Foundation 0 NVIDIA AV1 Encoder MFT (hardware, …), libaom as fallback`。

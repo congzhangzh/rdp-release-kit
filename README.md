@@ -184,8 +184,10 @@ ssh -N -L 13388:127.0.0.1:3388 user@host &
 sdl-freerdp /v:127.0.0.1:13388 /u:user
 ```
 
-Or use RDP Kit Client with 127.0.0.1:13388. For FreeRDP Web, start a WebSocket gateway on the
-host (`websockify 127.0.0.1:3390 127.0.0.1:3388`) and forward 3390 instead.
+Or use RDP Kit Client with 127.0.0.1:13388. For FreeRDP Web, a Linux host installed
+with `uvx rdp-kit-server install` brings its own web gateway: forward 3390 instead
+(`ssh -N -L 13390:127.0.0.1:3390 user@host`, then the gateway 127.0.0.1:13390 in the page). On Windows and macOS start
+one on the host (`websockify 127.0.0.1:3390 127.0.0.1:3388`).
 
 **UDP on your own network (Linux host, off by default):** `uvx rdp-kit-server install --bind <address> --enable-udp`
 offers it, through the session manager for every user or through your own desktop's server; the rdp-kit-server
