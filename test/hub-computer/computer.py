@@ -197,11 +197,13 @@ def main():
         check("this computer comes back by itself", until(lambda: known() > was, 90))
         session("a desktop again")
     side("disconnect")
-    before = service()["ProcessId"]
+    before, was = service()["ProcessId"], known()
     sh("taskkill", "/F", "/PID", str(before))
     good = until(lambda: runs() and service()["ProcessId"] not in (0, before), 40)
     check("the helper killed: Windows starts it again", good, f"{before} -> {service().get('ProcessId')}")
-    check("and it is on the hub", until(lambda: re.search(r"office\s+on", side("app", "list")["said"]), 60))
+    # not by the hub's list: to the hub the killed one is there until it has been silent for a while, and the new one waits
+    began = time.monotonic()
+    check("and it is on the hub", until(lambda: known() > was, 60), f"{time.monotonic() - began:.0f} s later")
     session("a desktop after that")
     side("disconnect")
     sh("sc.exe", "stop", SERVICE)

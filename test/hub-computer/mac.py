@@ -106,7 +106,7 @@ def hub_line():
 
 
 def log():
-    return sh("sudo", "cat", str(DATA / "log.txt"))[1]
+    return sh("sudo", "cat", str(DATA.parent / "log.txt"))[1]
 
 
 def known():
@@ -252,7 +252,7 @@ def main():
     left = [x for x in what_is_left() if not x.startswith(("/", "io.github.congzhangzh.freerdp-shadow"))]
     files = sh("sudo", "ls", "-ln", str(DATA))[1]
     check("leave: no daemon, no account, no address", code == 0 and not left, f"{left} {short(said)}")
-    check("and the key stays, root's", re.search(r"^-rw------- +1 0 .*line\.key$", files, re.M) and files.count("\n") == 1, files)
+    check("and the key stays, root's", len(re.findall(r"^-rw------- +1 0 .*line\.(?:key|crt)$", files, re.M)) == 2 and files.count("\n") == 2, files)
     code, said = tool("hub", "join", f"{ADDRESS}:{PORT}", side("invite", "computer"), "--name", "office", name="join-again")
     check("joined again: the same ID, the same key", code == 0 and number in said and key in said, short(said))
     session("a desktop, and the app does not ask about the key")

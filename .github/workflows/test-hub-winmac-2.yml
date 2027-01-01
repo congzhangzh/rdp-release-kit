@@ -12,10 +12,11 @@ permissions:
   contents: read
 
 env:
-  SERVER: 915862d582afb9577a495625cf0b80d36d0708dc  # rdp-kit-server, the commit the wheel is made of
+  SERVER: f0836a513016cb22847dcbb5a2a3c790c8b92941  # rdp-kit-server, the commit the wheel is made of
   SIDE: 20261231.4  # the kit release whose hub runs on Linux
   APP: 20261231.4  # the released app, on Linux
-  APP_MAC: 20270101.1  # and on the Mac, the first with the hub
+  APP_MAC: 78316119f5106446f4a080110c18517ac72397a2  # and on the Mac: rdp-kit-client, the first with the hub there
+  CLIENT_MAC: 20270101.1  # with this release's client in it
 
 jobs:
   windows-build:
@@ -170,7 +171,12 @@ jobs:
           uv venv out/venv
           uv pip install --python out/venv --no-index --find-links out/wheel rdp-kit-server
           uv venv out/app
-          for _ in $(seq 20); do uv pip install --refresh --python out/app "rdp-kit-client==$APP_MAC" && break; sleep 30; done
+          name=sdl3-freerdp-$CLIENT_MAC-macos-arm64.tar.xz
+          curl -fsSL --retry 4 -o "$name" "https://github.com/congzhangzh/rdp-release-kit/releases/download/$CLIENT_MAC/$name"
+          git clone -q https://github.com/congzhangzh/rdp-kit-client.git app
+          git -C app checkout -q "$APP_MAC"
+          python3 test/hub-computer/app_wheel.py app "$name" macosx_12_0_arm64 out/app-wheel
+          uv pip install --python out/app out/app-wheel/*macosx*.whl
           # a picture is sent only when something moves on the screen
           (while sleep 3; do open -a Calculator; sleep 3; osascript -e 'quit app "Calculator"'; done) > /dev/null 2>&1 &
           address=$(ipconfig getifaddr en0)
