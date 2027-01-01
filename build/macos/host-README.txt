@@ -5,7 +5,9 @@ Share this Mac's own screen with RDP clients: the kit's FreeRDP clients, FreeRDP
 mstsc. What the user sees is what the client sees; the sound the Mac plays comes along.
 
   FreeRDP-Shadow.app         the shadow server (FreeRDP's freerdp-shadow-cli, as an app),
-                             with freerdp-shadow-agent for the daemon mode
+                             with freerdp-shadow-agent for the daemon mode, and
+                             freerdp-session-hub: reach this Mac by an ID through a hub of
+                             your own (a preview); rdp-kit-server hub join sets it up
   io.github.congzhangzh.freerdp-shadow.plist
                              a LaunchAgent: starts it at login, in your session (no root)
   io.github.congzhangzh.freerdp-shadow.daemon.plist,
