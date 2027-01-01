@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20270101.5 (the manual as one booklet for each language).
+- **20270101.5: the same FreeRDP; the manual as one booklet for each language, and a short front page.**
 - **The front page is short now,** in four languages: the manual, what it is, the clips, and the `uvx` commands. Everything else moved as it
   was: installing by hand, the servers in detail and the xrdp packages to `docs/install.md` (and `.zh`, `.ja`, `.fr`), building, pins and
   tests to `docs/build.md`. `build/pins-table.sh --readme` and `--check` take `docs/build.md`.
@@ -135,6 +137,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20270101.2 for the apps and the three servers (20270101.1 + 0).
 - **Pins:** FreeRDP 20270101.3 for the apps and the three servers (20270101.2 + 11).
 - **Pins:** FreeRDP 20270101.4 for the apps and the three servers (20270101.3 + 7).
+- **Pins:** FreeRDP 20270101.5 for the apps and the three servers (20270101.4 + 0).
 
 ## 2026-12-24
 
