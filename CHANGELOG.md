@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20270101.4 (one line behind SSH for FreeRDP's server, and the manual in the menu).
+- **20270101.4: a web gateway for a browser behind SSH, and the session hub itself on Windows and the Mac.**
 - **Pins:** RDP Kit Client 20270101.3, the connection window in the client downloads: your hub in the window.
 - **The Linux server archive carries `bin/freerdp-web-gateway`** (`-DWITH_WEB_GATEWAY=ON`): a browser on another computer
   reaches the server with one SSH line, without websockify. The build checks that it is there, runs and needs only
@@ -128,6 +130,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20270101.1 for the apps and the three servers (20261231.4 + 7).
 - **Pins:** FreeRDP 20270101.2 for the apps and the three servers (20270101.1 + 0).
 - **Pins:** FreeRDP 20270101.3 for the apps and the three servers (20270101.2 + 11).
+- **Pins:** FreeRDP 20270101.4 for the apps and the three servers (20270101.3 + 7).
 
 ## 2026-12-24
 
