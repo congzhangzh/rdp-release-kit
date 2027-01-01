@@ -1,0 +1,176 @@
+\opening{security}{Security}{server, session manager, hub, app and web page}
+\begin{keep}{In short}
+\begin{itemize}
+\item As installed, the server listens only on its own computer. You come in through SSH.
+\item To reach it without SSH, use a private network (a VPN or a mesh) or your own hub. \textbf{Never put it on the internet.}
+\item Your account's password is the lock. Everything else decides who gets as far as the lock.
+\item The server proves who it is with a key. The app remembers that key and asks you when another one comes.
+\item What goes over the line is encrypted. What the two computers themselves do with it isn't protected by us.
+\end{itemize}
+\end{keep}
+
+This is a hobby project. We read and test our own work, but no outside security firm has examined it. This part says what we protect, how, and where it ends, so that you can decide for yourself.
+
+\section{Who can reach the server}
+\drawTunnel{Your computer}{The app}{SSH tunnel}{The server's computer}{Our server}{Other computers}{no way in}
+\begin{cmd}
+# on the server's computer
+uvx rdp-kit-server install
+# on yours; then open 127.0.0.1:13388
+ssh -N -L 13388:127.0.0.1:3388 user@server
+\end{cmd}
+SSH checks you first, with its own keys and rules. Only then can you see our server's login. With \code{--socket}, the second line is \code{ssh -N -L 13388:/run/\allowbreak freerdp-sesman/\allowbreak sesman.socket user@server}.
+
+\begin{tabularx}{\linewidth}{@{}P{45mm}LP{42mm}@{}}\toprule
+\textbf{How you install} & \textbf{Who gets as far as the login} & \textbf{Locks} \\\midrule
+\code{install} (the default) & Whoever can log in over SSH, and every account on the server's computer itself & SSH, then the password \\
+\code{install --socket} (Linux) & Root and the members of the group \code{freerdp-sesman}, over SSH & SSH, the group, then the password \\
+\code{install --bind <address>} & Every computer in the network of that address & The password alone \\
+your own hub & Devices you let in with a code & The device's key, then the password \\\bottomrule
+\end{tabularx}
+
+With \code{--bind}, name the address of your private network, never \code{0.0.0.0}: that one opens the server on every network the computer is in, a café's Wi-Fi too. The firewall stays as it is unless you add \code{--open-firewall}.
+
+\begin{tabularx}{\linewidth}{@{}P{32mm}L@{}}\toprule
+\textbf{Port} & \textbf{What answers there} \\\midrule
+3388, TCP & The server. Always. \\
+3388, UDP & The same server, only after \code{--enable-udp} or \code{--enable-quic}. Both are off as installed. \\
+3390, TCP & The web gateway, for a browser behind SSH: Linux only, and only on the server's own computer. \\
+3395, TCP and UDP & Your hub, only on the computer where you run it. \\\bottomrule
+\end{tabularx}
+
+\section{What is encrypted}
+\begin{tabularx}{\linewidth}{@{}P{38mm}LL@{}}\toprule
+\textbf{Way} & \textbf{Encryption} & \textbf{Your user name on the way} \\\midrule
+TCP & TLS 1.2 or newer & Readable in the first packet: the protocol sends it before the encryption starts. Inside an SSH tunnel nobody on the way sees it. \\
+RDP's own UDP & TLS or DTLS, beside the TCP connection & As with TCP \\
+QUIC (app) & TLS 1.3, part of QUIC & Encrypted \\
+Browser, through the gateway & The session's own TLS, from the page to the server, inside your SSH line & As with TCP \\
+QUIC (browser) & TLS 1.3, and the session's own TLS inside it & Encrypted \\
+Through your hub & The session's own encryption; over TCP one more layer, TLS 1.3, from device to device & Encrypted; the hub can't read it \\\bottomrule
+\end{tabularx}
+
+The password, the picture, the keys you press, the clipboard and the sound always travel encrypted. The old RDP encryption without TLS is switched off in the servers we install on Linux and the Mac; the Windows server may still accept it from a very old client. We use the usual libraries for all of this and have no encryption of our own making.
+
+\section{The server's key}\label{sec:cert}
+Encryption helps only if the right computer is at the other end. At its first start, the server makes a key and a certificate of its own. No authority vouches for it, so your side has to remember it.
+
+\begin{itemize}
+\item \textbf{The app} accepts the first certificate without asking, and remembers it. If another one comes later, it stops before the password and asks, with both SHA-256 values on the screen: choose \emph{Cancel} unless you know why it changed. This is the setting \code{tofu}, the default. Through a hub it asks about the first one too. \code{deny} accepts only a certificate that an authority vouches for, or one the app has already stored for that server. \code{ignore} accepts any: for a test at most.
+\item \textbf{The web page} also remembers the first one, and refuses a changed one until you press \emph{Trust the new certificate}. In \emph{Advanced} you can enter the certificate's SHA-256: then only that one is accepted, from the first connection.
+\item \textbf{Through SSH,} SSH has already checked the computer. That makes the first connection safe.
+\end{itemize}
+Without SSH you can compare the first certificate by hand. The app's log has a line that begins with \code{The fingerprint of the certificate the server sent is}. On a Linux server, this prints the value it must show:
+\begin{cmd}
+openssl x509 -in ~/.config/freerdp/shadow/shadow.crt -noout \
+    -fingerprint -sha256
+\end{cmd}
+\begin{care}{The key has changed?}
+The server was set up anew, or somebody stands in between. Find out which before you type a password.
+\end{care}
+
+\section{Passwords and accounts}
+We have no accounts of our own. You log in with your account on that computer.
+
+\begin{tabularx}{\linewidth}{@{}P{20mm}LL@{}}\toprule
+ & \textbf{Who may log in} & \textbf{Who checks the password} \\\midrule
+Linux & Each user to their own desktop, nobody to somebody else's & PAM, the system's own login rules \\
+Windows & A Windows account & Windows (Network Level Authentication) \\
+Mac & At the login window every local user but root; otherwise the user whose desktop it is & PAM \\\bottomrule
+\end{tabularx}
+
+\begin{itemize}
+\item \textbf{Guessing.} Our server doesn't count wrong passwords by itself. On Linux your PAM rules decide how much guessing is slowed. Our server uses the rules of \code{login}, or its own if you create the file \code{freerdp-shadow} in \code{/etc/pam.d}. With \code{--bind}, use a long password.
+\item \textbf{A second factor.} We have none of our own. Through SSH you can use SSH's.
+\item \textbf{Saved passwords.} The app gives them to the system's keyring, never to a file, and never puts one on a command line. The web page leaves them to the browser, or keeps them in a vault that your passkey opens.
+\item \textbf{A locked desktop.} On GNOME and KDE Plasma your login unlocks it. The computer's own screen then shows it too: whoever sits there can see it and use it. It locks again when you leave.
+\end{itemize}
+
+\section{What runs with which rights}
+\drawRights{Client}{first packet}{Session manager}{root}{Shadow server}{as the user}{encryption, password, picture}{hands on}
+
+On Linux, one part needs root: the session manager, which finds the right desktop for each user. Before a login it reads one packet of at most 1~KB, the one with the user name. For a TCP connection, a process of its own does this, then gives up root and only passes bytes on. The part that listens stays root; with UDP or QUIC on, it also passes those packets on. It never sees a password. Encryption, login and picture belong to the shadow server, which runs as the user.
+
+\begin{itemize}
+\item \textbf{Desktops without a screen.} For members of the group \code{freerdp-headless}, naming the user starts their desktop \emph{before} the password is checked. Nobody gets in that way, but it costs memory. Keep the group small.
+\item \textbf{With QUIC on,} and for members of \code{freerdp-headless}, your background services run from the start of the computer and after a logout, because a small server waits for you. Over QUIC the desktop itself starts only after a good login.
+\item \textbf{On Windows} the server is a service and runs as SYSTEM, so that it can show the login screen and the questions for administrator rights.
+\item \textbf{On a Mac} it is a system service with a helper in your session. It needs your yes for Screen Recording and Accessibility.
+\end{itemize}
+
+\section{What you share with the other side}
+Connect only to computers you trust: the other side can use whatever you share.
+
+\begin{tabularx}{\linewidth}{@{}P{42mm}P{30mm}L@{}}\toprule
+\textbf{In the app} & \textbf{As it comes} & \textbf{What the other side can do} \\\midrule
+Clipboard & on & Read what you copy while connected \\
+Sound from there & on & Nothing on your side \\
+Microphone, camera & off & Hear and see you, while shared \\
+Folders & off & Read and change the files in the folders you picked \\
+USB devices & off & Use the device you picked \\\bottomrule
+\end{tabularx}
+
+\section{In a browser}
+\begin{itemize}
+\item The session is encrypted in the page itself; the web server that delivers the page sees neither password nor picture.
+\item Our server answers only pages on its list, by default our public page. \code{--web-origins} names others. Your own copy of the page is the strictest choice.
+\item \textbf{Through the web gateway} (Linux), the encryption still reaches from the page to the server: the gateway passes it on and can read neither password nor picture. It runs under an account of its own that may do almost nothing else. Use the link that \code{link} prints, because it names the server's certificate and the page accepts no other. Without that check, a faked gateway could stand in the middle. If you type the gateway's address yourself, compare the certificate the first time, as in chapter \ref{sec:cert}.
+\item Open a connection link only if it comes from your own server.
+\item The browser may ask whether the page may reach your local network. That is needed: your server is there.
+\item \textbf{With a hub,} the browser keeps a key of its own, and that key belongs to the whole site address. Every page under the same address could read it, and so could anybody who got control of that address. If you don't want to rely on that, run your own copy and name it with \code{--page}.
+\end{itemize}
+
+\section{Your own hub}
+\drawHub{The app}{Your hub}{The computer}{sealed}{sees names and times, not the session}{straight, where the networks allow it}
+
+A hub is a closed circle. There is no open registration, no default password, and no hub of ours: you run your own. The hub, the computer you reach and the app can each be on Linux, a Mac or Windows.
+
+\begin{tabularx}{\linewidth}{@{}P{48mm}L@{}}\toprule
+\textbf{Question} & \textbf{Answer} \\\midrule
+Who gets in? & A device with a fresh code from you. Each code works once, for 10 minutes, and for one kind of device. \\
+What does a member see? & Every app or browser in the circle sees the names of all its computers and reaches their login. Computers see nothing. \\
+What does the hub see? & Names, IDs, network addresses, who connects to what, when, and how much. Not the password, the picture, the keys or the user name. \\
+What is an ID worth? & Nothing without a device in the circle. It isn't a secret. \\
+A device is lost? & \code{hub remove <ID or name>} ends its access, a running session too. \\
+Guessing passwords through it? & Each device may open 30 connections at once, then one every 30 seconds. A restart of the hub starts the count anew. \\\bottomrule
+\end{tabularx}
+
+\begin{care}{Two keys to compare at the first connection}
+The app, in its window or in a terminal, shows the key of the \emph{computer}: say yes only if it is the one that \code{hub join} printed there. Then it asks about the \emph{desktop server's} certificate, which is another key. Look at that one too. Over QUIC a dishonest hub could still lead you elsewhere after the first question, and then the second one is your protection. Join only the hub of somebody you trust.
+\end{care}
+Give codes only to people you trust. A member can also make a desktop start on a computer set up for desktops without a screen, still without getting in.
+
+\section{Where the programs come from}
+\begin{itemize}
+\item The code is open, and public machines at GitHub build every release from it.
+\item \code{uvx rdp-kit-server update} compares GitHub's and PyPI's SHA-256 of the file and checks PyPI's signed statement that our own release workflow built it. Any doubt stops the update and changes nothing. On RISC-V the signature can't be checked, and it says so.
+\item On Linux, after \code{update}, the new server must answer within 60 seconds, or the old one comes back by itself. \code{rollback} goes back by hand, on Linux and Windows, and brings back the earlier settings too; it asks first when more computers could reach the server than now.
+\item On Windows and on a Mac, \code{update} only shows the command to type.
+\item Nobody is asked about new versions unless you ask, or switch it on with \code{--auto on}. That question carries nothing about you; GitHub sees your internet address, as with any web page.
+\item The Mac's programs are signed with our Developer ID and checked by Apple.
+\end{itemize}
+
+\section{What we don't protect against}
+\begin{itemize}
+\item \textbf{A computer that already belongs to somebody else,} yours or the other one. They see what you see.
+\item \textbf{Other accounts on the server's computer.} They can reach 127.0.0.1 and so the login. \code{--socket} closes that on Linux.
+\item \textbf{A weak password} on an address that others reach.
+\item \textbf{Somebody who blocks the line} or floods the server. We limit what a stranger can use up, but we can't promise that you always get through.
+\item \textbf{Traces on the way.} Who talks to whom, when and how much stays visible on the network.
+\item \textbf{Programs that run as you.} They can usually read your keyring, your clipboard and the app's files.
+\end{itemize}
+
+\section{A checklist}
+\begin{enumerate}
+\item Leave the server on 127.0.0.1 and use SSH, if you can. More than one account on that computer? \code{install --socket}.
+\item \code{uvx rdp-kit-server doctor} says what is wrong, and warns when other computers reach the server directly.
+\item \code{uvx rdp-kit-server status} says where it listens and how many are connected.
+\item Not through SSH? Compare the server's certificate once, as described in chapter \ref{sec:cert}. When the app says that it has changed, find out why first.
+\item Keep the groups \code{freerdp-headless} and \code{freerdp-sesman} small. \code{uvx rdp-kit-server deny <user>} takes somebody out of the second one.
+\item Look at \code{hub list} now and then, and remove what you no longer use.
+\item Update: \code{uvx rdp-kit-server update --check} tells you whether there is something newer.
+\item No longer needed? \code{uvx rdp-kit-server uninstall} removes what the install added.
+\end{enumerate}
+
+\section{You found a weakness?}
+Please don't write the details in a public issue. Open one that says only that you found a weakness, and in which release: \url{https://github.com/congzhangzh/rdp-release-kit/issues}. We then agree with you on a private way for the rest. We repair it first, and then say openly what it was.

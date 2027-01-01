@@ -3,7 +3,7 @@
 # that is thrown away), then what it must have done (the product owner's condition: the block is
 # shipped only once it has run as written).
 #
-#   test/usb-host/readme-block.sh [README.md]      (as the server's user, not root: the block has its own sudo)
+#   test/usb-host/readme-block.sh [docs/install.md]      (as the server's user, not root: the block has its own sudo)
 #
 # The block is copied out of the README itself, the first ```sh block after the paragraph that
 # starts "**USB on the Linux server", so a change there is tested here; only "<the user the server runs as>" is filled in
@@ -22,7 +22,7 @@
 # no verdict). kit.yml puts them in the run's summary.
 # shellcheck disable=SC2016  # the checks are strings, eval'ed by check()
 set -Eeuo pipefail
-README=${1:-README.md}
+README=${1:-docs/install.md}
 HERE=$(cd "$(dirname "$0")" && pwd)
 VHCI=/sys/devices/platform/vhci_hcd.0
 block=$(awk '/^\*\*USB on the Linux server/ {found = 1} found && /^```sh$/ {inside = 1; next}

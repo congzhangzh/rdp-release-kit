@@ -1,0 +1,208 @@
+\opening{admin}{Administrateur}{installer, régler, faire tourner, retirer}
+\begin{keep}{En bref}
+\begin{itemize}
+\item Une commande installe, une contrôle, une met à jour, une revient en arrière, une retire. Toutes sont \code{uvx rdp-kit-server} suivi d’un mot.
+\item Chacune dit ce qu’elle va faire. \code{install --dry-run} le dit seulement.
+\item Elle demande une seule fois les droits d’administrateur et note ce qu’elle ajoute. \code{uninstall} retire exactement cela.
+\item Relancer \code{install} ne change que ce que vous nommez. Vos autres choix restent.
+\end{itemize}
+\end{keep}
+
+Qui peut atteindre le serveur, et ce qui le protège, se trouve dans la partie \partref{security}{Sécurité}. Lisez-en la première page avant d’ouvrir le serveur à un réseau.
+
+\section{Sur quoi il tourne}
+\begin{tabularx}{\linewidth}{@{}P{24mm}L@{}}\toprule
+\textbf{Système} & \textbf{Ce qu’il faut} \\\midrule
+Linux & x86 ou ARM 64 bits, glibc 2.34 ou plus récente, systemd. Un bureau~: GNOME 45 ou plus récent~; sous Wayland aussi KDE Plasma (KWin 6.8 ou plus récent) ou sway (1.12 ou plus récent)~; ou n’importe quel bureau sous X11. \\
+Windows & Windows 10 ou 11, ou Windows Server~; x86 ou ARM, 64 bits. Nous testons sur Windows Server 2025 et Windows 11 sur ARM. \\
+Mac & Puce Apple, macOS 13 ou plus récent~; pour l’application, macOS 12. \\\bottomrule
+\end{tabularx}
+
+Le serveur arrive par \code{uv}, un petit programme d’installation~: \url{https://docs.astral.sh/uv/}. Rien d’autre n’est à préparer~; s’il manque une bibliothèque, \code{install} dit laquelle.
+
+\section{Installer}
+\begin{cmd}
+# dit ce qu'il ferait, ne change rien
+uvx rdp-kit-server install --dry-run
+uvx rdp-kit-server install
+# une ligne par contrôle, un remède par problème
+uvx rdp-kit-server doctor
+\end{cmd}
+
+Sous Linux, il y a trois façons de tourner. \code{install} choisit la première ou la deuxième d’après votre bureau~; la troisième, c’est vous qui la choisissez.
+
+\begin{tabularx}{\linewidth}{@{}P{32mm}LL@{}}\toprule
+\textbf{\code{--mode}} & \textbf{Ce que vous obtenez} & \textbf{Pour qui} \\\midrule
+\code{sesman} & Un port pour tous~: chacun retrouve son propre bureau ouvert. GNOME, et sous Wayland Plasma et sway & Le cas habituel \\
+\code{user-unit} & Seulement votre propre bureau, sans root. Les bureaux X11 comme Xfce et MATE & Une personne, un bureau \\
+\code{headless} & Comme \code{sesman}, et le serveur vous démarre un bureau quand aucun n’est ouvert & Les serveurs, et les ordinateurs sans personne devant \\\bottomrule
+\end{tabularx}
+
+Windows et le Mac ont chacun une seule façon. Les deux partagent l’écran de l’ordinateur, écran de connexion compris. Sur le Mac, autorisez FreeRDP Shadow dans \emph{Enregistrement de l’écran et de l’audio du système} et dans \emph{Accessibilité} quand Réglages Système s’ouvre.
+
+\section{Plusieurs utilisateurs sous Linux}
+Chacun se connecte avec son propre compte et arrive à son propre bureau. Qui a déjà une session GNOME peut se connecter tout de suite. Les autres ont besoin d’un bureau que le serveur démarre pour eux~:
+\begin{cmd}
+# pour vous
+uvx rdp-kit-server install --mode headless
+# pour un utilisateur de plus
+sudo usermod -aG freerdp-headless anna
+\end{cmd}
+La première ligne crée aussi le groupe~: lancez-la d’abord, même si seuls d’autres en ont besoin. Personne n’a à rouvrir sa session pour cela. Un tel bureau continue après votre départ, et vous le retrouvez. Il se termine quand vous fermez la session. Chacun choisit le type de sa prochaine session~:
+\begin{cmd}
+# lequel ai-je ?
+uvx rdp-kit-server desktop
+# ou gnome, sway, soul
+uvx rdp-kit-server desktop plasma
+\end{cmd}
+\begin{care}{Gardez ce groupe petit}
+Qui atteint le port et connaît un nom de ce groupe peut faire démarrer ce bureau. Il n’entre pas sans le mot de passe, mais cela coûte de la mémoire.
+\end{care}
+
+\section{Adresses et pare-feu}
+Au départ, le serveur écoute sur 127.0.0.1, port 3388, et vous entrez par SSH. Chacune de ces lignes change cela, et la dernière y revient~:
+\begin{cmd}
+# dans votre réseau privé
+uvx rdp-kit-server install --bind 192.0.2.10
+# les deux ; cinq au plus
+uvx rdp-kit-server install --bind 127.0.0.1,192.0.2.10
+# et laisser entrer
+uvx rdp-kit-server install --bind 192.0.2.10 --open-firewall
+# Linux : un fichier
+uvx rdp-kit-server install --socket
+uvx rdp-kit-server install --bind 127.0.0.1
+\end{cmd}
+\begin{itemize}
+\item Sous Linux, une adresse pas encore présente, celle d’un VPN par exemple, est réessayée toutes les 5 secondes, si au moins une autre est là. Windows et le Mac ont besoin de toutes les adresses au démarrage.
+\item \code{--port} choisit un autre port. TCP, UDP et QUIC se le partagent. L’adresse reste la même.
+\item \code{--open-firewall} connaît firewalld, ufw, le pare-feu de Windows et celui du Mac. Sous Windows, il n’ouvre que les réseaux privés et de domaine.
+\item Avec \code{--socket}, \code{uvx rdp-kit-server allow anna} donne l’accès à quelqu’un. Cette personne ferme puis rouvre sa session une fois.
+\end{itemize}
+
+\section{Dans un navigateur, par SSH}
+Sous Linux, le serveur apporte une passerelle web, sur le port 3390 de son propre ordinateur. \code{install} l’active, et la première mise à jour depuis une version qui ne l’avait pas aussi. Un navigateur n’a alors besoin que d’une ligne SSH et d’un lien, sans rien installer là où vous êtes~:
+\begin{cmd}
+# sur le serveur : affiche les deux
+uvx rdp-kit-server link
+# là où vous êtes ; puis le lien
+ssh -N -L 13390:127.0.0.1:3390 user@server
+\end{cmd}
+\begin{itemize}
+\item Le lien remplit la page et nomme le certificat du serveur~: le navigateur n’en accepte pas d’autre. Nous l’avons essayé avec Chromium et Firefox~; Safari ne laisse pas la page ouvrir une telle connexion.
+\item La passerelle n’écoute que sur son propre ordinateur, ne laisse entrer que notre page et ne mène qu’à ce serveur. Chaque utilisateur et chaque programme de cet ordinateur atteint par elle l’écran de connexion, comme sur le port 3388. \code{install --disable-web-gateway} la désactive, et les mises à jour n’y changent rien.
+\item Il n’y en a pas avec \code{--socket}, quand le serveur n’écoute pas sur 127.0.0.1, ou quand autre chose occupe le port 3390. \code{doctor} dit pourquoi.
+\end{itemize}
+
+\section{QUIC, UDP et le navigateur}
+Sur une ligne longue ou qui perd des données, la session est plus fluide avec QUIC. Il faut un chemin direct vers l’ordinateur, car SSH ne transporte pas l’UDP~:
+\begin{cmd}
+uvx rdp-kit-server install --bind 192.0.2.10 --enable-quic
+# le lien prêt pour un navigateur
+uvx rdp-kit-server link
+\end{cmd}
+L’application essaie QUIC d’elle-même et passe par TCP sans réponse. Un navigateur n’a besoin que du lien, sans SSH. Sous Windows, lancez \code{link} dans un PowerShell administrateur, sur un Mac avec \code{sudo}. Nous n’avons pas encore essayé l’accès direct du navigateur sur un Mac. La première connexion après un démarrage peut encore passer par TCP. Si \code{link} répond «~No link yet~», connectez-vous une fois avec l’application, puis relancez-le.
+
+\code{--enable-udp} active l’UDP de RDP, pour les applications qui ne connaissent pas QUIC. \code{--enable-quic} l’active aussi. Pour refermer le port UDP, donnez les deux mots~: \code{--enable-quic=off --disable-udp}. Sans QUIC, vous pouvez ignorer le conseil de \code{doctor} d’activer l’UDP.
+
+\section{Réglages}
+Chacun est un mot après \code{install}, et chacun reste jusqu’à ce que vous le changiez.
+
+\begin{tabularx}{\linewidth}{@{}P{58mm}L@{}}\toprule
+\textbf{Mot} & \textbf{Ce qu’il fait} \\\midrule
+\code{--disable-hevc}, \code{--disable-av1}, \code{--disable-av2}, \code{--disable-h264} & Désactive un codec vidéo~; \code{--enable-...} le réactive \\
+\code{--enable-hevc=10:420} & Le maximum pour ce codec~: la profondeur, puis la couleur. Les autres ne prennent que la couleur \\
+\code{--enable-camera} & Linux~: la caméra d’un client apparaît comme «~FreeRDP Camera~». Fermez et rouvrez la session une fois \\
+\code{--enable-usb=0781:5581} & Linux, version préliminaire~: les clients peuvent prêter ces appareils USB. Fermez et rouvrez la session une fois \\
+\code{--tcp-congestion cubic} & Linux, gestionnaire de sessions~: laisse plus de place aux autres sur une ligne partagée~; \code{bbr} est la valeur de départ \\
+\code{--free-memory-after 10} & Linux, gestionnaire de sessions avec GNOME~: rend la mémoire de l’image après 10 minutes sans client~; \code{0} le désactive \\
+\code{--web-origins https://rdp.example.org} & Les pages web qui peuvent se connecter, en direct avec \code{--enable-quic} ou par la passerelle \\\bottomrule
+\end{tabularx}
+
+Sous Linux, les réglages plus fins du serveur d’un utilisateur sont dans le fichier \code{shadow.conf} de son dossier \code{\textasciitilde/.config/\allowbreak freerdp/\allowbreak shadow}. \code{install} n’y touche jamais. Après une modification, lancez \code{uvx rdp-kit-server restart}.
+
+\section{Au quotidien}
+\begin{tabularx}{\linewidth}{@{}P{58mm}L@{}}\toprule
+\textbf{Commande} & \textbf{Ce que vous apprenez} \\\midrule
+\code{uvx rdp-kit-server status} & Tourne-t-il, où écoute-t-il, combien de clients sont connectés \\
+\code{uvx rdp-kit-server doctor} & Ce qui ne va pas, et comment le réparer. Elle ne change rien. \\
+\code{uvx rdp-kit-server restart} & Redémarre le serveur. Dans un terminal, elle demande d’abord si quelqu’un est connecté~; les bureaux restent. \\\bottomrule
+\end{tabularx}
+
+Les journaux, quand \code{doctor} ne suffit pas~:
+\begin{cmd}
+# Linux : qui est venu, vers où
+sudo journalctl -u freerdp-shadow-sesman -n 50
+# Linux : un utilisateur
+journalctl --user -u 'freerdp-sesman-shadow-*' -n 50
+# Linux : avec --mode user-unit
+journalctl --user -u freerdp-shadow -n 50
+\end{cmd}
+Sur un Mac, ils sont dans \code{/var/\allowbreak log/\allowbreak freerdp-shadow}~; sous Windows, dans le dossier \code{logs} de \code{\%ProgramData\%\textbackslash\allowbreak rdp-kit-server}. Avant de montrer un journal, retirez-en les noms et les adresses.
+
+\section{Mettre à jour, et revenir}
+\begin{cmd}
+# y a-t-il plus récent ?
+uvx rdp-kit-server update --check
+# télécharger, contrôler, installer
+uvx rdp-kit-server update
+# version et réglages d'avant
+uvx rdp-kit-server rollback
+\end{cmd}
+\begin{itemize}
+\item Qui est connecté est coupé quelques secondes. Les bureaux et tout ce qui y est ouvert restent.
+\item Rien ne se met à jour tout seul. Si le nouveau serveur ne répond pas en 60 secondes, l’ancien revient.
+\item Sous Windows et sur un Mac, \code{update} montre la commande à taper~: \code{uvx rdp-kit-server@latest install}.
+\item \code{rollback} fonctionne sous Linux et Windows. Sur un Mac, elle affiche la commande qui installe la version précédente. Elle ramène aussi les réglages d’avant le dernier changement, adresse, UDP et QUIC compris. Si plus d’ordinateurs qu’aujourd’hui pouvaient alors atteindre le serveur, elle demande d’abord. \code{rollback --dry-run} dit seulement ce qui changerait.
+\end{itemize}
+
+\section{Votre propre hub}
+Avec un hub, vous atteignez vos ordinateurs par un numéro ou un nom, sans VPN et sans régler le routeur du côté de l’ordinateur à atteindre. Le hub et les ordinateurs à atteindre peuvent être sous Linux, Windows ou macOS. C’est une version préliminaire. Un hub doit toujours rester allumé~: si son ordinateur se met en veille, plus personne ne peut s’en servir.
+\begin{cmd}
+# au hub : le garde en marche
+uvx rdp-kit-server hub install --address <hub>
+# là : un code pour un ordinateur
+uvx rdp-kit-server hub invite computer
+# sur l'ordinateur à atteindre
+uvx rdp-kit-server hub join <hub> <code>
+# au hub : qui a rejoint
+uvx rdp-kit-server hub list
+# au hub : qui est connecté
+uvx rdp-kit-server hub status
+# au hub : met fin à l'accès
+uvx rdp-kit-server hub remove <ID or name>
+\end{cmd}
+\begin{itemize}
+\item Les autres doivent pouvoir atteindre le port 3395 de l’ordinateur du hub, en UDP et en TCP. Chez vous, ouvrez ce seul port dans le routeur. Dans le pare-feu de l’ordinateur lui-même, rien n’est ouvert sans votre demande~: \code{hub install --open-firewall} le fait sous Windows et sur un Mac~; sous Linux, laissez passer le port vous-même. Windows ne l’ouvre alors qu’aux réseaux privés et de domaine. Un Mac qui est à la fois le hub et un ordinateur derrière lui a aussi besoin de ce mot, tant que son pare-feu est actif.
+\item \code{hub install} fait du hub un service, dès maintenant et après chaque redémarrage. Avec \code{--address}, chaque ligne destinée à un autre appareil est prête à coller. Ensuite, \code{invite}, \code{list} et \code{remove} demandent les droits d’administrateur.
+\item \code{uvx rdp-kit-server hub} seul ne fait tourner le hub que tant que sa fenêtre est ouverte~: bien pour un premier essai. Si vous l’installez plus tard, il garde sa clé, sa liste et ses numéros~: fermez d’abord la fenêtre.
+\item Chaque code sert une fois, pendant 10 minutes. \code{hub invite app} en crée un pour l’appareil devant vous, \code{hub invite web <hub>} un lien pour un navigateur.
+\item L’ordinateur à atteindre a d’abord besoin de notre serveur, qui doit écouter sur 127.0.0.1, comme après l’installation. \code{hub leave} le retire du hub. Sous Windows Server 2025 et macOS 15, nous avons essayé tout cela sur des ordinateurs de test~; pas sous Windows 10 ou 11, pas après un vrai redémarrage, et sur le Mac pas encore avec un appareil appelant de l’extérieur.
+\end{itemize}
+\begin{care}{L’ordinateur du hub~: réfléchissez avant de désinstaller}
+\code{hub uninstall} retire un hub installé et demande si sa clé et sa liste partent aussi. Sans elles, chaque appareil doit rejoindre le hub de nouveau. Le \code{uninstall} du serveur lui-même ne touche pas à un hub installé. Mais il supprime la clé et la liste d’un hub qui ne tournait que dans une fenêtre~; il vous demande d’abord de fermer cette fenêtre.
+\end{care}
+
+\section{Venir de xrdp}
+Les deux peuvent tourner côte à côte, car xrdp utilise le port 3389 et nous le 3388. Installez, essayez, puis arrêtez xrdp~:
+\begin{cmd}
+sudo systemctl disable --now xrdp xrdp-sesman
+sudo systemctl enable --now xrdp                # pour revenir
+\end{cmd}
+Il n’y a pas d’écran de connexion de xrdp~: vous arrivez directement à votre bureau. Pour qu’un bureau soit démarré pour vous, comme le fait xrdp, utilisez \code{--mode headless}.
+
+\section{Le retirer}
+\begin{cmd}
+uvx rdp-kit-server uninstall
+\end{cmd}
+Les bureaux démarrés par le serveur continuent, car le travail de quelqu’un peut y être ouvert. \code{--end-sessions} ferme aussi ceux de GNOME~; pour les autres, fermez d’abord la session. Vos propres fichiers de réglages restent. La clé et le certificat de la personne qui a installé disparaissent, si l’installation a créé leur dossier~: après une nouvelle installation, chaque client rencontre une nouvelle clé. Pour l’éviter, sauvegardez d’abord le dossier \code{\textasciitilde/.config/\allowbreak freerdp/\allowbreak shadow}. La clé d’un autre utilisateur reste, sauf s’il a déjà utilisé QUIC~: elle disparaît alors aussi. Les utilisateurs ajoutés à la main à \code{freerdp-headless} y restent, et le groupe aussi~; \code{sudo groupdel freerdp-headless} le supprime.
+
+\section{Où se trouvent les choses}
+\begin{tabularx}{\linewidth}{@{}P{20mm}LL@{}}\toprule
+ & \textbf{Programmes et services} & \textbf{Ce que l’installation a noté} \\\midrule
+Linux, \code{sesman} & \code{/opt/\allowbreak freerdp-host}, le service \code{freerdp-shadow-sesman} & \code{/var/\allowbreak lib/\allowbreak rdp-kit-server} \\
+Linux, \code{user-unit} & \code{\textasciitilde/.local/opt/\allowbreak freerdp-host}, le service utilisateur \code{freerdp-shadow} & \code{\textasciitilde/.local/\allowbreak state/\allowbreak rdp-kit-server} \\
+Windows & \code{\%ProgramFiles\%\textbackslash\allowbreak rdp-kit-server}, le service \code{FreeRDPShadow} & \code{\%ProgramData\%\textbackslash\allowbreak rdp-kit-server} \\
+Mac & \code{/Applications/\allowbreak FreeRDP-Shadow.app}, un démon et un agent & \code{/Library/\allowbreak Application Support/\allowbreak rdp-kit-server} \\\bottomrule
+\end{tabularx}
+
+Sous Linux, la clé, le certificat et les réglages de chaque utilisateur sont dans le dossier \code{\textasciitilde/.config/\allowbreak freerdp/shadow}.

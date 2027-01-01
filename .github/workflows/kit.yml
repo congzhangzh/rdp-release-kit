@@ -52,7 +52,7 @@ jobs:
       - name: freerdp-web is pinned by a release (vX.Y.Z)
         run: build/check-release-pins.sh
       - name: The README's pins tables are current
-        run: build/pins-table.sh --check README.md
+        run: build/pins-table.sh --check docs/build.md
 
   build:
     needs: [releases]
@@ -939,7 +939,7 @@ jobs:
         if: runner.arch == 'X64'
         continue-on-error: true  # main never waits on USB (Boss Cong's rule): the RM reads the line
         run: |
-          if test/usb-host/readme-block.sh README.md 2>&1 | tee readme-block.log; then
+          if test/usb-host/readme-block.sh docs/install.md 2>&1 | tee readme-block.log; then
             verdict="PASS (run as written)"
           else
             verdict=FAIL

@@ -1,0 +1,74 @@
+\opening{performance}{Performances}{ce qui rend rapide, ce qu’on peut changer, ce que nous avons mesuré}
+\begin{keep}{En bref}
+\begin{itemize}
+\item Laissez d’abord tout sur \emph{Automatique}. Changez une seule chose à la fois, et regardez \emph{Statistiques en direct} avant et après.
+\item Un processeur faible est surtout aidé par une carte graphique qui encode~; une mauvaise ligne par QUIC ou BBR~; une ligne lente par 4:2:0.
+\item Nos chiffres viennent d’ordinateurs et de lignes précis, chacun indiqué. Les vôtres seront différents.
+\end{itemize}
+\end{keep}
+
+\section{Le chemin d’une image}
+\begin{tabularx}{\linewidth}{@{}P{32mm}LL@{}}\toprule
+\textbf{Étape} & \textbf{Ce qui se passe} & \textbf{Ce qui ralentit} \\\midrule
+1. Capturer & Le serveur prend l’image du bureau & Un très grand écran \\
+2. Encoder & Un codec vidéo la rend petite & Pas de carte graphique pour aider~; 4:4:4 \\
+3. Envoyer & Elle voyage par TCP, UDP ou QUIC & La distance, les pertes, d’autres téléchargements \\
+4. Décoder et afficher & L’application ou le navigateur la dessine & Un vieil ordinateur devant vous \\\bottomrule
+\end{tabularx}
+
+Vos touches vont dans l’autre sens et n’attendent pas l’encodeur. Seul ce qui change est envoyé~: un bureau immobile ne coûte presque rien, un film en plein écran coûte le plus.
+
+\section{Quand c’est lent}
+\begin{tabularx}{\linewidth}{@{}P{46mm}L@{}}\toprule
+\textbf{Ce que vous remarquez} & \textbf{À essayer, dans cet ordre} \\\midrule
+Peu d’images par seconde, le processeur du serveur est chargé & HEVC en 4:2:0 et 8 bits, pour que la carte graphique s’en charge · une fenêtre plus petite · \code{uvx rdp-kit-server doctor} dit pourquoi la carte ne sert pas \\
+Bien un moment, puis tout se fige & Des données se perdent~: QUIC (\code{-{}-enable-quic}) si le serveur est joignable en direct \\
+Flou quand ça bouge, net à l’arrêt & La ligne est trop lente pour l’image~; c’est voulu ainsi. 4:2:0 ou une fenêtre plus petite aide \\
+Tout arrive en retard, même sans mouvement & La distance. Seul un chemin plus court aide~; par un hub, regardez si les deux ordinateurs se parlent en direct \\
+Lent seulement dans le navigateur & Chrome 137 ou plus récent utilise la version plus rapide~; ou prenez l’application \\\bottomrule
+\end{tabularx}
+
+\section{Codec, couleur, profondeur}
+\begin{itemize}
+\item \textbf{HEVC} est le premier choix du serveur, puis AV1, puis AV2. Automatique prend le premier que les deux côtés connaissent.
+\item \textbf{4:4:4} garde la couleur de chaque pixel~: idéal pour le texte et le code. \textbf{4:2:0} partage la couleur entre quatre pixels~: moins de données, bien pour les films et les lignes lentes.
+\item \textbf{10 bits} donne des dégradés plus doux. HEVC le peut si les deux côtés le permettent~; AV1 et AV2 seulement dans l’application, quand vous y choisissez 10 bits, et c’est alors le processeur qui travaille.
+\item Sous Linux, la carte graphique ne fait que du 4:2:0 en 8 bits, pour HEVC, AV1 et H.264, si elle en est capable. Tout ce qui est plus fin, et tout AV2, est fait par le processeur.
+\end{itemize}
+
+\section{TCP, UDP et QUIC}
+\begin{itemize}
+\item Sur une ligne propre, la différence est petite. SSH ne transporte que TCP, et cela suffit à la maison ou au bureau.
+\item Là où des données se perdent, en Wi-Fi, sur un réseau mobile ou au loin, un morceau perdu fait attendre tout ce qui suit. La réaction de l’expéditeur décide alors. Avec le gestionnaire de sessions sous Linux, et avec QUIC, nous utilisons BBR, qui ne ralentit pas à chaque perte.
+\item \textbf{Le prix de BBR~:} sur une ligne lente dont le routeur a un petit tampon, les autres téléchargements ont gardé moins d’un tiers de la ligne dans notre test. Si vous partagez une telle ligne, \code{uvx rdp-kit-server install -{}-tcp-congestion cubic} leur laisse de la place.
+\item Une grosse copie partage la ligne avec l’image. L’image ralentit, mais ne s’arrête pas.
+\end{itemize}
+
+\section{Ce que nous avons mesuré}
+\begin{tabularx}{\linewidth}{@{}P{38mm}LL@{}}\toprule
+\textbf{Question} & \textbf{Résultat} & \textbf{Où et quand} \\\midrule
+Carte graphique ou processeur~? HEVC 4:2:0, 1920×1080 & 43 ms de processeur par image avec la carte, 353 ms sans. Une session~: 14,6 contre 4,5 images par seconde & Un petit ordinateur avec Intel HD Graphics 500~; serveur 20261203.11 \\
+BBR sur une ligne qui perd 1 \% & 27 à 30 images par seconde en TCP, 13 avec CUBIC, le plus courant & Ordinateurs de test chez GitHub, x86 et ARM~; 1\textsuperscript{er} décembre 2026 \\
+Une copie de 200 Mo pendant que l’image bouge & TCP~: de 27,5 à 17 images par seconde. QUIC~: de 28 à 20 & 20 Mbit/s, 20 ms par sens, sans perte, CUBIC~; x86~; 2 décembre 2026 \\
+Un petit changement sur une ligne très lente & À l’écran après 2,2 s, contre 32 s avant cette version & 190 kbit/s, 180 ms, 5120×1600, HEVC 4:4:4, TCP~; serveur 20261213.2 \\
+Écrire, sans autre mouvement & 18 à 21 ms jusqu’à ce que l’image avec la lettre atteigne l’application~; l’affichage n’est pas compris & AV1, 1920×1080, x86, client et serveur sur un même ordinateur de test~; 1\textsuperscript{er} décembre 2026 \\
+Se connecter dans le navigateur & 0,36 à 0,38 s avec la version rapide, 0,51 à 0,57 s avec l’autre & Chrome 152 sans fenêtre, Linux, un serveur xrdp~; octobre 2026 \\\bottomrule
+\end{tabularx}
+
+Ce sont nos propres mesures de nos propres versions, pas une comparaison avec d’autres produits. Une version plus récente peut être plus rapide ou plus lente~; nous n’avons pas refait chaque test pour celle-ci.
+
+\section{Mémoire}
+Le serveur garde plusieurs images entières pour chaque bureau~; un écran plus grand en demande donc plus. Sous GNOME, il peut rendre cette mémoire quand personne n’est connecté~:
+\begin{cmd}
+# après 10 minutes ; 0 = non
+uvx rdp-kit-server install --free-memory-after 10
+\end{cmd}
+Le bureau et ses programmes continuent.
+
+\section{Mesurez vous-même}
+\begin{enumerate}
+\item Ouvrez le panneau avec le bouton rond et activez \emph{Statistiques en direct}.
+\item Faites deux fois la même chose~: parcourir une longue page, ou jouer le même film.
+\item Changez un seul réglage, puis recommencez.
+\item Si vous nous en parlez, indiquez l’ordinateur du serveur, la ligne, la taille de l’écran, le codec utilisé et les deux versions.
+\end{enumerate}

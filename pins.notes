@@ -1,5 +1,5 @@
 # What the pins in sources.lock are for: build/pins-table.sh joins this file
-# with sources.lock into the overview tables of the README and the release
+# with sources.lock into the overview tables of docs/build.md and the release
 # notes. Versions and commits come from sources.lock only, never from here.
 #
 #   product <id> | <name> | <sources> | <how it is tested>

@@ -1,0 +1,176 @@
+\opening{security}{Sécurité}{serveur, gestionnaire de sessions, hub, application et page web}
+\begin{keep}{En bref}
+\begin{itemize}
+\item Tel qu’il est installé, le serveur n’écoute que sur son propre ordinateur. Vous y entrez par SSH.
+\item Pour l’atteindre sans SSH, utilisez un réseau privé (un VPN ou un réseau maillé) ou votre propre hub. \textbf{Ne l’exposez jamais sur Internet.}
+\item La serrure, c’est le mot de passe de votre compte. Tout le reste décide seulement qui arrive jusqu’à elle.
+\item Le serveur prouve son identité avec une clé. L’application la retient, et vous interroge quand une autre arrive.
+\item Ce qui passe sur la ligne est chiffré. Ce que les deux ordinateurs en font eux-mêmes échappe à notre protection.
+\end{itemize}
+\end{keep}
+
+C’est un projet d’amateur. Nous relisons et testons notre travail, mais aucune société de sécurité extérieure ne l’a examiné. Cette partie dit ce que nous protégeons, comment, et où cela s’arrête, pour que vous puissiez en juger vous-même.
+
+\section{Qui peut atteindre le serveur}
+\drawTunnel{Votre ordinateur}{L’application}{Tunnel SSH}{L’ordinateur du serveur}{Notre serveur}{Autres ordinateurs}{pas d’accès}
+\begin{cmd}
+# sur l'ordinateur du serveur
+uvx rdp-kit-server install
+# sur le vôtre ; puis ouvrez 127.0.0.1:13388
+ssh -N -L 13388:127.0.0.1:3388 user@server
+\end{cmd}
+SSH vous contrôle d’abord, avec ses propres clés et ses propres règles. Ce n’est qu’ensuite que vous voyez la connexion de notre serveur. Avec \code{--socket}, la deuxième ligne est \code{ssh -N -L 13388:/run/\allowbreak freerdp-sesman/\allowbreak sesman.socket user@server}.
+
+\begin{tabularx}{\linewidth}{@{}P{45mm}LP{42mm}@{}}\toprule
+\textbf{Installation} & \textbf{Qui arrive jusqu’à la connexion} & \textbf{Serrures} \\\midrule
+\code{install} (par défaut) & Qui peut se connecter par SSH, et chaque compte de l’ordinateur du serveur & SSH, puis le mot de passe \\
+\code{install --socket} (Linux) & Root et les membres du groupe \code{freerdp-sesman}, par SSH & SSH, le groupe, puis le mot de passe \\
+\code{install --bind <address>} & Chaque ordinateur du réseau de cette adresse & Le mot de passe seul \\
+votre propre hub & Les appareils que vous admettez avec un code & La clé de l’appareil, puis le mot de passe \\\bottomrule
+\end{tabularx}
+
+Avec \code{--bind}, donnez l’adresse de votre réseau privé, jamais \code{0.0.0.0}~: celle-ci ouvre le serveur sur tous les réseaux de l’ordinateur, y compris le Wi-Fi d’un café. Le pare-feu reste tel quel, sauf si vous ajoutez \code{--open-firewall}.
+
+\begin{tabularx}{\linewidth}{@{}P{32mm}L@{}}\toprule
+\textbf{Port} & \textbf{Ce qui y répond} \\\midrule
+3388, TCP & Le serveur. Toujours. \\
+3388, UDP & Le même serveur, seulement après \code{--enable-udp} ou \code{--enable-quic}. Les deux sont désactivés au départ. \\
+3390, TCP & La passerelle web, pour un navigateur qui passe par SSH~: sous Linux seulement, et seulement sur l’ordinateur du serveur. \\
+3395, TCP et UDP & Votre hub, seulement sur l’ordinateur où vous le lancez. \\\bottomrule
+\end{tabularx}
+
+\section{Ce qui est chiffré}
+\begin{tabularx}{\linewidth}{@{}P{38mm}LL@{}}\toprule
+\textbf{Chemin} & \textbf{Chiffrement} & \textbf{Votre nom d’utilisateur en route} \\\midrule
+TCP & TLS 1.2 ou plus récent & Lisible dans le premier paquet~: le protocole l’envoie avant que le chiffrement commence. Dans un tunnel SSH, personne ne le voit en route. \\
+L’UDP de RDP & TLS ou DTLS, à côté de la connexion TCP & Comme pour TCP \\
+QUIC (application) & TLS 1.3, qui fait partie de QUIC & Chiffré \\
+Navigateur, par la passerelle & Le TLS de la session, de la page au serveur, à l’intérieur de votre ligne SSH & Comme en TCP \\
+QUIC (navigateur) & TLS 1.3, et à l’intérieur le TLS de la session & Chiffré \\
+Par votre hub & Le chiffrement de la session~; en TCP, une couche de plus, TLS 1.3, d’appareil à appareil & Chiffré~; le hub ne peut pas le lire \\\bottomrule
+\end{tabularx}
+
+Le mot de passe, l’image, les touches, le presse-papiers et le son voyagent toujours chiffrés. L’ancien chiffrement de RDP, sans TLS, est désactivé dans les serveurs que nous installons sous Linux et sur Mac~; le serveur Windows peut encore l’accepter d’un très vieux client. Nous utilisons pour tout cela les bibliothèques habituelles, sans chiffrement de notre invention.
+
+\section{La clé du serveur}\label{sec:cert}
+Le chiffrement ne sert que si le bon ordinateur est au bout. À son premier démarrage, le serveur crée sa propre clé et son certificat. Aucune autorité ne s’en porte garante~: c’est donc votre côté qui doit la retenir.
+
+\begin{itemize}
+\item \textbf{L’application} accepte le premier certificat sans demander, et le retient. Si un autre arrive plus tard, elle s’arrête avant le mot de passe et vous interroge, les deux SHA-256 à l’écran~: choisissez \emph{Annuler}, sauf si vous savez pourquoi il a changé. C’est le réglage \code{tofu}, par défaut. Par un hub, elle vous interroge aussi sur le premier. \code{deny} n’accepte qu’un certificat garanti par une autorité, ou déjà enregistré par l’application pour ce serveur. \code{ignore} accepte tout~: pour un essai, au plus.
+\item \textbf{La page web} retient aussi le premier, et en refuse un autre tant que vous n’avez pas appuyé sur le bouton qui accorde confiance au nouveau. Dans \emph{Avancé}, vous pouvez saisir le SHA-256 du certificat~: seul celui-là est alors accepté, dès la première connexion.
+\item \textbf{Par SSH,} SSH a déjà contrôlé l’ordinateur. La première connexion est donc sûre.
+\end{itemize}
+Sans SSH, vous pouvez comparer le premier certificat à la main. Le journal de l’application contient une ligne qui commence par \code{The fingerprint of the certificate the server sent is}. Sur un serveur Linux, ceci affiche la valeur attendue~:
+\begin{cmd}
+openssl x509 -in ~/.config/freerdp/shadow/shadow.crt -noout \
+    -fingerprint -sha256
+\end{cmd}
+\begin{care}{La clé a changé~?}
+Soit le serveur a été réinstallé, soit quelqu’un s’est glissé entre les deux. Trouvez la réponse avant de taper un mot de passe.
+\end{care}
+
+\section{Mots de passe et comptes}
+Nous n’avons pas de comptes à nous. Vous vous connectez avec votre compte sur cet ordinateur.
+
+\begin{tabularx}{\linewidth}{@{}P{20mm}LL@{}}\toprule
+ & \textbf{Qui peut se connecter} & \textbf{Qui vérifie le mot de passe} \\\midrule
+Linux & Chacun à son propre bureau, personne à celui d’un autre & PAM, les règles de connexion du système \\
+Windows & Un compte Windows & Windows (authentification au niveau du réseau) \\
+Mac & À la fenêtre de connexion, tout utilisateur local sauf root~; sinon, l’utilisateur à qui est le bureau & PAM \\\bottomrule
+\end{tabularx}
+
+\begin{itemize}
+\item \textbf{Deviner.} Notre serveur ne compte pas lui-même les mots de passe faux. Sous Linux, vos règles PAM décident à quel point les essais sont ralentis. Notre serveur suit les règles de \code{login}, ou les siennes si vous créez le fichier \code{freerdp-shadow} dans \code{/etc/pam.d}. Avec \code{--bind}, prenez un mot de passe long.
+\item \textbf{Un second facteur.} Nous n’en avons pas. Par SSH, vous pouvez utiliser celui de SSH.
+\item \textbf{Mots de passe enregistrés.} L’application les confie au trousseau du système, jamais à un fichier, et n’en met jamais sur une ligne de commande. La page web les laisse au navigateur, ou les garde dans un coffre que votre clé d’accès ouvre.
+\item \textbf{Un bureau verrouillé.} Sous GNOME et KDE Plasma, votre connexion le déverrouille. L’écran de l’ordinateur le montre alors aussi~: qui est assis devant peut le voir et s’en servir. Il se verrouille de nouveau quand vous partez.
+\end{itemize}
+
+\section{Ce qui tourne avec quels droits}
+\drawRights{Client}{premier paquet}{Gestionnaire de sessions}{root}{Serveur shadow}{comme l’utilisateur}{chiffrement, mot de passe, image}{transmet}
+
+Sous Linux, une seule partie a besoin de root~: le gestionnaire de sessions, qui trouve le bon bureau pour chaque utilisateur. Avant la connexion, il lit un seul paquet d’au plus 1~Ko, celui qui porte le nom d’utilisateur. Pour chaque connexion TCP, un processus à part le fait, puis abandonne root et ne fait que transmettre les octets. La partie qui écoute reste root~; avec UDP ou QUIC, elle transmet aussi ces paquets. Elle ne voit jamais de mot de passe. Le chiffrement, la connexion et l’image reviennent au serveur shadow, qui tourne comme l’utilisateur.
+
+\begin{itemize}
+\item \textbf{Bureaux sans écran.} Pour les membres du groupe \code{freerdp-headless}, il suffit de nommer l’utilisateur pour que son bureau démarre, \emph{avant} la vérification du mot de passe. Personne n’entre ainsi, mais cela coûte de la mémoire. Gardez ce groupe petit.
+\item \textbf{Avec QUIC activé,} et pour les membres de \code{freerdp-headless}, vos services d’arrière-plan tournent dès le démarrage de l’ordinateur et après une déconnexion, car un petit serveur vous attend. Par QUIC, le bureau lui-même ne démarre qu’après une connexion réussie.
+\item \textbf{Sous Windows,} le serveur est un service et tourne comme SYSTEM, pour pouvoir montrer l’écran de connexion et les demandes de droits d’administrateur.
+\item \textbf{Sur un Mac,} c’est un service du système avec un assistant dans votre session. Il a besoin de votre accord pour l’enregistrement de l’écran et l’accessibilité.
+\end{itemize}
+
+\section{Ce que vous partagez avec l’autre côté}
+Ne vous connectez qu’à des ordinateurs de confiance~: l’autre côté peut se servir de tout ce que vous partagez.
+
+\begin{tabularx}{\linewidth}{@{}P{42mm}P{30mm}L@{}}\toprule
+\textbf{Dans l’application} & \textbf{Au départ} & \textbf{Ce que l’autre côté peut faire} \\\midrule
+Presse-papiers & activé & Lire ce que vous copiez pendant la connexion \\
+Son de là-bas & activé & Rien de votre côté \\
+Micro, caméra & désactivé & Vous entendre et vous voir, pendant le partage \\
+Dossiers & désactivé & Lire et modifier les fichiers des dossiers choisis \\
+Appareils USB & désactivé & Utiliser l’appareil choisi \\\bottomrule
+\end{tabularx}
+
+\section{Dans un navigateur}
+\begin{itemize}
+\item La session est chiffrée dans la page elle-même~; le serveur web qui fournit la page ne voit ni mot de passe ni image.
+\item Notre serveur ne répond qu’aux pages de sa liste, par défaut notre page publique. \code{--web-origins} en nomme d’autres. Votre propre copie de la page est le choix le plus strict.
+\item \textbf{Par la passerelle web} (Linux), le chiffrement va toujours de la page au serveur~: la passerelle le transmet et ne peut lire ni le mot de passe ni l’image. Elle tourne sous un compte à elle, qui n’a presque aucun autre droit. Utilisez le lien qu’affiche \code{link}, car il nomme le certificat du serveur, et la page n’en accepte pas d’autre. Sans ce contrôle, une fausse passerelle pourrait se placer au milieu. Si vous saisissez vous-même l’adresse de la passerelle, comparez le certificat la première fois, comme au chapitre \ref{sec:cert}.
+\item N’ouvrez un lien de connexion que s’il vient de votre propre serveur.
+\item Le navigateur peut demander si la page a le droit d’atteindre votre réseau local. C’est nécessaire~: votre serveur s’y trouve.
+\item \textbf{Avec un hub,} le navigateur garde une clé à lui, et cette clé appartient à toute l’adresse du site. Chaque page de la même adresse pourrait la lire, tout comme quiconque prendrait le contrôle de cette adresse. Si vous ne voulez pas vous y fier, hébergez votre propre copie et indiquez-la avec \code{--page}.
+\end{itemize}
+
+\section{Votre propre hub}
+\drawHub{L’application}{Votre hub}{L’ordinateur}{scellé}{voit les noms et les heures, pas la session}{tout droit, si les réseaux le permettent}
+
+Un hub est un cercle fermé. Pas d’inscription libre, pas de mot de passe par défaut, et pas de hub à nous~: vous lancez le vôtre. Le hub, l’ordinateur à atteindre et l’application peuvent chacun être sous Linux, sur un Mac ou sous Windows.
+
+\begin{tabularx}{\linewidth}{@{}P{48mm}L@{}}\toprule
+\textbf{Question} & \textbf{Réponse} \\\midrule
+Qui entre~? & Un appareil qui a un code récent de votre part. Chaque code sert une fois, pendant 10 minutes, et pour un seul type d’appareil. \\
+Que voit un membre~? & Chaque application ou navigateur du cercle voit les noms de tous ses ordinateurs et arrive jusqu’à leur connexion. Les ordinateurs ne voient rien. \\
+Que voit le hub~? & Les noms, les ID, les adresses réseau, qui se connecte à quoi, quand, et combien de données passent. Ni le mot de passe, ni l’image, ni les touches, ni le nom d’utilisateur. \\
+Que vaut un ID~? & Rien sans un appareil du cercle. Ce n’est pas un secret. \\
+Un appareil est perdu~? & \code{hub remove <ID or name>} met fin à son accès, et à une session en cours aussi. \\
+Deviner des mots de passe par le hub~? & Chaque appareil peut ouvrir 30 connexions d’un coup, puis une toutes les 30 secondes. Un redémarrage du hub remet le compte à zéro. \\\bottomrule
+\end{tabularx}
+
+\begin{care}{Deux clés à comparer à la première connexion}
+L’application, dans sa fenêtre ou dans un terminal, montre la clé de \emph{l’ordinateur}~: ne dites oui que si c’est celle que \code{hub join} y a affichée. Elle demande ensuite si vous acceptez le certificat du \emph{serveur de bureau}, qui est une autre clé. Regardez-la aussi. En QUIC, un hub malhonnête pourrait encore vous mener ailleurs après la première question, et c’est alors la seconde qui vous protège. Ne rejoignez que le hub d’une personne de confiance.
+\end{care}
+Ne donnez de codes qu’à des personnes de confiance. Un membre peut aussi faire démarrer un bureau sur un ordinateur prévu pour les bureaux sans écran, toujours sans y entrer.
+
+\section{D’où viennent les programmes}
+\begin{itemize}
+\item Le code est ouvert, et des machines publiques de GitHub en construisent chaque version.
+\item \code{uvx rdp-kit-server update} compare le SHA-256 du fichier chez GitHub et chez PyPI, et vérifie l’attestation signée de PyPI selon laquelle notre propre processus de publication l’a construit. Au moindre doute, la mise à jour s’arrête et ne change rien. Sur RISC-V, la signature ne peut pas être vérifiée, et la commande le dit.
+\item Sous Linux, après \code{update}, le nouveau serveur doit répondre en 60 secondes, sinon l’ancien revient de lui-même. \code{rollback} revient en arrière à la main, sous Linux et Windows, et ramène aussi les anciens réglages~; elle demande d’abord si plus d’ordinateurs qu’aujourd’hui pouvaient atteindre le serveur.
+\item Sous Windows et sur un Mac, \code{update} montre seulement la commande à taper.
+\item Personne n’est interrogé sur les nouvelles versions, sauf si vous le demandez ou l’activez avec \code{--auto on}. Cette question ne contient rien sur vous~; GitHub voit votre adresse Internet, comme pour toute page web.
+\item Les programmes pour Mac sont signés avec notre Developer ID et contrôlés par Apple.
+\end{itemize}
+
+\section{Ce que nous ne protégeons pas}
+\begin{itemize}
+\item \textbf{Un ordinateur déjà aux mains de quelqu’un d’autre,} le vôtre ou celui d’en face. Ils voient ce que vous voyez.
+\item \textbf{Les autres comptes de l’ordinateur du serveur.} Ils atteignent 127.0.0.1, donc la connexion. Sous Linux, \code{--socket} ferme ce passage.
+\item \textbf{Un mot de passe faible} sur une adresse que d’autres atteignent.
+\item \textbf{Quelqu’un qui coupe la ligne} ou inonde le serveur. Nous limitons ce qu’un inconnu peut consommer, mais nous ne pouvons pas promettre que vous passerez toujours.
+\item \textbf{Les traces en route.} Qui parle à qui, quand et combien reste visible sur le réseau.
+\item \textbf{Les programmes qui tournent sous votre nom.} Ils peuvent en général lire votre trousseau, votre presse-papiers et les fichiers de l’application.
+\end{itemize}
+
+\section{Une liste à cocher}
+\begin{enumerate}
+\item Laissez le serveur sur 127.0.0.1 et passez par SSH, si vous pouvez. Plusieurs comptes sur cet ordinateur~? \code{install --socket}.
+\item \code{uvx rdp-kit-server doctor} dit ce qui ne va pas, et avertit quand d’autres ordinateurs atteignent directement le serveur.
+\item \code{uvx rdp-kit-server status} dit où il écoute et combien de clients sont connectés.
+\item Sans SSH~? Comparez une fois le certificat du serveur, comme au chapitre \ref{sec:cert}. Quand l’application dit qu’il a changé, cherchez d’abord pourquoi.
+\item Gardez petits les groupes \code{freerdp-headless} et \code{freerdp-sesman}. \code{uvx rdp-kit-server deny <user>} retire quelqu’un du second.
+\item Regardez \code{hub list} de temps en temps, et retirez ce qui ne sert plus.
+\item Mettez à jour~: \code{uvx rdp-kit-server update --check} dit s’il existe une version plus récente.
+\item Plus besoin~? \code{uvx rdp-kit-server uninstall} retire ce que l’installation a ajouté.
+\end{enumerate}
+
+\section{Vous avez trouvé une faille~?}
+Merci de ne pas écrire les détails dans un ticket public. Ouvrez-en un qui dit seulement que vous avez trouvé une faille, et dans quelle version~: \url{https://github.com/congzhangzh/rdp-release-kit/issues}. Nous convenons ensuite avec vous d’une voie privée pour le reste. Nous réparons d’abord, puis nous disons ouvertement ce que c’était.

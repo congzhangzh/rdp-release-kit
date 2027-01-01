@@ -6,13 +6,17 @@ one section per day. Each pre-release (`web-…`, `xrdp-preview-…`,
 `pipewire-module-xrdp-…`, `demo-…`) names the kit commit it was built from;
 the section of that day says what it holds. What every product is built
 from right now, and what our own changes to a source fix:
-[README, "The pins at a glance"](README.md#the-pins-at-a-glance).
+["The pins at a glance"](docs/build.md#the-pins-at-a-glance).
 
 Every change that alters what is built (a pin, a build option, a patch, a
 toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **The front page is short now,** in four languages: the manual, what it is, the clips, and the `uvx` commands. Everything else moved as it
+  was: installing by hand, the servers in detail and the xrdp packages to `docs/install.md` (and `.zh`, `.ja`, `.fr`), building, pins and
+  tests to `docs/build.md`. `build/pins-table.sh --readme` and `--check` take `docs/build.md`.
+- **The manual's source** is in `docs/manual` (LaTeX; `build.sh` makes the four PDFs): one booklet for each language.
 - **Pins:** freerdp-web 20270101.4 (one line behind SSH for FreeRDP's server, and the manual in the menu).
 - **20270101.4: a web gateway for a browser behind SSH, and the session hub itself on Windows and the Mac.**
 - **Pins:** RDP Kit Client 20270101.3, the connection window in the client downloads: your hub in the window.

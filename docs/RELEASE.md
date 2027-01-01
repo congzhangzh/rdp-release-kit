@@ -432,7 +432,7 @@ two weeks.
   of a pin's are merged or fixed.
 - `build/pins-table.sh` joins `pins.notes` with `sources.lock`. CI fails
   when a pin has no product, a commit pin has no `change` line, or the
-  README's tables are stale (`build/pins-table.sh --readme README.md`
+  README's tables are stale (`build/pins-table.sh --readme docs/build.md`
   rewrites them). `build/release-notes.sh` puts the same tables, and a
   link to the changelog at the release's commit, in every release's notes.
 

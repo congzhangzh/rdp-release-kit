@@ -1,0 +1,157 @@
+\opening{user}{Utilisateur}{se connecter, travailler, changer, trouver de l’aide}
+Votre bureau Linux, Windows ou Mac, d’où que vous soyez, dans une application ou dans un navigateur. Dans le cloud, il n’a pas besoin d’écran~: un seul serveur Linux donne à chacun son propre bureau, par un seul port. Et il reste à vous~: gratuit et open source, sans compte, sans abonnement, avec votre propre hub si vous le voulez.
+
+
+\begin{keep}{En bref}
+\begin{itemize}
+\item Deux façons d’entrer~: l’application, ou une page dans votre navigateur. Les deux montrent le même bureau.
+\item Vous vous connectez avec le nom et le mot de passe de votre compte sur l’autre ordinateur.
+\item Un petit bouton rond au bord de l’image contient tout ce que vous pouvez changer pendant la connexion.
+\item Fermer la fenêtre laisse le bureau ouvert. La fois suivante, vous le retrouvez tel quel.
+\end{itemize}
+\end{keep}
+
+L’ordinateur à atteindre a d’abord besoin de notre serveur~; c’est dans la partie \partref{admin}{Administrateur}, et c’est une seule commande.
+
+\section{Application ou navigateur~?}
+\begin{tabularx}{\linewidth}{@{}P{26mm}LL@{}}\toprule
+ & \textbf{Application} & \textbf{Navigateur} \\\midrule
+Tourne sur & Linux, Windows, Mac à puce Apple & Chrome~; Edge devrait marcher aussi, nous ne l’avons pas essayé \\
+À installer & Rien d’autre que \code{uv} & Rien \\
+Utile pour & Tous les jours, plusieurs connexions, tous les appareils & Un ordinateur qui n’est pas le vôtre, un coup d’œil \\
+Il faut & N’importe quel chemin vers le serveur, SSH compris & Une ligne SSH vers un serveur Linux, ou un chemin direct \\\bottomrule
+\end{tabularx}
+
+\section{Se connecter avec l’application}
+\begin{cmd}
+uvx rdp-kit-client
+\end{cmd}
+\textbf{Par SSH}, partout où vous pouvez ouvrir une session SSH. Ouvrez le tunnel dans un terminal et laissez-le ouvert~:
+\begin{cmd}
+ssh -N -L 13388:127.0.0.1:3388 user@server
+\end{cmd}
+Dans l’application, \emph{Hôte} est alors \code{127.0.0.1} et le port \code{13388}.
+
+\textbf{Dans un réseau privé}, quand le serveur y écoute~: \emph{Hôte} est l’adresse de l’ordinateur, le port est \code{3388}. Un port vide veut dire 3389, et ce n’est pas notre serveur.
+
+Entrez \emph{Utilisateur} et \emph{Mot de passe}, donnez un nom à la connexion, appuyez sur \emph{Enregistrer}, puis sur \emph{Connecter}. Ensuite, un double-clic suffit. Le mot de passe est gardé dans le trousseau de votre système, jamais dans un fichier.
+
+\section{Se connecter dans le navigateur}
+Sur le serveur, \code{uvx rdp-kit-server link} affiche un lien. Si seul SSH mène à votre serveur Linux, une ligne SSH le précède~: tapez-la là où vous êtes, dans un terminal qui reste ouvert. Ouvrez ensuite le lien dans Chrome, entrez votre mot de passe et appuyez sur \emph{Se connecter}. Quand le navigateur demande si la page peut accéder à votre réseau local, autorisez-le.
+
+Avec un autre serveur et sans chemin direct, l’aide \emph{Sécurité et tunnels} de la page montre les commandes pour votre cas.
+
+\section{La première fois}
+L’application retient le certificat du serveur à la première connexion. S’il change plus tard, une fenêtre vous interroge~: choisissez \emph{Annuler}, sauf si vous savez que le serveur a été réinstallé. Comment comparer le premier vous-même se trouve dans la partie \partref{security}{Sécurité}.
+
+\section{Le bouton rond}
+Appuyez dessus, ou sur Ctrl+Alt+0 avec la touche Alt de gauche, et un panneau s’ouvre~:
+
+\begin{tabularx}{\linewidth}{@{}P{38mm}L@{}}\toprule
+\textbf{Dans le panneau} & \textbf{Ce que cela fait} \\\midrule
+Écran & Plein écran ou fenêtre~; lequel des écrans de l’autre ordinateur vous voyez \\
+Image & \emph{Ajuster} à votre fenêtre, ou \emph{Taille réelle} \\
+Codec & Quel codec vidéo, quelle couleur, quelle profondeur~; et ce qui est utilisé \\
+Son, Microphone & Activé ou désactivé \\
+Appareils & Chaque caméra, et les appareils USB que le serveur autorise \\
+Statistiques en direct & Images par seconde, données, délai \\
+Ce bouton & À gauche, à droite, ou masqué. Ctrl+Alt+0 ouvre toujours le panneau \\
+Déconnecter & Termine la connexion, pas le bureau \\\bottomrule
+\end{tabularx}
+
+\section{Une image plus nette ou plus légère}
+Laissez d’abord le codec sur \emph{Automatique}. Ensuite, dans le panneau, sous \emph{Codec}~:
+\begin{itemize}
+\item \textbf{Le texte en couleur est flou~:} choisissez la couleur 4:4:4. Chaque pixel garde sa couleur~; cela demande plus de données.
+\item \textbf{La ligne est lente~:} choisissez 4:2:0.
+\item \textbf{Les dégradés montrent des bandes~:} choisissez la profondeur 10 bits.
+\end{itemize}
+Le changement est immédiat et vaut pour cette connexion. \emph{Conserver pour cet ordinateur} le garde pour les suivantes. Si le serveur ne peut pas envoyer votre choix, l’image reste comme elle était et le panneau le dit.
+
+\section{Ce que les deux ordinateurs partagent}
+Il y a trois façons bien différentes, et il est utile de savoir laquelle vous utilisez~:
+\begin{itemize}
+\item \textbf{Une copie voyage.} Le presse-papiers et les fichiers. Chaque ordinateur a ensuite la sienne.
+\item \textbf{Ce qu’un appareil entend ou voit voyage.} Le son, le microphone et la caméra. L’appareil reste à votre ordinateur, et l’autre reçoit un remplaçant~: un microphone nommé \emph{Microphone of the remote client}, une caméra nommée \emph{FreeRDP Camera}~; Windows y ajoute «~(Windows Virtual Camera)~».
+\item \textbf{L’appareil lui-même est prêté.} L’USB. Il disparaît de votre ordinateur jusqu’à ce que vous le repreniez, et l’autre ordinateur doit avoir son pilote.
+\end{itemize}
+Pour une webcam ou un casque, prenez donc les interrupteurs de la caméra, du microphone et du son. L’USB est fait pour les appareils qui n’ont pas leur propre interrupteur.
+
+\begin{tabularx}{\linewidth}{@{}P{26mm}P{20mm}LLP{21mm}@{}}\toprule
+ & \textbf{Au départ} & \textbf{Serveur Linux} & \textbf{Serveur Windows} & \textbf{Serveur Mac} \\\midrule
+Texte copié & Activé & GNOME, Plasma, sway~; pas encore sous X11 & Oui & Pas encore \\
+Fichiers et images copiés & Activé & GNOME, Plasma, sway~; pas encore sous X11 & Pas encore & Pas encore \\
+Dossiers partagés & Aucun & Oui & Pas encore & Pas encore \\
+Son & Activé & Oui & Oui & Oui \\
+Microphone & Désactivé & Oui & Pas encore & Pas encore \\
+Caméra & Désactivée & Après \code{-{}-enable-camera} & Windows 11 et Server 2025 & Pas encore \\
+USB, préliminaire & Désactivé & Les appareils cités dans \code{-{}-enable-usb} & Pas encore & Pas encore \\
+\bottomrule
+\end{tabularx}
+
+Les deux mots \code{-{}-enable} vont avec \code{install}, sur le serveur~; voyez la partie \partref{admin}{Administrateur}.
+
+\textbf{Copier.} Copiez d’un côté, collez de l’autre, comme sur un seul ordinateur. Les fichiers vont dans les deux sens dans le navigateur et dans l’application sous Linux et sur un Mac. L’application sous Windows copie le texte et les images~; pour des fichiers, utilisez un dossier partagé. Dans le navigateur, déposez les fichiers sur la page ou appuyez sur \emph{Fichiers}, puis collez dans la session.
+
+\textbf{Dossiers partagés.} Dans l’application, choisissez-les sous \emph{Périphériques} avant de vous connecter. Ils apparaissent dans \code{\textasciitilde/\allowbreak RemoteDrives}. Ce n’est pas une copie~: les programmes de là-bas lisent et changent vos propres fichiers~; partagez donc un petit dossier, pas tout votre dossier personnel.
+
+\textbf{Activer le son, le microphone et la caméra.} Dans l’application~: l’onglet \emph{Périphériques} avant de vous connecter, ou le bouton rond pendant la session. Dans le navigateur~: \emph{Paramètres de session} avant, \emph{Périphériques} dans la barre pendant la session~; le navigateur vous le redemande. Rien de vous n’est entendu ni vu avant que vous l’activiez, et la caméra ne tourne que lorsqu’un programme là-bas s’en sert.
+
+\textbf{Films.} Ils sont envoyés avec l’image, le son à côté. 4:2:0 leur suffit. Après une coupure de la ligne, le son saute ce qu’il a manqué et se recale sur l’image.
+
+\textbf{Appels vidéo.} Choisissez les deux remplaçants dans le programme d’appel. Mettez un casque, sinon les autres risquent de s’entendre. Si ce programme tourne aussi sur votre propre ordinateur, utilisez-le là~: le chemin est plus court et l’image meilleure.
+
+\textbf{USB.} Dans l’application sous Linux, vous pouvez changer d’appareil pendant la session~; sous Windows et sur un Mac, choisissez-le avant de vous connecter. Un navigateur peut prêter des adaptateurs série, des cartes de développement et des imprimantes, choisis avant la connexion, mais ni clés USB, ni claviers, ni webcams. Éjectez une clé sur l’ordinateur distant avant de la reprendre. Nous n’avons encore presque pas essayé l’USB avec de vrais appareils.
+
+\section{Touches}
+\begin{tabularx}{\linewidth}{@{}P{46mm}L@{}}\toprule
+\textbf{Touches} & \textbf{Ce qui se passe} \\\midrule
+Ctrl+Alt+0 & Le panneau s’ouvre ou se ferme \\
+Alt+Maj+Entrée & Plein écran, et retour \\
+Alt+Maj+G & La session prend le clavier et la souris~; Alt+Tab y va aussi \\
+Ctrl+Alt, seuls, puis relâchés & Le clavier et la souris sont de nouveau à vous \\\bottomrule
+\end{tabularx}
+
+Sur un Mac, Option remplace Alt. Pour le chinois, le japonais et les autres méthodes de saisie, utilisez celle du bureau distant~; l’application envoie les touches telles quelles.
+
+\section{Par un numéro, avec votre propre hub}
+Avec un hub, inutile de connaître les adresses. La personne qui le gère vous donne une ligne à coller, valable une fois et 10 minutes. Dans la fenêtre de l’application~:
+\begin{enumerate}
+\item Appuyez sur \emph{Nouveau}, choisissez \emph{Rejoindre un hub…} et collez la ligne. Si l’application demande l’adresse du hub, saisissez-la.
+\item Vos ordinateurs apparaissent sous \emph{Votre hub}, en ligne ou hors ligne. Cliquez sur l’un d’eux, entrez votre nom d’utilisateur, appuyez sur \emph{Connecter}.
+\item La première fois, l’application montre la clé de cet ordinateur. N’appuyez sur \emph{Oui, se connecter} que si c’est la clé que \code{hub join} a affichée sur cet ordinateur. Elle vous interroge ensuite sur le certificat du serveur, qui est une autre clé.
+\end{enumerate}
+\emph{Enregistrer} garde la connexion. La même chose dans un terminal~:
+\begin{cmd}
+# une seule fois
+uvx rdp-kit-client hub join <hub> <code>
+# vos ordinateurs, et lesquels sont en ligne
+uvx rdp-kit-client hub list
+uvx rdp-kit-client hub connect <ID or name>
+\end{cmd}
+Pour le navigateur, vous recevez un lien~: ouvrez-le, appuyez sur \emph{Rejoindre}, choisissez l’ordinateur~; la question sur la clé est la même. Tout cela est une version préliminaire. Nous avons essayé la fenêtre de l’application sous Linux, pas encore sous Windows ni sur un Mac.
+
+\section{Quand quelque chose ne marche pas}
+\begin{tabularx}{\linewidth}{@{}P{45mm}L@{}}\toprule
+\textbf{Ce que vous voyez} & \textbf{Que faire} \\\midrule
+Pas de réponse & La fenêtre SSH est-elle encore ouverte~? Le port est-il bon, 13388 par le tunnel ou 3388 en direct~? Sur le serveur, \code{uvx rdp-kit-server doctor} dit ce qui ne va pas. \\
+«~The connection transport layer failed~» & Vous n’avez peut-être pas de bureau ouvert là-bas. Ouvrez une fois une session sur cet ordinateur, ou laissez le serveur démarrer un bureau (\code{-{}-mode headless}). \\
+Le mot de passe est refusé & Ce sont le nom et le mot de passe de votre compte sur l’autre ordinateur. Corrigez-les dans la connexion et appuyez de nouveau sur \emph{Connecter}. \\
+Le lien du navigateur ne fait rien & Utilisez Chrome, autorisez l’accès. Le terminal de la ligne SSH est-il encore ouvert~? Sans elle, le serveur doit être joignable en direct, en UDP. \\
+C’est lent ou saccadé & Regardez \emph{Statistiques en direct}~; choisissez 4:2:0~; sur une longue ligne, faites activer QUIC sur le serveur. \\
+La souris ne quitte pas la fenêtre & Appuyez sur Ctrl et Alt ensemble, puis relâchez. \\\bottomrule
+\end{tabularx}
+
+Si cela n’aide pas, dites-le-nous~: \url{https://github.com/congzhangzh/rdp-release-kit/issues}. Dites ce que vous avez fait, ce que vous avez vu, et la version indiquée dans \emph{À propos}. Retirez les noms et les adresses d’un journal avant de le joindre.
+
+\section{Mettre à jour et retirer}
+\begin{cmd}
+# la version la plus récente
+uvx rdp-kit-client@latest
+# d'abord, si vous étiez dans un hub
+uvx rdp-kit-client hub leave
+# si vous l'aviez installée
+uv tool uninstall rdp-kit-client
+\end{cmd}
+\enlargethispage{2\baselineskip}
+Dans l’application, \emph{À propos} contient \emph{Rechercher une mise à jour} et \emph{Mettre à jour maintenant}. Rien ne se met à jour tout seul. Vos connexions enregistrées restent dans \code{\textasciitilde/.config/\allowbreak rdp-kit-client} (Linux), \code{\textasciitilde/Library/\allowbreak Application Support/\allowbreak rdp-kit-client} (Mac) ou \code{\%APPDATA\%\textbackslash\allowbreak rdp-kit-client} (Windows) jusqu’à ce que vous les supprimiez~; \emph{Oublier}, dans l’application, retire un mot de passe enregistré.

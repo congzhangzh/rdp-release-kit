@@ -1,0 +1,74 @@
+\opening{performance}{Performance}{what makes it quick, what to change, what we measured}
+\begin{keep}{In short}
+\begin{itemize}
+\item Leave everything on \emph{Automatic} first. Change one thing at a time, and look at \emph{Live statistics} before and after.
+\item A weak processor is helped most by a graphics card that encodes; a bad line by QUIC or BBR; a slow line by 4:2:0.
+\item Our numbers come from single computers and lines, each named. Yours will differ.
+\end{itemize}
+\end{keep}
+
+\section{The way of a picture}
+\begin{tabularx}{\linewidth}{@{}P{34mm}LL@{}}\toprule
+\textbf{Step} & \textbf{What happens} & \textbf{What makes it slow} \\\midrule
+1. Capture & The server takes the picture from the desktop & A very large screen \\
+2. Encode & A video codec makes it small & No help from a graphics card; 4:4:4 \\
+3. Send & It travels over TCP, UDP or QUIC & Distance, lost data, other downloads \\
+4. Decode and show & The app or the browser draws it & An old computer where you sit \\\bottomrule
+\end{tabularx}
+
+Your keys go the other way and don't wait for the encoder. Only what changed is sent, so a still desktop costs almost nothing and a full-screen film costs the most.
+
+\section{When it is slow}
+\begin{tabularx}{\linewidth}{@{}P{48mm}L@{}}\toprule
+\textbf{What you notice} & \textbf{What to try, in this order} \\\midrule
+Few pictures per second, the server's processor is busy & HEVC with 4:2:0 and 8 bit, so that the graphics card can do it · a smaller window · \code{uvx rdp-kit-server doctor} says why the card isn't used \\
+Good for a while, then it stalls & Lost data: QUIC (\code{-{}-enable-quic}) if the server can be reached directly \\
+Blurry while things move, sharp when still & The line is too slow for the picture; that is meant to be so. 4:2:0 or a smaller window helps \\
+Everything comes late, also with a still picture & Distance. Only a nearer way helps; through a hub, look whether the two computers talk directly \\
+Slow in the browser only & Chrome 137 or newer runs the quicker build; or use the app \\\bottomrule
+\end{tabularx}
+
+\section{Codec, colour, depth}
+\begin{itemize}
+\item \textbf{HEVC} is the server's first choice, then AV1, then AV2. Automatic takes the first one both sides can do.
+\item \textbf{4:4:4} keeps each pixel's own colour: best for text and code. \textbf{4:2:0} shares colour between four pixels: less data, good for films and slow lines.
+\item \textbf{10 bit} gives smoother shades. HEVC can do it where both sides can; AV1 and AV2 only in the app, when you choose 10 bit there, and the processor then makes it.
+\item On Linux the graphics card makes only 4:2:0 with 8 bit, for HEVC, AV1 and H.264, where the card can. Everything sharper, and all AV2, is made by the processor.
+\end{itemize}
+
+\section{TCP, UDP and QUIC}
+\begin{itemize}
+\item On a clean line there is little difference. SSH carries only TCP, and that is fine at home or in the office.
+\item Where data gets lost, as in Wi-Fi, on mobile networks and over long distances, one lost piece holds up everything behind it. How the sender reacts then decides. With the session manager on Linux, and with QUIC, we use BBR, which doesn't slow down at every loss.
+\item \textbf{The price of BBR:} on a slow line with a small buffer in the router, other downloads kept less than a third of the line in our test. If you share such a line, \code{uvx rdp-kit-server install -{}-tcp-congestion cubic} leaves them room.
+\item A large copy shares the line with the picture. It gets slower, but it doesn't stop.
+\end{itemize}
+
+\section{What we measured}
+\begin{tabularx}{\linewidth}{@{}P{38mm}LL@{}}\toprule
+\textbf{Question} & \textbf{Result} & \textbf{Where and when} \\\midrule
+Graphics card or processor? HEVC 4:2:0, 1920×1080 & 43 ms of processor time per picture with the card, 353 ms without. A session: 14.6 against 4.5 pictures per second & A small computer with Intel HD Graphics 500; server 20261203.11 \\
+BBR on a line that loses 1 \% & 27 to 30 pictures per second over TCP, 13 with the usual CUBIC & Test computers at GitHub, x86 and ARM; 1 December 2026 \\
+A 200 MB copy beside a moving picture & TCP: from 27.5 to 17 pictures per second. QUIC: from 28 to 20 & 20 Mbit/s, 20 ms each way, no loss, CUBIC; x86; 2 December 2026 \\
+A small change on a very slow line & On the screen after 2.2 s, before that version 32 s & 190 kbit/s, 180 ms, 5120×1600, HEVC 4:4:4, TCP; server 20261213.2 \\
+Typing, nothing else moving & 18 to 21 ms until the picture with the letter reaches the app; drawing it not included & AV1, 1920×1080, x86, client and server on one test computer; 1 December 2026 \\
+Connecting in the browser & 0.36 to 0.38 s with the quicker build, 0.51 to 0.57 s with the other & Chrome 152 without a window, Linux, an xrdp server; October 2026 \\\bottomrule
+\end{tabularx}
+
+These are our own measurements of our own versions, not a comparison with other products. Newer versions can be quicker or slower; we haven't repeated every test for this release.
+
+\section{Memory}
+The server keeps several whole pictures for each desktop, so a larger screen needs more. On GNOME, the server can give that memory back when nobody is connected:
+\begin{cmd}
+# after 10 minutes; 0 = off
+uvx rdp-kit-server install --free-memory-after 10
+\end{cmd}
+The desktop and its programs go on.
+
+\section{Measure it yourself}
+\begin{enumerate}
+\item Open the panel with the round button and turn on \emph{Live statistics}.
+\item Do the same thing twice: scroll a long page, or play the same film.
+\item Change one setting, then repeat.
+\item When you tell us about it, name the server's computer, the line, the size of the screen, the codec in use and both versions.
+\end{enumerate}

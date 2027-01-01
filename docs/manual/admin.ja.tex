@@ -1,0 +1,206 @@
+\opening{admin}{管理者}{インストール、設定、日々の運用、削除}
+\begin{keep}{要点}
+\begin{itemize}
+\item インストール、確認、更新、元に戻す、削除。どれもコマンド一つ、\code{uvx rdp-kit-server} に一語を足すだけです。
+\item どのコマンドも、何をするかを先に示します。\code{install --dry-run} は示すだけです。
+\item 管理者権限を求めるのは一度だけで、加えたものは記録します。\code{uninstall} が取り除くのは、ちょうどその分です。
+\item もう一度 \code{install} しても、書いた項目だけが変わります。ほかの選択はそのままです。
+\end{itemize}
+\end{keep}
+
+誰がサーバーに届くか、何がサーバーを守るかは、「\partref{security}{セキュリティ}」の部にあります。サーバーをネットワークに開く前に、その最初のページを読んでください。
+
+\section{動くシステム}
+\begin{tabularx}{\linewidth}{@{}P{24mm}L@{}}\toprule
+\textbf{システム} & \textbf{必要なもの} \\\midrule
+Linux & 64 ビットの x86 か ARM、glibc 2.34 以降、systemd。デスクトップは GNOME 45 以降。Wayland なら KDE Plasma（KWin 6.8 以降）と sway（1.12 以降）も。または X11 のデスクトップなら何でも。 \\
+Windows & Windows 10、11、または Windows Server。64 ビットの x86 か ARM。テストは Windows Server 2025 と ARM 版 Windows 11 で行っています。 \\
+Mac & Apple シリコン、macOS 13 以降。アプリは macOS 12 以降。 \\\bottomrule
+\end{tabularx}
+
+サーバーは、小さなインストール用プログラム \code{uv} で入れます。\url{https://docs.astral.sh/uv/} ほかに前もって用意するものはありません。足りないライブラリがあれば、\code{install} がその名前を示します。
+
+\section{インストール}
+\begin{cmd}
+# 何をするかを示すだけ。何も変えない
+uvx rdp-kit-server install --dry-run
+uvx rdp-kit-server install
+# 確認ごとに 1 行。問題には直し方も
+uvx rdp-kit-server doctor
+\end{cmd}
+
+Linux には三つの動かし方があります。一つ目と二つ目は、デスクトップに合わせて \code{install} が選びます。三つ目は自分で選びます。
+
+\begin{tabularx}{\linewidth}{@{}P{32mm}LL@{}}\toprule
+\textbf{\code{--mode}} & \textbf{得られるもの} & \textbf{向いている人} \\\midrule
+\code{sesman} & 全員で一つのポート。各ユーザーが、動いている自分のデスクトップに入ります。GNOME、Wayland なら Plasma と sway も & ふつうはこれ \\
+\code{user-unit} & 自分のデスクトップだけ。root は不要。Xfce や MATE などの X11 デスクトップ & 一人で一つのデスクトップ \\
+\code{headless} & \code{sesman} と同じで、動いているデスクトップがなければサーバーが起動します & サーバー機や、誰も前に座らないコンピューター \\\bottomrule
+\end{tabularx}
+
+Windows と Mac には、それぞれ一つの動かし方があります。どちらも、ログイン画面を含めて、そのコンピューター自身の画面を共有します。Mac では、システム設定が開いたら、FreeRDP Shadow に「画面収録とシステムオーディオ録音」と「アクセシビリティ」を許可してください。
+
+\section{Linux で何人かで使う}
+それぞれが自分のアカウントでログインし、自分のデスクトップに入ります。GNOME にログインしている人は、すぐにつなげます。ほかの人には、サーバーが起動するデスクトップが必要です。
+\begin{cmd}
+uvx rdp-kit-server install --mode headless      # 自分のために
+sudo usermod -aG freerdp-headless anna          # もう一人加える
+\end{cmd}
+一行目がこのグループも作るので、必要なのがほかの人だけでも、先に実行してください。入り直す必要はありません。このデスクトップは、抜けたあとも動き続け、次も同じものに戻れます。終わるのはサインアウトしたときです。次の新しいセッションの種類は、ユーザーごとに選べます。
+\begin{cmd}
+# 今はどれ？
+uvx rdp-kit-server desktop
+# ほかに gnome、sway、soul
+uvx rdp-kit-server desktop plasma
+\end{cmd}
+\begin{care}{このグループは小さく}
+ポートに届き、このグループのユーザー名を知っている人は、そのデスクトップを起動させられます。パスワードがなければ入れませんが、メモリーを使います。
+\end{care}
+
+\section{アドレスとファイアウォール}
+インストールしたままなら、サーバーは 127.0.0.1 のポート 3388 で待ち受け、SSH を通して入ります。次の各行がそれを変え、最後の行で元に戻ります。
+\begin{cmd}
+# 私設網のアドレス
+uvx rdp-kit-server install --bind 192.0.2.10
+# 両方。五つまで
+uvx rdp-kit-server install --bind 127.0.0.1,192.0.2.10
+# 通信も許可する
+uvx rdp-kit-server install --bind 192.0.2.10 --open-firewall
+# Linux：ファイルで待つ
+uvx rdp-kit-server install --socket
+uvx rdp-kit-server install --bind 127.0.0.1
+\end{cmd}
+\begin{itemize}
+\item Linux では、まだ存在しないアドレス（VPN のものなど）は、ほかに一つでもアドレスがあれば、5 秒ごとに試し直します。Windows と Mac では、起動のときにすべてのアドレスが必要です。
+\item \code{--port} で別のポートを選べます。TCP、UDP、QUIC が共用します。アドレスは前のままです。
+\item \code{--open-firewall} は firewalld、ufw、Windows のファイアウォール、Mac のファイアウォールに対応します。Windows では、プライベートとドメインのネットワークだけを開きます。
+\item \code{--socket} のときは、\code{uvx rdp-kit-server allow anna} でその人が使えるようになります。そのあと一度、サインアウトして入り直してください。
+\end{itemize}
+
+\section{ブラウザーで、SSH を通して}
+Linux のサーバーには Web ゲートウェイが付いていて、そのコンピューター自身のポート 3390 で動きます。\code{install} でオンになり、ゲートウェイのない版からの最初の更新でもオンになります。ブラウザーに必要なのは SSH の 1 行とリンクだけで、手元には何もインストールしません。
+\begin{cmd}
+# サーバーで。両方を表示
+uvx rdp-kit-server link
+# 手元で。次にリンクを開く
+ssh -N -L 13390:127.0.0.1:3390 user@server
+\end{cmd}
+\begin{itemize}
+\item リンクはページの入力を済ませ、サーバーの証明書も指定するので、ブラウザーはほかの証明書を受け付けません。Chromium と Firefox で試しました。Safari では、ページがこのような接続を開けません。
+\item ゲートウェイは自分のコンピューターの中だけで待ち受け、私たちのページだけを通し、このサーバーにだけつなぎます。そのコンピューターのすべてのユーザーとプログラムが、ポート 3388 と同じように、そこからログインに届きます。\code{install --disable-web-gateway} でオフになり、更新してもオフのままです。
+\item \code{--socket} のとき、サーバーが 127.0.0.1 で待ち受けていないとき、ポート 3390 をほかのものが使っているときは、ゲートウェイはありません。理由は \code{doctor} が示します。
+\end{itemize}
+
+\section{QUIC、UDP、ブラウザー}
+遠い回線や、データが失われやすい回線では、QUIC のほうがなめらかです。SSH は UDP を運ばないので、そのコンピューターに直接届く道が必要です。
+\begin{cmd}
+uvx rdp-kit-server install --bind 192.0.2.10 --enable-quic
+# ブラウザー用の接続リンク
+uvx rdp-kit-server link
+\end{cmd}
+アプリは自分で先に QUIC を試し、答えがなければ TCP でつなぎます。ブラウザーに必要なのはリンクだけで、SSH は要りません。\code{link} は、Windows では管理者の PowerShell で、Mac では \code{sudo} を付けて実行します。ブラウザーから Mac への直接接続は、まだ試していません。起動後の最初の接続は、まだ TCP のことがあります。\code{link} が「No link yet」と言ったら、アプリで一度つないでから、もう一度実行してください。
+
+\code{--enable-udp} は、QUIC を知らないアプリのために、RDP 自身の UDP をオンにします。\code{--enable-quic} もこれをオンにします。UDP のポートをまた閉じるには、両方を書きます：\code{--enable-quic=off --disable-udp}。QUIC を使わないなら、UDP をオンにするようにという \code{doctor} の助言は無視してかまいません。
+
+\section{設定}
+どれも \code{install} のあとに書き、変えるまでそのまま残ります。
+
+\begin{tabularx}{\linewidth}{@{}P{58mm}L@{}}\toprule
+\textbf{書く言葉} & \textbf{はたらき} \\\midrule
+\code{--disable-hevc}、\code{--disable-av1}、\code{--disable-av2}、\code{--disable-h264} & 映像コーデックをオフにします。\code{--enable-...} で元に戻ります \\
+\code{--enable-hevc=10:420} & そのコーデックの上限。ビット深度、次に色。ほかのコーデックは色だけ \\
+\code{--enable-camera} & Linux：クライアントのカメラが「FreeRDP Camera」として現れます。一度サインアウトして入り直します \\
+\code{--enable-usb=0781:5581} & Linux、プレビュー版：クライアントがこの USB 機器を貸せます。一度サインアウトして入り直します \\
+\code{--tcp-congestion cubic} & Linux のセッションマネージャー：共用の回線で、ほかの人に余裕を残します。標準は \code{bbr} \\
+\code{--free-memory-after 10} & Linux のセッションマネージャーと GNOME：誰もつないでいない状態が 10 分続くと、画面のメモリーを返します。\code{0} でオフ \\
+\code{--web-origins https://rdp.example.org} & つないでよい Web ページ。\code{--enable-quic} で直接、またはゲートウェイを通して \\\bottomrule
+\end{tabularx}
+
+Linux では、ユーザーごとのサーバーの細かい設定を、そのユーザーのフォルダー \code{\textasciitilde/.config/\allowbreak freerdp/\allowbreak shadow} にある \code{shadow.conf} に書きます。\code{install} がこのファイルに触れることはありません。変えたあとは \code{uvx rdp-kit-server restart} を実行してください。
+
+\section{日々の運用}
+\begin{tabularx}{\linewidth}{@{}P{58mm}L@{}}\toprule
+\textbf{コマンド} & \textbf{分かること} \\\midrule
+\code{uvx rdp-kit-server status} & 動いているか、どこで待ち受けているか、何台つながっているか \\
+\code{uvx rdp-kit-server doctor} & どこが悪く、どう直すか。何も変えません \\
+\code{uvx rdp-kit-server restart} & サーバーを起動し直します。端末では、つながっている人がいれば先に尋ねます。デスクトップは残ります \\\bottomrule
+\end{tabularx}
+
+\code{doctor} で足りないときは、ログを見ます。
+\begin{cmd}
+# Linux：誰が来て、どこへ行ったか
+sudo journalctl -u freerdp-shadow-sesman -n 50
+# Linux：あるユーザーのサーバー
+journalctl --user -u 'freerdp-sesman-shadow-*' -n 50
+# Linux：--mode user-unit のとき
+journalctl --user -u freerdp-shadow -n 50
+\end{cmd}
+Mac では \code{/var/\allowbreak log/\allowbreak freerdp-shadow}、Windows では \code{\%ProgramData\%\textbackslash\allowbreak rdp-kit-server} の下の \code{logs} フォルダーにあります。ログを人に見せる前に、名前とアドレスを消してください。
+
+\section{更新と、元に戻す方法}
+\begin{cmd}
+# 新しい版はある？
+uvx rdp-kit-server update --check
+# 取ってきて、確かめて、入れる
+uvx rdp-kit-server update
+# 一つ前の版と設定に戻す
+uvx rdp-kit-server rollback
+\end{cmd}
+\begin{itemize}
+\item つながっている人は数秒だけ切れます。デスクトップと、そこで開いているものは残ります。
+\item 勝手に更新されることはありません。新しいサーバーが 60 秒以内に答えなければ、前のものに戻ります。
+\item Windows と Mac では、\code{update} は入力するコマンドを示します：\code{uvx rdp-kit-server@latest install}。
+\item \code{rollback} は Linux と Windows で使えます。Mac では、前の版を入れるコマンドを表示します。最後に変える前の設定も戻ります。アドレス、UDP、QUIC も含みます。戻すとサーバーに届くコンピューターが今より増える場合は、先に尋ねます。\code{rollback --dry-run} は、何が変わるかを表示するだけです。
+\end{itemize}
+
+\section{自分のハブ}
+ハブがあれば、番号か名前で自分のコンピューターにつなげます。VPN も、つなぐ先のルーターの設定も要りません。ハブとつなぐ先のコンピューターは、Linux、Windows、macOS のどれでもかまいません。プレビュー版です。ハブはいつも動いている必要があります。そのコンピューターがスリープすると、誰もハブを使えなくなります。
+\begin{cmd}
+# ハブのコンピューターで。動き続ける
+uvx rdp-kit-server hub install --address <hub>
+# そこで。コンピューター 1 台用のコード
+uvx rdp-kit-server hub invite computer
+# つなぐ先のコンピューターで
+uvx rdp-kit-server hub join <hub> <code>
+# ハブで。誰が参加しているか
+uvx rdp-kit-server hub list
+# ハブで。今つながっている機器
+uvx rdp-kit-server hub status
+# ハブで。使えなくする
+uvx rdp-kit-server hub remove <ID or name>
+\end{cmd}
+\begin{itemize}
+\item ほかの機器から、ハブのコンピューターのポート 3395 に UDP と TCP で届く必要があります。家では、ルーターでこのポートを一つ開けてください。コンピューター自身のファイアウォールは、指示しないかぎり何も開けません。Windows と Mac では \code{hub install --open-firewall} で開きます。Linux では自分でこのポートを通してください。Windows で通るのは、プライベートとドメインのネットワークからだけです。ハブであり、同時にハブの先のコンピューターでもある Mac では、ファイアウォールがオンなら、この指定が必要です。
+\item \code{hub install} はハブをサービスにします。すぐに、そして再起動のたびに動きます。\code{--address} を付けると、ほかの機器用の行はどれもそのまま貼り付けられます。そのあと \code{invite}、\code{list}、\code{remove} には管理者権限が必要です。
+\item \code{uvx rdp-kit-server hub} だけなら、ウィンドウを開いているあいだだけ動きます。最初の試しに向いています。あとでインストールしても、鍵、一覧、番号はそのままです。先にそのウィンドウを閉じてください。
+\item コードは 1 回だけ、10 分間使えます。\code{hub invite app} は手元の機器用のコード、\code{hub invite web <hub>} はブラウザー用のリンクを作ります。
+\item つなぐ先のコンピューターには、先に私たちのサーバーを入れます。127.0.0.1 で待ち受けている必要がありますが、インストールしたままならそうなっています。\code{hub leave} でハブから抜けます。Windows Server 2025 と macOS 15 のテスト用コンピューターで、ここに書いたことを試しました。Windows 10 と 11、本当の再起動、Mac では外の機器からの接続は、まだ試していません。
+\end{itemize}
+\begin{care}{ハブのコンピューターでは、削除の前によく考える}
+\code{hub uninstall} はインストールしたハブを取り除き、鍵と一覧も消すかを尋ねます。それがなくなると、すべての機器が参加し直すことになります。サーバー自体の \code{uninstall} は、インストールしたハブには触れません。ただし、ウィンドウだけで動かしていたハブの鍵と一覧は消えます。その前に、そのウィンドウを閉じるように言われます。
+\end{care}
+
+\section{xrdp から移る}
+xrdp はポート 3389、私たちは 3388 を使うので、並べて動かせます。入れて、試して、それから xrdp を止めてください。
+\begin{cmd}
+sudo systemctl disable --now xrdp xrdp-sesman
+sudo systemctl enable --now xrdp                # 元に戻すとき
+\end{cmd}
+xrdp のログイン画面はなく、自分のデスクトップに直接入ります。xrdp のようにデスクトップを起動させたいときは、\code{--mode headless} を使ってください。
+
+\section{削除}
+\begin{cmd}
+uvx rdp-kit-server uninstall
+\end{cmd}
+サーバーが起動したデスクトップは動き続けます。誰かの作業が開いているかもしれないからです。\code{--end-sessions} は GNOME のデスクトップも終わらせます。ほかのものは、先にサインアウトしてください。自分で書いた設定ファイルは残ります。インストールした人の鍵と証明書は、そのフォルダーをインストールが作ったのなら消えます。入れ直すと、どのクライアントも新しい鍵に出会います。それを避けたいときは、先にフォルダー \code{\textasciitilde/.config/\allowbreak freerdp/\allowbreak shadow} を保存してください。ほかのユーザーの鍵は残ります。ただし、QUIC を使ったことのあるユーザーのものは消えます。手で \code{freerdp-headless} に加えたユーザーはグループに残り、グループも残ります。\code{sudo groupdel freerdp-headless} で消せます。
+
+\section{どこに何があるか}
+\begin{tabularx}{\linewidth}{@{}P{27mm}LL@{}}\toprule
+ & \textbf{プログラムとサービス} & \textbf{インストールの記録} \\\midrule
+Linux、\code{sesman} & \code{/opt/\allowbreak freerdp-host}、サービス \code{freerdp-shadow-sesman} & \code{/var/\allowbreak lib/\allowbreak rdp-kit-server} \\
+Linux、\code{user-unit} & \code{\textasciitilde/.local/\allowbreak opt/\allowbreak freerdp-host}、ユーザーサービス \code{freerdp-shadow} & \code{\textasciitilde/.local/\allowbreak state/\allowbreak rdp-kit-server} \\
+Windows & \code{\%ProgramFiles\%\textbackslash\allowbreak rdp-kit-server}、サービス \code{FreeRDPShadow} & \code{\%ProgramData\%\textbackslash\allowbreak rdp-kit-server} \\
+Mac & \code{/Applications/\allowbreak FreeRDP-Shadow.app}、デーモンとエージェント & \code{/Library/\allowbreak Application Support/\allowbreak rdp-kit-server} \\\bottomrule
+\end{tabularx}
+
+Linux では、各ユーザーの鍵、証明書、設定は \code{\textasciitilde/.config/\allowbreak freerdp/\allowbreak shadow} にあります。

@@ -20,7 +20,7 @@
 #                      "RDP Kit Client" (it was freerdp-tk; B4b)
 #
 # The cells go in the Windows, Linux and macOS columns of a "Camera" row of the "Shadow server"
-# table (README.md, README.zh.md, README.ja.md, README.fr.md): the row is added before the table's
+# table (docs/install.md, .zh.md, .ja.md, .fr.md): the row is added before the table's
 # last row ("Tested in CI"), or its three cells are replaced.
 # The clients' paragraph (section 3) goes in the Download section, after the paragraph that starts
 # with the latest release's link ("**["), between the markers <!-- camera-client --> and
@@ -46,7 +46,7 @@ from pathlib import Path
 ON_DEMAND_PROVEN = True
 
 LANGS = ("en", "zh", "ja", "fr")
-README = {"en": "README.md", "zh": "README.zh.md", "ja": "README.ja.md", "fr": "README.fr.md"}
+README = {"en": "docs/install.md", "zh": "docs/install.zh.md", "ja": "docs/install.ja.md", "fr": "docs/install.fr.md"}
 # the row's first cell: the cell's own first word(s), before " (Windows)" / "（Windows）"
 LABEL = {"en": "Camera", "zh": "摄像头", "ja": "カメラ", "fr": "Caméra"}
 # the on-demand sentence, cut where it stands (once, whole) and nowhere else

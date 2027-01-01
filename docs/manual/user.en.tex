@@ -1,0 +1,156 @@
+\opening{user}{User}{connect, work, switch, get help}
+Your Linux, Windows or Mac desktop, from wherever you sit, in an app or in a browser. In the cloud it needs no screen: one Linux server gives each person a desktop of their own, through a single port. And it stays yours: free and open source, no account, no subscription, and a hub of your own if you want one.
+
+
+\begin{keep}{In short}
+\begin{itemize}
+\item Two ways in: the desktop app, or a page in your browser. Both show the same desktop.
+\item You log in with the name and password of your account on the other computer.
+\item A small round button at the edge of the picture holds everything you can change while you are connected.
+\item Closing the window leaves the desktop running. Next time you find it as you left it.
+\end{itemize}
+\end{keep}
+
+The computer you want to reach needs our server first; that is in the part \partref{admin}{Administrator}, and it is one command.
+
+\section{App or browser?}
+\begin{tabularx}{\linewidth}{@{}P{28mm}LL@{}}\toprule
+ & \textbf{Desktop app} & \textbf{Browser} \\\midrule
+Runs on & Linux, Windows, Mac with Apple silicon & Chrome; Edge should work too, we haven't tried it \\
+To install & Nothing but \code{uv} & Nothing \\
+Good for & Every day, several connections, all devices & A computer that isn't yours, a quick look \\
+Needs & Any way to the server, SSH too & One SSH line to a Linux server, or a direct way \\\bottomrule
+\end{tabularx}
+
+\section{Connect with the app}
+\begin{cmd}
+uvx rdp-kit-client
+\end{cmd}
+\textbf{Through SSH}, which works wherever you can log in with SSH. Open the tunnel in a terminal and leave it open:
+\begin{cmd}
+ssh -N -L 13388:127.0.0.1:3388 user@server
+\end{cmd}
+In the app, \emph{Host} is then \code{127.0.0.1} and \emph{Port} is \code{13388}.
+
+\textbf{In a private network}, when the server listens there: \emph{Host} is the computer's address, \emph{Port} is \code{3388}. An empty port means 3389, and that is not our server.
+
+Enter \emph{User} and \emph{Password}, give the connection a name, press \emph{Save}, then \emph{Connect}. From then on a double-click is enough. The password is kept in your system's own keyring, never in a file.
+
+\section{Connect in the browser}
+On the server, \code{uvx rdp-kit-server link} prints a link. If only SSH leads to your Linux server, it prints an SSH line before it: type that line where you sit, in a terminal that stays open. Then open the link in Chrome, enter your password and press \emph{Connect}. When the browser asks whether the page may reach your local network, choose \emph{Allow}.
+
+With another server and no direct way to it, the page's help \emph{Safety and tunnels} shows the commands for your case.
+
+\section{The first time}
+The app remembers the server's certificate at the first connection. If it changes later, a window asks: choose \emph{Cancel} unless you know that the server was set up again. How to compare the first one yourself is in the part \partref{security}{Security}.
+
+\section{The round button}
+Press it, or Ctrl+Alt+0 with the left Alt key, and a panel opens:
+
+\begin{tabularx}{\linewidth}{@{}P{30mm}L@{}}\toprule
+\textbf{In the panel} & \textbf{What it does} \\\midrule
+Screen & Full screen or window; which of the other computer's screens you see \\
+Picture & \emph{Fit} to your window, or \emph{Actual size} \\
+Codec & Which video codec, which colour, which depth; and what is in use now \\
+Sound, Microphone & On or off \\
+Devices & Each camera, and USB devices where the server allows them \\
+Live statistics & Pictures per second, data, delay \\
+This button & Left or right side, or hidden. Ctrl+Alt+0 still opens the panel \\
+Disconnect & Ends the connection, not the desktop \\\bottomrule
+\end{tabularx}
+
+\section{A sharper or a lighter picture}
+Leave the codec on \emph{Automatic} at first. Then, in the panel under \emph{Codec}:
+\begin{itemize}
+\item \textbf{Coloured text looks soft:} choose the colour 4:4:4. Every pixel keeps its own colour; it costs more data.
+\item \textbf{The line is slow:} choose 4:2:0.
+\item \textbf{Smooth shades show bands:} choose the depth 10 bit.
+\end{itemize}
+The change comes at once and counts for this connection. \emph{Keep for this computer} keeps it for the next ones. If the server can't send what you chose, the picture stays as it was and the panel says so.
+
+\section{What the two computers share}
+There are three quite different ways, and it helps to know which one you are using:
+\begin{itemize}
+\item \textbf{A copy travels.} Clipboard and files. Both computers then have their own.
+\item \textbf{What a device hears or sees travels.} Sound, microphone and camera. The device stays with your computer, and the other one gets a stand-in: a microphone called \emph{Microphone of the remote client}, a camera called \emph{FreeRDP Camera}; Windows adds “(Windows Virtual Camera)”.
+\item \textbf{The device itself is lent.} USB. It disappears from your computer until you give it back, and the other computer needs the driver for it.
+\end{itemize}
+So use a webcam or a headset through the camera, microphone and sound switches. USB is for devices that have no switch of their own.
+
+\begin{tabularx}{\linewidth}{@{}P{25mm}P{21mm}LLP{14mm}@{}}\toprule
+ & \textbf{At first} & \textbf{Linux server} & \textbf{Windows server} & \textbf{Mac server} \\\midrule
+Copied text & On & GNOME, Plasma, sway; not yet on X11 & Yes & Not yet \\
+Copied files and pictures & On & GNOME, Plasma, sway; not yet on X11 & Not yet & Not yet \\
+Shared folders & None & Yes & Not yet & Not yet \\
+Sound & On & Yes & Yes & Yes \\
+Microphone & Off & Yes & Not yet & Not yet \\
+Camera & Off & After \code{-{}-enable-camera} & Windows 11 and Server 2025 & Not yet \\
+USB, a preview & Off & The devices listed in \code{-{}-enable-usb} & Not yet & Not yet \\
+\bottomrule
+\end{tabularx}
+
+The two \code{-{}-enable} words belong to the server's \code{install}; see the part \partref{admin}{Administrator}.
+
+\textbf{Copying.} Copy on one side, paste on the other, as on a single computer. Files go both ways in the browser and in the app on Linux and on a Mac. The app on Windows copies text and pictures; for files, use a shared folder. In the browser, drop files on the page or press \emph{Files}, then paste in the session.
+
+\textbf{Shared folders.} In the app, choose them under \emph{Devices} before you connect. They appear in \code{\textasciitilde/\allowbreak RemoteDrives}. This is no copy: programs over there read and change your own files, so share a small folder, not your whole home.
+
+\textbf{Turning on sound, microphone and camera.} In the app: the tab \emph{Devices} before you connect, or the round button during the session. In the browser: \emph{Session settings} before, \emph{Devices} on the bar during the session; the browser asks you once more. Nothing of yours is heard or seen until you turn it on, and the camera runs only while a program over there uses it.
+
+\textbf{Films.} They are sent as part of the picture, with the sound beside it. 4:2:0 is enough for them. After a break in the line, the sound skips what it missed and is in time again.
+
+\textbf{Video calls.} Pick the two stand-ins in the call program. Wear headphones, or the others may hear themselves. If the call program also runs on your own computer, use it there: the way is shorter and the picture better.
+
+\textbf{USB.} In the app on Linux you can switch a device during the session; on Windows and a Mac, choose it before you connect. A browser can lend serial adapters, boards and printers, chosen before you connect, but no sticks, keyboards or webcams. Eject a stick on the remote computer before you take it back. We have hardly tried USB with real devices yet.
+
+\section{Keys}
+\begin{tabularx}{\linewidth}{@{}P{42mm}L@{}}\toprule
+\textbf{Keys} & \textbf{What happens} \\\midrule
+Ctrl+Alt+0 & The panel opens or closes \\
+Alt+Shift+Enter & Full screen, and back \\
+Alt+Shift+G & The session takes keyboard and mouse, so Alt+Tab goes there too \\
+Ctrl+Alt, pressed and released alone & Keyboard and mouse are yours again \\\bottomrule
+\end{tabularx}
+
+On a Mac, Option stands for Alt. Chinese, Japanese and other input methods: use the one on the remote desktop; the app sends the plain keys.
+
+\section{By a number, through your own hub}
+With a hub you don't need to know addresses. Whoever runs it gives you a line to paste, good once and for 10 minutes. In the app's window:
+\begin{enumerate}
+\item Press \emph{New}, choose \emph{Join a hub…} and paste the line. If the app asks for the hub's address, type it.
+\item Your computers now stand under \emph{Your hub}, on or off. Click one, enter your user name, press \emph{Connect}.
+\item The first time, the app shows that computer's key. Press \emph{Yes, connect} only if it is the key that \code{hub join} showed on that computer. Then it asks about the server's certificate, which is another key.
+\end{enumerate}
+\emph{Save} keeps the connection. The same in a terminal:
+\begin{cmd}
+# once
+uvx rdp-kit-client hub join <hub> <code>
+# your computers, and which are on
+uvx rdp-kit-client hub list
+uvx rdp-kit-client hub connect <ID or name>
+\end{cmd}
+For the browser you get a link instead: open it, press \emph{Join}, choose the computer; the question about the key is the same. All this is a preview. We tried the app's window on Linux, not yet on Windows and on a Mac.
+
+\section{When something doesn't work}
+\begin{tabularx}{\linewidth}{@{}P{45mm}L@{}}\toprule
+\textbf{What you see} & \textbf{What to do} \\\midrule
+No answer & Is the SSH window still open? Is the port right, 13388 through the tunnel or 3388 directly? On the server, \code{uvx rdp-kit-server doctor} names what is wrong. \\
+“The connection transport layer failed” & You may have no desktop running there. Log in to the desktop on that computer once, or have the server start one (\code{-{}-mode headless}). \\
+The password is refused & Use the name and password of your account on the other computer. Correct them in the connection and press \emph{Connect} again. \\
+The browser link does nothing & Use Chrome, press \emph{Allow}. Is the terminal with the SSH line still open? Without one, the server must be reachable directly, over UDP. \\
+It is slow or jumps & Look at \emph{Live statistics}; choose 4:2:0; on a long line, ask for QUIC on the server. \\
+The mouse won't leave the window & Press Ctrl and Alt together and let go. \\\bottomrule
+\end{tabularx}
+
+If that doesn't help, tell us: \url{https://github.com/congzhangzh/rdp-release-kit/issues}. Say what you did, what you saw, and the version from \emph{About}. Take names and addresses out of a log before you attach it.
+
+\section{Updating and removing}
+\begin{cmd}
+# the newest version
+uvx rdp-kit-client@latest
+# first, if you joined a hub
+uvx rdp-kit-client hub leave
+# if you had installed it
+uv tool uninstall rdp-kit-client
+\end{cmd}
+In the app, \emph{About} has \emph{Check for updates} and \emph{Update now}. Nothing updates by itself. Your saved connections stay in \code{\textasciitilde/.config/\allowbreak rdp-kit-client} (Linux), \code{\textasciitilde/Library/\allowbreak Application Support/\allowbreak rdp-kit-client} (Mac) or \code{\%APPDATA\%\textbackslash\allowbreak rdp-kit-client} (Windows) until you delete them; \emph{Forget} in the app removes a saved password.

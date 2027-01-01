@@ -1,0 +1,156 @@
+\opening{user}{用户}{连接、使用、切换、求助}
+你的 Linux、Windows 或 Mac 桌面，坐在哪里都能用，用应用或者浏览器都行。在云端，它不需要屏幕：一台 Linux 服务器只用一个端口，就能给每个人一个自己的桌面。它始终属于你：免费、开源，不用注册账户，不用订阅；需要的话，还可以有你自己的 hub。
+
+
+\begin{keep}{要点}
+\begin{itemize}
+\item 两种连接方式：桌面应用，或者浏览器里的网页。两者看到的是同一个桌面。
+\item 用你在那台电脑上的账户名和密码登录。
+\item 画面边上有一个小圆形按钮，连接期间能改的东西都在里面。
+\item 关闭窗口后，桌面继续运行。下次回来，一切还是原样。
+\end{itemize}
+\end{keep}
+
+你要连接的电脑需要先装好我们的服务器。这写在\partref{admin}{管理员}这一部分，只要一条命令。
+
+\section{用应用还是浏览器？}
+\begin{tabularx}{\linewidth}{@{}P{24mm}LL@{}}\toprule
+ & \textbf{桌面应用} & \textbf{浏览器} \\\midrule
+运行在 & Linux、Windows、Apple 芯片的 Mac & Chrome；Edge 应该也可以，我们还没试过 \\
+需要安装 & 只要 \code{uv} & 什么都不用 \\
+适合 & 每天使用、多个连接、各种设备 & 不是你自己的电脑，临时看一下 \\
+前提 & 任何能到达服务器的路，SSH 也行 & 到 Linux 服务器的一行 SSH，或者能直接到达 \\\bottomrule
+\end{tabularx}
+
+\section{用应用连接}
+\begin{cmd}
+uvx rdp-kit-client
+\end{cmd}
+\textbf{通过 SSH：}只要能用 SSH 登录，就能用。在终端里打开隧道，并让它一直开着：
+\begin{cmd}
+ssh -N -L 13388:127.0.0.1:3388 user@server
+\end{cmd}
+然后在应用里，“主机”填 \code{127.0.0.1}，端口填 \code{13388}。
+
+\textbf{在私有网络里，}如果服务器在那里监听：“主机”填那台电脑的地址，端口填 \code{3388}。端口留空表示 3389，那不是我们的服务器。
+
+填写“用户”和“密码”，给连接起个名称，按“保存”，再按“连接”。以后双击就行。密码保存在系统自己的密钥环里，从不写进文件。
+
+\section{在浏览器里连接}
+在服务器上，\code{uvx rdp-kit-server link} 会显示一个链接。如果只能通过 SSH 到达你的 Linux 服务器，它会先给出一行 SSH：在你手边的电脑上输入这一行，并让那个终端一直开着。然后用 Chrome 打开链接，输入密码，按“连接”。浏览器询问网页是否可以访问本地网络时，请选择“允许”。
+
+如果是别的服务器，又不能直接到达，网页的帮助“安全与隧道”会给出适合你情况的命令。
+
+\section{第一次连接}
+应用在第一次连接时记住服务器的证书。如果以后证书变了，会有一个窗口问你：除非你知道服务器重新设置过，否则请选“取消”。怎样自己核对第一张证书，写在\partref{security}{安全}这一部分。
+
+\section{圆形按钮}
+按它，或者按 Ctrl+Alt+0（用左边的 Alt），就会打开一个面板：
+
+\begin{tabularx}{\linewidth}{@{}P{30mm}L@{}}\toprule
+\textbf{面板里} & \textbf{作用} \\\midrule
+屏幕 & 全屏或窗口；看对方的哪一块屏幕 \\
+画面 & “适应窗口”，或“实际大小” \\
+编解码器 & 用哪种视频编码、哪种色彩、多少位深；以及现在正在使用什么 \\
+声音、麦克风 & 开或关 \\
+设备 & 每个摄像头，以及服务器允许的 USB 设备 \\
+实时统计 & 每秒画面数、数据量、延迟 \\
+此按钮 & 放在左侧或右侧，或者隐藏。隐藏后 Ctrl+Alt+0 仍能打开面板 \\
+断开连接 & 结束连接，不结束桌面 \\\bottomrule
+\end{tabularx}
+
+\section{画面更清晰，或更省流量}
+一开始让编解码器保持“自动”。之后可以在面板的“编解码器”里改：
+\begin{itemize}
+\item \textbf{彩色文字发虚：}把色彩选为 4:4:4。每个像素都保留自己的颜色，但数据更多。
+\item \textbf{线路慢：}选 4:2:0。
+\item \textbf{渐变处出现条纹：}把位深选为 10 位。
+\end{itemize}
+改动马上生效，只对这次连接有效。“为此计算机保留”会让以后的连接也这样。如果服务器发不出你选的格式，画面保持原样，面板会说明。
+
+\section{两台电脑共用什么}
+有三种很不同的方式，知道自己用的是哪一种会很有帮助：
+\begin{itemize}
+\item \textbf{传过去的是一份副本。}剪贴板和文件。之后两台电脑各有一份。
+\item \textbf{传过去的是设备听到或看到的内容。}声音、麦克风和摄像头。设备留在你的电脑上，那台电脑得到一个替身：名为 “Microphone of the remote client” 的麦克风，和名为 “FreeRDP Camera” 的摄像头；Windows 还会加上 “(Windows Virtual Camera)”。
+\item \textbf{借出去的是设备本身。}USB。设备会从你的电脑上消失，直到你收回它；那台电脑需要有它的驱动。
+\end{itemize}
+所以，网络摄像头和耳机请用摄像头、麦克风和声音的开关。USB 留给没有专门开关的设备。
+
+\begin{tabularx}{\linewidth}{@{}P{25mm}P{16mm}LLP{20mm}@{}}\toprule
+ & \textbf{一开始} & \textbf{Linux 服务器} & \textbf{Windows 服务器} & \textbf{Mac 服务器} \\\midrule
+复制文字 & 开 & GNOME、\allowbreak{}Plasma、\allowbreak{}sway；X11 还不行 & 可以 & 还不行 \\
+复制文件和图片 & 开 & GNOME、\allowbreak{}Plasma、\allowbreak{}sway；X11 还不行 & 还不行 & 还不行 \\
+共享文件夹 & 无 & 可以 & 还不行 & 还不行 \\
+声音 & 开 & 可以 & 可以 & 可以 \\
+麦克风 & 关 & 可以 & 还不行 & 还不行 \\
+摄像头 & 关 & 先用 \code{-{}-enable-camera} & Windows 11 和 Server 2025 & 还不行 \\
+USB（预览） & 关 & \code{-{}-enable-usb} 里列出的设备 & 还不行 & 还不行 \\
+\bottomrule
+\end{tabularx}
+
+这两个 \code{-{}-enable} 选项写在服务器的 \code{install} 后面，见\partref{admin}{管理员}这一部分。
+
+\textbf{复制。}在一边复制，在另一边粘贴，就像在一台电脑上。在浏览器里，以及 Linux 和 Mac 上的应用里，文件两个方向都可以。Windows 上的应用可以复制文字和图片；要传文件，请用共享文件夹。在浏览器里，把文件拖到网页上，或者按“文件”，然后在会话里粘贴。
+
+\textbf{共享文件夹。}在应用里，连接之前在“设备”中选择。它们出现在 \code{\textasciitilde/\allowbreak RemoteDrives}。这不是副本：那边的程序读取和修改的就是你自己的文件，所以请共享一个小文件夹，不要共享整个主目录。
+
+\textbf{打开声音、麦克风和摄像头。}在应用里：连接前用“设备”标签页，会话中用圆形按钮。在浏览器里：连接前用“会话设置”，会话中用工具栏上的“设备”；浏览器还会再问你一次。在你打开之前，没有人能听到或看到你；而且只有那边的程序正在使用时，摄像头才会运行。
+
+\textbf{看影片。}影片作为画面的一部分传送，声音在旁边一起走。4:2:0 就够了。线路中断之后，声音会跳过错过的部分，重新和画面对上。
+
+\textbf{视频通话。}在通话程序里选择上面那两个替身。请戴耳机，不然对方可能听到自己的声音。如果通话程序也能在你自己的电脑上运行，就在自己的电脑上用：路更短，画面更好。
+
+\textbf{USB。}在 Linux 上的应用里，会话中就可以切换设备；在 Windows 和 Mac 上，请在连接之前选好。浏览器可以借出串口适配器、开发板和打印机，也要在连接之前选；U 盘、键盘和网络摄像头不行。收回 U 盘之前，请先在远程电脑上弹出。我们还很少用真实的设备试过 USB。
+
+\section{按键}
+\begin{tabularx}{\linewidth}{@{}P{42mm}L@{}}\toprule
+\textbf{按键} & \textbf{结果} \\\midrule
+Ctrl+Alt+0 & 打开或关闭面板 \\
+Alt+Shift+Enter & 全屏，再按一次返回 \\
+Alt+Shift+G & 会话接管键盘和鼠标，Alt+Tab 也会发到那边 \\
+单独按下并松开 Ctrl+Alt & 键盘和鼠标回到你这边 \\\bottomrule
+\end{tabularx}
+
+在 Mac 上，Option 就是 Alt。中文、日文等输入法：请使用远程桌面上的输入法，应用只发送原始按键。
+
+\section{用编号连接：通过你自己的 hub}
+有了 hub，你不需要知道地址。管理 hub 的人会给你一行文字，只能用一次，10 分钟内有效。在应用的窗口里：
+\begin{enumerate}
+\item 按“新建”，选“加入 hub…”，粘贴那一行。如果应用问 hub 的地址，就输入它。
+\item 你的电脑现在列在“你的 hub”下面，在线或离线。点一台，输入用户名，按“连接”。
+\item 第一次，应用会显示那台电脑的密钥。只有当它和那台电脑上 \code{hub join} 显示的密钥一样时，才按“是，连接”。随后它会询问服务器的证书，那是另一把密钥。
+\end{enumerate}
+按“保存”可以留住这个连接。在终端里也一样：
+\begin{cmd}
+# 只需一次
+uvx rdp-kit-client hub join <hub> <code>
+# 你的电脑，以及哪些在线
+uvx rdp-kit-client hub list
+uvx rdp-kit-client hub connect <ID or name>
+\end{cmd}
+用浏览器时，你得到的是一个链接：打开它，按“加入”，选择电脑；关于密钥的问题是一样的。这些都是预览版。应用的窗口我们在 Linux 上试过，还没有在 Windows 和 Mac 上试过。
+
+\section{出问题时}
+\begin{tabularx}{\linewidth}{@{}P{40mm}L@{}}\toprule
+\textbf{你看到的} & \textbf{怎么办} \\\midrule
+没有应答 & SSH 窗口还开着吗？端口对吗：通过隧道是 13388，直接连接是 3388？在服务器上，\code{uvx rdp-kit-server doctor} 会说明哪里有问题。 \\
+“The connection transport layer failed” & 那台电脑上可能没有你正在运行的桌面。在那里先登录一次桌面，或者让服务器启动一个（\code{-{}-mode headless}）。 \\
+密码被拒绝 & 要用的是你在那台电脑上的账户名和密码。在连接里改正，然后再按“连接”。 \\
+浏览器链接没有反应 & 请用 Chrome，并按“允许”。输入 SSH 那一行的终端还开着吗？不用 SSH 时，必须能通过 UDP 直接到达服务器。 \\
+慢，或者一跳一跳 & 看“实时统计”；选 4:2:0；线路很远时，请在服务器上打开 QUIC。 \\
+鼠标离不开窗口 & 同时按下 Ctrl 和 Alt，然后松开。 \\\bottomrule
+\end{tabularx}
+
+如果还是不行，请告诉我们：\url{https://github.com/congzhangzh/rdp-release-kit/issues}。请写明你做了什么、看到了什么，以及“关于”里的版本号。附上日志之前，请去掉名字和地址。
+
+\section{更新与删除}
+\begin{cmd}
+# 最新版本
+uvx rdp-kit-client@latest
+# 先运行它，如果你加入过 hub
+uvx rdp-kit-client hub leave
+# 如果你安装过它
+uv tool uninstall rdp-kit-client
+\end{cmd}
+在应用里，“关于”有“检查更新”和“现在更新”。没有任何东西会自动更新。保存的连接留在 \code{\textasciitilde/.config/\allowbreak rdp-kit-client}（Linux）、\allowbreak\code{\textasciitilde/Library/\allowbreak Application Support/\allowbreak rdp-kit-client}（Mac）或\allowbreak{} \code{\%APPDATA\%\textbackslash\allowbreak rdp-kit-client}（Windows），直到你删除它们；应用里的“忘记”会删除保存的密码。

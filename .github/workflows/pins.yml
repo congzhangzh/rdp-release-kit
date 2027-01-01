@@ -6,9 +6,9 @@ name: pins
 on:
   push:
     branches: [main]
-    paths: ['README.md', 'pins.notes', 'sources.lock', 'build/pins-table.sh', 'build/release-notes.sh', '.github/workflows/pins.yml']
+    paths: ['docs/build.md', 'pins.notes', 'sources.lock', 'build/pins-table.sh', 'build/release-notes.sh', '.github/workflows/pins.yml']
   pull_request:
-    paths: ['README.md', 'pins.notes', 'sources.lock', 'build/pins-table.sh', 'build/release-notes.sh', '.github/workflows/pins.yml']
+    paths: ['docs/build.md', 'pins.notes', 'sources.lock', 'build/pins-table.sh', 'build/release-notes.sh', '.github/workflows/pins.yml']
 
 permissions:
   contents: read
@@ -19,6 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: The README's pins tables are current
-        run: build/pins-table.sh --check README.md
+        run: build/pins-table.sh --check docs/build.md
       - name: The release notes come out
         run: build/release-notes.sh "check" > /dev/null

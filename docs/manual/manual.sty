@@ -1,0 +1,99 @@
+% The booklet's look: A5, one for all four languages. LuaLaTeX only.
+\RequirePackage{fontspec}
+\RequirePackage[a5paper,margin=14mm,top=18mm,bottom=17mm,headsep=5mm,footskip=9mm]{geometry}
+\RequirePackage{xcolor,tabularx,booktabs,enumitem,fancyvrb,array,adjustbox,graphicx}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{tikz}\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\RequirePackage{scrlayer-scrpage,etoolbox}
+\RequirePackage[hidelinks,unicode,bookmarksnumbered,bookmarksopen,bookmarksopenlevel=0]{hyperref}\RequirePackage{xurl}
+\definecolor{ink}{HTML}{1D2B3A}\definecolor{deep}{HTML}{0B5C7A}\definecolor{soft}{HTML}{EAF3F6}
+\definecolor{warn}{HTML}{9A4A00}\definecolor{warnsoft}{HTML}{FCF1E4}\definecolor{line}{HTML}{9FB4BF}
+\color{ink}
+\input{version.tex}
+\newcommand{\latin}{\setmainfont{TeX Gyre Pagella}\setsansfont{TeX Gyre Heros}}
+\newcommand{\cjk}[1]{\setmainfont{Noto Sans CJK #1}[BoldFont={Noto Sans CJK #1 Bold}]\setsansfont{Noto Sans CJK #1}[BoldFont={Noto Sans CJK #1 Bold}]}
+\directlua{luaotfload.add_fallback("cjkmono",{"Noto Sans CJK SC:mode=node;"})luaotfload.add_fallback("cjkmonojp",{"Noto Sans CJK JP:mode=node;"})}
+\newcommand{\monofont}[1]{\setmonofont{DejaVu Sans Mono}[Scale=0.80,RawFeature={fallback=#1}]}\monofont{cjkmono}
+\providecommand{\NoAutoSpacing}{}
+\newcommand{\code}[1]{{\ttfamily\NoAutoSpacing #1}}
+\setkomafont{disposition}{\sffamily\bfseries\color{deep}}
+\setkomafont{section}{\large}\setkomafont{subsection}{\normalsize}
+\emergencystretch=2.5em\raggedbottom
+\newcommand{\cjklines}{\tolerance=9999\emergencystretch=8em}% a command next to CJK text offers few places to break
+\RequirePackage{needspace}\pretocmd{\section}{\Needspace{9\baselineskip}}{}{\PackageError{manual}{section}{}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt plus 1pt}
+\setlist{itemsep=2pt,parsep=1pt,topsep=3pt,leftmargin=1.4em}
+\RedeclareSectionCommand[beforeskip=11pt plus 3pt,afterskip=3pt]{section}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{\dimexpr#1*74/100\relax}}% widths are written for A4
+\AtBeginEnvironment{tabularx}{\footnotesize\setlength{\tabcolsep}{4pt}}
+\DefineVerbatimEnvironment{cmd}{Verbatim}{frame=leftline,framerule=1.6pt,rulecolor=\color{deep},framesep=8pt,fontsize=\normalsize}
+\newtcolorbox{keep}[1]{breakable=false,colback=soft,colframe=deep,coltitle=white,fonttitle=\sffamily\bfseries,title={#1},boxrule=0.6pt,arc=2pt,left=8pt,right=8pt}
+\newtcolorbox{care}[1]{breakable=false,colback=warnsoft,colframe=warn,coltitle=white,fonttitle=\sffamily\bfseries,title={#1},boxrule=0.6pt,arc=2pt,left=8pt,right=8pt}
+% the booklet: cover, contents, and one opening for each part
+\renewcommand{\thesection}{\thechapter.\arabic{section}}
+\newcommand{\partref}[2]{\hyperlink{part:#1}{\textcolor{deep}{\sffamily\bfseries #2}}}
+\newcommand{\booktitle}{}
+% 1 title, 2 "the manual", 3 opening line, 4 the four parts, 5 release line, 6 motto; logo.png
+\newcommand{\cover}[6]{\renewcommand{\booktitle}{#1}%
+  \hypersetup{pdftitle={#1: #2},pdfauthor={},pdfcreator={},pdfproducer={},pdfpagemode=UseOutlines}\pdfbookmark[0]{#1}{cover}%
+  \clearpairofpagestyles\ihead{\sffamily\footnotesize\booktitle}\ohead{\sffamily\footnotesize\leftmark}\ofoot{\sffamily\footnotesize\thepage}\ifoot{\sffamily\footnotesize\color{warn}\kitstate}%
+  \KOMAoptions{headsepline=0.4pt}\pagestyle{scrheadings}\thispagestyle{empty}%
+  \begin{tikzpicture}[remember picture,overlay,shift={(current page.south west)}]
+    \fill[deep](0,0)rectangle(148mm,210mm);\fill[ink](0,0)rectangle(148mm,46mm);
+    \begin{scope}[yshift=-7mm]
+    \begin{scope}[white,line width=1.4pt]
+      \draw[fill=deep!80!white,rounded corners=3pt](16mm,118mm)rectangle(58mm,145mm);\draw(37mm,118mm)--(37mm,112mm)(28mm,112mm)--(46mm,112mm);
+      \draw[fill=deep!80!white,rounded corners=3pt](90mm,118mm)rectangle(132mm,145mm);\draw(111mm,118mm)--(111mm,112mm)(102mm,112mm)--(120mm,112mm);
+    \end{scope}
+    \draw[line width=9pt,white!30!deep](58.3mm,131.5mm)--(89.7mm,131.5mm);\draw[white,line width=1.4pt,{Stealth[length=2.8mm]}-{Stealth[length=2.8mm]}](60mm,131.5mm)--(88mm,131.5mm);
+    \foreach \x in {16,90}{\fill[white,opacity=.22](\x mm+4mm,124mm)rectangle(\x mm+24mm,139mm);\fill[white,opacity=.38](\x mm+14mm,121.5mm)rectangle(\x mm+36mm,133mm);}
+    \fill[white](58mm,137mm)circle(2mm);\fill[deep](58mm,137mm)circle(.9mm);
+    \end{scope}
+    \node[anchor=north west,text=white,font=\sffamily\bfseries\fontsize{29}{35}\selectfont,inner sep=0](t) at (16mm,176mm){#1};
+    \node[anchor=north west,inner sep=0] at (16mm,197mm){\includegraphics[width=16mm]{logo.png}};
+    \node[anchor=north west,text=white,font=\sffamily\bfseries\Large,inner sep=0,text width=116mm,align=flush left](m) at (16mm,92mm){#6};
+    \node[anchor=north west,text=white,font=\sffamily\LARGE,inner sep=0] at ([yshift=-3.5mm]t.south west){#2};
+    \node[anchor=north west,text=white,font=\sffamily\large,inner sep=0,text width=100mm,align=flush left] at ([yshift=-4mm]m.south west){#3};
+    \node[anchor=west,text=white,font=\sffamily\normalsize,inner sep=0,text width=116mm,align=flush left] at (16mm,29mm){#4};
+    \node[anchor=west,text=white!65!ink,font=\sffamily\footnotesize,inner sep=0] at (16mm,15mm){#5};
+  \end{tikzpicture}\clearpage}
+% 1 key, 2 name, 3 what is in it; #4 "Part" comes from \partword
+\newcommand{\partword}[1]{Part #1}
+\newcommand{\opening}[3]{\clearpage\refstepcounter{chapter}\setcounter{section}{0}\hypertarget{part:#1}{}%
+  \addcontentsline{toc}{chapter}{\protect\numberline{\thechapter}#2}\markboth{#2}{#2}\thispagestyle{plain.scrheadings}%
+  \begin{tikzpicture}[remember picture,overlay]\fill[deep](current page.north west)rectangle([yshift=-46mm]current page.north east);
+    \node[anchor=north west,text=white!70!deep,font=\sffamily\small,inner sep=0] at ([xshift=14mm,yshift=-12mm]current page.north west){\partword{\thechapter}};
+    \node[anchor=north west,text=white,font=\sffamily\bfseries\fontsize{24}{28}\selectfont,inner sep=0] at ([xshift=14mm,yshift=-18.5mm]current page.north west){#2};
+    \node[anchor=north west,text=white,font=\sffamily\small,inner sep=0,text width=118mm,align=flush left] at ([xshift=14mm,yshift=-31.5mm]current page.north west){#3};
+  \end{tikzpicture}\vspace*{27mm}\par}
+\newcommand{\inside}[1]{\markboth{#1}{#1}\thispagestyle{plain.scrheadings}\pdfbookmark[0]{#1}{toc}{\sffamily\bfseries\color{deep}\LARGE #1\par}\vspace{2mm}{\small\linespread{.83}\selectfont\setlength{\parskip}{0pt}\csname @starttoc\endcsname{toc}}}
+\setcounter{tocdepth}{1}\DeclareTOCStyleEntry[beforeskip=5pt,entryformat=\sffamily\bfseries\color{deep},pagenumberformat=\sffamily\bfseries\color{deep}]{chapter}{chapter}
+\DeclareTOCStyleEntry[beforeskip=0pt,indent=1.5em,numwidth=2.6em]{tocline}{section}
+\tikzset{pc/.style={draw=line,fill=soft,rounded corners=3pt,inner sep=9pt},
+  prog/.style={draw=deep,fill=white,rounded corners=2pt,minimum height=9mm,align=center,font=\sffamily\small,inner xsep=6pt},
+  lab/.style={font=\sffamily\small\bfseries,text=deep},note/.style={font=\sffamily\footnotesize,align=center},
+  way/.style={-{Stealth[length=2.6mm]},thick,draw=deep},tube/.style={line width=7pt,draw=deep!22}}
+% 1 your computer, 2 app, 3 tunnel, 4 server's computer, 5 our server, 6 other computers, 7 no way in
+\newcommand{\drawTunnel}[7]{\begin{center}\begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+  \node[prog](a){#2};\node[prog,right=42mm of a](s){#5\\\footnotesize\ttfamily 127.0.0.1:3388};
+  \begin{scope}[on background layer]\node[pc,fit=(a),label={[lab]above:#1}]{};\node[pc,fit=(s),label={[lab]above:#4}](sb){};\end{scope}
+  \draw[tube](a.east)--(s.west);\draw[way](a.east)--node[note,above=5pt]{#3}(s.west);
+  \node[note,below=13mm of s,xshift=-38mm](o){#6};\draw[-,thick,draw=warn,dashed](o.east)--node[note,right=5pt,pos=.35,text=warn]{#7}($(sb.south west)+(0,2mm)$);
+\end{tikzpicture}\end{adjustbox}\end{center}}
+\usetikzlibrary{calc}
+% 1 client, 2 first packet, 3 session manager, 4 root, 5 shadow server, 6 as the user, 7 login here, 8 hands on
+\newcommand{\drawRights}[8]{\begin{center}\begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+  \node[prog](c){#1};\node[prog,right=26mm of c,draw=warn](m){#3\\\footnotesize #4};\node[prog,right=20mm of m](s){#5\\\footnotesize #6};
+  \draw[way](c)--node[note,above]{#2}(m);\draw[way](m)--node[note,above]{#8}(s);
+  \node[note,below=2mm of s,text=deep]{#7};
+\end{tikzpicture}\end{adjustbox}\end{center}}
+% 1 app, 2 hub, 3 computer, 4 sealed, 5 the hub sees, 6 direct line
+\newcommand{\drawHub}[6]{\begin{center}\begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+  \node[prog](a){#1};\node[prog,right=17mm of a,yshift=13mm,draw=warn](h){#2};\node[prog,right=17mm of h,yshift=-13mm](s){#3};
+  \draw[tube](a.north)|-(h.west);\draw[tube](h.east)-|(s.north);
+  \draw[thick,draw=deep](a.north)|-node[note,above=5pt,pos=0.72]{#4}(h.west);\draw[way](h.east)-|node[note,above=5pt,pos=0.28]{#4}(s.north);
+  \node[note,above=2mm of h,text=warn]{#5};
+  \draw[tube](a.east)--(s.west);\draw[way](a.east)--node[note,below=5pt]{#6}(s.west);
+\end{tikzpicture}\end{adjustbox}\end{center}}
