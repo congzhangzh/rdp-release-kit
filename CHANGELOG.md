@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** RDP Kit Client 20270101.3, the connection window in the client downloads: your hub in the window.
 - **The Linux server archive carries `bin/freerdp-web-gateway`** (`-DWITH_WEB_GATEWAY=ON`): a browser on another computer
   reaches the server with one SSH line, without websockify. The build checks that it is there, runs and needs only
   glibc 2.34; `test/linux-host/inside.sh` checks who it lets in. `rdp-kit-server install` runs it. It needs a FreeRDP
