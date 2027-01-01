@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** RDP Kit Client 20270101.1, the connection window in the client downloads: HEVC 4:4:4 first where both computers can
+  do it in hardware, and the session hub's commands for a Mac and Windows.
 - **Pins:** freerdp-web 20270101.1 (the session hub is no longer for Linux apps only).
 - **20270101.1: the session hub from a Mac and Windows, and with several users QUIC from the first connection after a logout.**
 - **Pins:** freerdp-web 20261231.4 (your computers in the browser, through your own session hub).
