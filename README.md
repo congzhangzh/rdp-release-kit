@@ -429,7 +429,7 @@ through a WebSocket gateway, best in one step over SSH with websockify on
 the server (nothing to install on your computer but ssh):
 
 ```sh
-ssh -tt -L 127.0.0.1:3390:127.0.0.1:3390 user@server websockify 127.0.0.1:3390 127.0.0.1:3389
+ssh -tt -L 127.0.0.1:3390:127.0.0.1:3391 user@server websockify 127.0.0.1:3391 127.0.0.1:3389
 ```
 
 then connect the page to `127.0.0.1:3390`. For the kit's shadow server, use 3388
