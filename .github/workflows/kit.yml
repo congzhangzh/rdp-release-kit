@@ -1415,6 +1415,58 @@ jobs:
     env: *hevc-h2a-env
     steps: *hevc-h2a-steps
 
+  # FreeRDP's whole unit test suite (ctest): WinPR, core, login, QUIC, the client, the shadow server's
+  # session manager, the session hub. The builds, and the list of what may not run here with the
+  # reasons: test/freerdp-unit.sh. The HEVC jobs above stay: they build with and without WITH_GFX_AZURE
+  # and with x265, and read the log for the decoder and encoder that really ran.
+  freerdp-unit-tests:
+    needs: [releases]
+    if: needs.releases.outputs.scope == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: FreeRDP, the pinned commit (sources.lock)
+        run: |
+          mkdir -p logs
+          read -r _ _ url sha < <(awk '$1 == "freerdp_linux_host"' sources.lock)
+          git init -q freerdp
+          git -C freerdp fetch -q --depth 1 "${url#git+}" "$sha"
+          git -C freerdp checkout -q FETCH_HEAD
+          git -C freerdp rev-parse HEAD | tee logs/freerdp-commit.txt
+          [ "$(git -C freerdp rev-parse HEAD)" = "$sha" ]
+      - name: Ubuntu's packages
+        run: |
+          sudo apt-get update -q
+          # shellcheck disable=SC2046,SC2024  # one package per word; the log is ours
+          sudo apt-get install -y -q --no-install-recommends $(test/freerdp-unit.sh --packages) > logs/apt.log 2>&1
+      # OpenSSL, ngtcp2, SDL3 and the codecs, built; one whose pin moved is built again (build/lib.sh's stamps)
+      - name: Cache the libraries
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/rdp-release-kit/unit/deps
+            ~/.cache/rdp-release-kit/unit/stamp
+          key: unit-libraries-${{ runner.arch }}-${{ hashFiles('sources.lock', 'build/patches/**') }}
+          restore-keys: unit-libraries-${{ runner.arch }}-
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache
+          key: ccache-unit-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: ccache-unit-${{ runner.arch }}-
+      - name: Build and test
+        env:
+          CCACHE_MAXSIZE: 1G
+          LOGS: logs
+        run: CCACHE_DIR=$HOME/.cache/rdp-release-kit/ccache test/freerdp-unit.sh freerdp
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: freerdp-unit-tests
+          path: logs
+          retention-days: 7
+
   # The camera on Linux (test/linux-camera/), the client's and the host's: a CI-only client for
   # the H.264 case, never shipped: xfreerdp with the rdpecam GStreamer backend, built natively
   # from the Linux host's FreeRDP commit (sources.lock) against Ubuntu's packages, whose FFmpeg
