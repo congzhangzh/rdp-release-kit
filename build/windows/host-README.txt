@@ -11,7 +11,8 @@ start sessions of its own. The picture is encoded in AV1.
   freerdp-shadow-service.exe   runs the shadow server as a Windows service
   freerdp-shadow-cli.exe       the shadow server itself
   freerdp-session-hub.exe      reach this PC by an ID through a hub of your own (a
-                               preview); rdp-kit-server hub join sets it up
+                               preview); rdp-kit-server hub join sets it up. This
+                               PC can be that hub too: rdp-kit-server hub install
   winpr-hash.exe               a line of a SAM file (only for passwords that
                                are not Windows accounts, see below)
 
