@@ -28,6 +28,7 @@ DAEMON = Path("/Library/LaunchDaemons/io.github.congzhangzh.freerdp-shadow.daemo
 ACCOUNT = "_rdpkithub"
 ENV = {**os.environ, "PYTHONUTF8": "1", "NO_COLOR": "1"}
 EIGHT = {f"127.77.0.{n}" for n in range(1, 9)}
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a runner's own is not
 failed = 0
 started = []
 

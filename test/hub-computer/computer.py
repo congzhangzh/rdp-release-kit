@@ -23,6 +23,7 @@ DATA = HUB / "data"
 SERVICE = "rdp-kit-hub"
 USER, PASSWORD = "kit", "Shadow-7" + os.urandom(6).hex()
 ENV = {**os.environ, "PYTHONUTF8": "1", "NO_COLOR": "1"}
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a runner's own is not
 failed = 0
 
 
