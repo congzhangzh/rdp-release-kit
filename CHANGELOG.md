@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20270101.6 (numbers can be found in the Japanese and Chinese manual).
+- **20270101.6: the same FreeRDP; numbers can be found in the Japanese and Chinese manual.**
 - **A search for a number finds it in the Japanese and Chinese manual.** LaTeX took their text for Latin, and for Latin the font swaps its
   digits for other shapes, which a PDF's text calls full-width: a search for 3388 found half of its places. `manual.sty` names the script and
   the language now, and `build.sh` fails when a full-width digit stands in a PDF's text. The pages look the same.
@@ -143,6 +145,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20270101.3 for the apps and the three servers (20270101.2 + 11).
 - **Pins:** FreeRDP 20270101.4 for the apps and the three servers (20270101.3 + 7).
 - **Pins:** FreeRDP 20270101.5 for the apps and the three servers (20270101.4 + 0).
+- **Pins:** FreeRDP 20270101.6 for the apps and the three servers (20270101.5 + 0).
 
 ## 2026-12-24
 
