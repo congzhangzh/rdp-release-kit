@@ -96,8 +96,8 @@ def rules():
 def main():
     side = Side(SIDE)
     section("the desktop server of this computer")
-    word = f"(ConvertTo-SecureString '{PASSWORD}' -AsPlainText -Force)"
-    ps(f"if (Get-LocalUser {USER} -ErrorAction SilentlyContinue) {{ Set-LocalUser {USER} -Password {word} }} else {{ New-LocalUser {USER} -Password {word} }}")
+    secret = f"(ConvertTo-SecureString '{PASSWORD}' -AsPlainText -Force)"
+    ps(f"if (Get-LocalUser {USER} -ErrorAction SilentlyContinue) {{ Set-LocalUser {USER} -Password {secret} }} else {{ New-LocalUser {USER} -Password {secret} }}")
     code, said = tool("install")
     if not check("install", code == 0, short(said)):
         return
@@ -165,7 +165,7 @@ def main():
           not re.search(r"S-1-5-(80-[\d-]{20,}|32-545|11) .*(Full|Modify|Write)", who), who.replace("\n", "; "))
     who = sh("icacls.exe", str(DATA))[1]
     info(who.replace("\n", "; "))
-    info("another user: " + ps(f"New-LocalUser another -Password {word} | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member another; "
+    info("another user: " + ps(f"New-LocalUser another -Password {secret} | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member another; "
                                "(Get-LocalUser another).Enabled"))
     seen = as_another(f'whoami & dir /b "{OPT}" & dir /b "{DATA}" & type "{DATA}\\line.key" & type "{DATA}\\devices"')
     check("another person here sees the folder, and gets neither into it nor at the key",

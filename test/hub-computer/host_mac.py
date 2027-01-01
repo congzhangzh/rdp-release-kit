@@ -67,7 +67,18 @@ def accounts():
 
 
 def allowed():
-    return "permitted" in sh("sudo", FIREWALL, "--getappblocked", str(PROGRAM))[1].lower()
+    """in the firewall's own list; --getappblocked says "permitted" of a program that isn't there too"""
+    return bool(re.match(r"\s*\(\s*allow", sh("sudo", FIREWALL, "--listapps")[1].partition(str(PROGRAM))[2], re.IGNORECASE))
+
+
+def firewall_says(when):
+    """macOS' own words, for the one who reads this"""
+    for who in ([], ["sudo"]):
+        code, said = sh(*who, FIREWALL, "--listapps")
+        where = said.find(str(PROGRAM))
+        info(f"{when}, the list{' for root' if who else ''}: exit {code}, {len(said.splitlines())} lines, "
+             f"{'ours: ' + repr(said[where - 6:where + len(str(PROGRAM)) + 60]) if where >= 0 else 'not ours: ' + repr(said[:160])}")
+    info(f"{when}, --getappblocked: {sh(FIREWALL, '--getappblocked', str(PROGRAM))}")
 
 
 def desktop():
@@ -141,7 +152,7 @@ def main():
     check("its folder, key and list are its own only", len(re.findall(rf"^[d-]rw[x-]------ {ACCOUNT} ", rights, re.M)) == 3, rights)
     rights = sh("stat", "-f", "%Sp %Su %Sg %N", str(OPT), str(PROGRAM))[1]
     check("its program is root's, and only root changes it", len(re.findall(r"^[d-]rwx.-..-. root ", rights, re.M)) == 2, rights)
-    seen = sh("sudo", "-u", "nobody", "/bin/sh", "-c", f"ls '{OPT}'; ls '{DATA}'; cat '{DATA}/line.key'")[1]
+    seen = sh("sudo", "-u", "nobody", "/bin/sh", "-c", f"ls '{OPT}'; ls '{DATA}'; cat '{DATA}/line.key'", cwd="/")[1]
     check("another person here sees the folder, and gets neither into it nor at the key",
           re.search(r"^data$", seen, re.M) and seen.count("Permission denied") == 2 and "PRIVATE" not in seen, seen.replace("\n", "; "))
     code, said2 = sh("codesign", "--verify", "--strict", "--verbose=2", str(PROGRAM))
@@ -154,11 +165,13 @@ def main():
     before = sh("sudo", FIREWALL, "--getglobalstate")[1]
     info(f"before: {before}")
     sh("sudo", FIREWALL, "--setglobalstate", "on")
+    firewall_says("on, nothing opened")
     code, said2 = tool("hub", "status")
     check("on, and nothing opened: status says so", "nothing was opened in it" in said2 and not allowed(), short(said2, 6))
     was = pid()
     code, said2 = tool("hub", "install", "--open-firewall")
     check("--open-firewall: the hub's program is let in, and it says so", code == 0 and allowed() and "now lets other devices in" in said2, short(said2, 6))
+    firewall_says("opened")
     check("and the hub did not start again for it", pid() == was)
     check("status no longer says it", "nothing was opened in it" not in tool("hub", "status")[1])
 
@@ -221,9 +234,14 @@ def main():
     files = sh("sudo", "ls", "-ln", str(DATA))[1]
     check("uninstall: no daemon, no account, no group, no rule", code == 0 and not left() and os.listdir(OPT) == ["data"], f"{left()} {os.listdir(OPT)} {short(said2)}")
     check("key and list stay, root's", all(re.search(rf"^-rw------- +1 0 .* {n}$", files, re.M) for n in ("line.key", "line.crt", "devices")), files)
+    firewall_says("after uninstall")
     was = known()
     code, said2 = tool("hub", "install")
-    check("installed again: the computer needs no new code", code == 0 and until(lambda: known() > was, 90), short(said2))
+    check("installed again, not opened: it says so", code == 0 and "nothing was opened in it" in said2, short(said2, 12))
+    info(f"and the firewall keeps even this Mac itself out: {not until(lambda: known() > was, 45)}")
+    was = known()
+    code, said2 = tool("hub", "install", "--open-firewall")
+    check("opened: the computer is back, and needs no new code", code == 0 and until(lambda: known() > was, 90), short(said2))
     code, said2 = tool("uninstall")
     check("the desktop server's uninstall leaves the hub", code == 0 and pid() and not BUNDLED.exists(), short(said2))
     code, said2 = sh("sudo", PYTHON, "-m", "rdp_kit_server", "_hub", "service", "uninstall", "--drop")

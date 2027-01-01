@@ -38,8 +38,8 @@ def until(true, seconds):
     return False
 
 
-def sh(*command, seconds=300):
-    done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", timeout=seconds, env=ENV,
+def sh(*command, seconds=300, cwd=None):
+    done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", timeout=seconds, env=ENV, cwd=cwd,
                           stdin=subprocess.DEVNULL)
     return done.returncode, (done.stdout + done.stderr).strip()
 

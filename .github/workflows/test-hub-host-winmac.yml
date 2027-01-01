@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  SERVER: 7574b66e8893f44b37b9478baa35c2c0c5e3b3ea  # rdp-kit-server, the commit the wheel is made of
+  SERVER: 8228196d47882258cdefcab9c33e3ffda15f9201  # rdp-kit-server, the commit the wheel is made of
   SIDE: 20261231.4  # the kit release whose hub runs on Linux
   APP: 20261231.4  # the released app, on Linux
   APP_MAC: 78316119f5106446f4a080110c18517ac72397a2  # and on the Mac: rdp-kit-client, the first with the hub there
