@@ -14,15 +14,17 @@
 # never leaves a demo without its recorder.
 set -euo pipefail
 dir=${1:?usage: ci-ffmpeg.sh <dir>}
-# the pin: BtbN's autobuild of 2026-12-03 (FFmpeg n8.1.4); bump both lines together
-pin=autobuild-2026-12-03-12-48
+# the pin: BtbN's autobuild of 2026-12-31 (FFmpeg n8.1.4 + 54), the last one of its month: BtbN deletes the
+# others after about two weeks (2026-12-03's was gone on 2027-01-01, and "latest" was missing for the hour
+# of its rebuild: six demos of round 53143595481). Bump all lines together, to a last one again
+pin=autobuild-2026-12-31-12-43
 case "$(uname -s)-$(uname -m)" in
     Linux-x86_64) arch=linux64
-        pinned=ffmpeg-n8.1.4-linux64-gpl-8.1.tar.xz
-        pinned_sha=e832b4561680cc0980dbeac8f02c6dcdb5a1a5f97ae8f9ea689df280603bc826 ;;
+        pinned=ffmpeg-n8.1.4-54-gc9f829d653-linux64-gpl-8.1.tar.xz
+        pinned_sha=6c59f665cfd0ecb0c02bb6946464ce1f8b197899480c6de2a39073e5346a1832 ;;
     Linux-aarch64) arch=linuxarm64
-        pinned=ffmpeg-n8.1.4-linuxarm64-gpl-8.1.tar.xz
-        pinned_sha=cd6d28ecf02a2d031d1f303853a3542c88374ce2d35bd3c00c97929bd23ea5b2 ;;
+        pinned=ffmpeg-n8.1.4-54-gc9f829d653-linuxarm64-gpl-8.1.tar.xz
+        pinned_sha=90625b09cee8947ccaa2c636c58043b66bf3159743c33f56fe140a65ac1665a5 ;;
     *) echo "::error::ci-ffmpeg: no static build for $(uname -sm)" >&2; exit 1 ;;
 esac
 releases=https://github.com/BtbN/FFmpeg-Builds/releases/download

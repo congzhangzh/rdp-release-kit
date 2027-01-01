@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **The demos' recorder:** `build/ci-ffmpeg.sh` takes BtbN's build of 2026-12-31 (FFmpeg n8.1.4 + 54), the last one of its month, which BtbN
+  keeps; the one of 2026-12-03 was deleted.
 - **Pins:** freerdp-web 20270101.6 (numbers can be found in the Japanese and Chinese manual).
 - **20270101.6: the same FreeRDP; numbers can be found in the Japanese and Chinese manual.**
 - **A search for a number finds it in the Japanese and Chinese manual.** LaTeX took their text for Latin, and for Latin the font swaps its
