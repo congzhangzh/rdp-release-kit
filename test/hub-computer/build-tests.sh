@@ -24,7 +24,7 @@ if [ "$1" = windows ]; then
         cp /b/Test*.exe /out/; chmod a+rw /out/*'
 else
     WORK=$CACHE/macos-arm64
-    PKG_CONFIG_LIBDIR=$WORK/deps/lib/pkgconfig cmake -G Ninja -S "$WORK/src/freerdp/session-hub" -B "$OUT/build" \
+    PKG_CONFIG_LIBDIR=$WORK/deps/lib/pkgconfig cmake -G Ninja -S "$WORK/src/freerdp_mac_host/session-hub" -B "$OUT/build" \
         -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DOPENSSL_ROOT_DIR="$WORK/deps" -DOPENSSL_USE_STATIC_LIBS=ON
     ninja -C "$OUT/build" | tail -1
     cp "$OUT"/build/Test* "$OUT/" 2> /dev/null || true

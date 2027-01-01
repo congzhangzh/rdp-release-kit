@@ -1,8 +1,8 @@
 name: test-hub-winmac-2
 
-# A Windows computer behind a session hub, on GitHub's own machine, before it goes into a release: builds the Windows
-# x86_64 host with the kit's own script (sources.lock names the FreeRDP commit), makes the server's wheel with it and uses
-# it as a person does (test/hub-computer). Only on this branch; publishes nothing, needs no secret, keeps nothing longer
+# A Windows and a Mac computer behind a session hub, on GitHub's own machines, before it goes into a release: builds the
+# hosts with the kit's own scripts (sources.lock names the FreeRDP commit), makes the server's wheels with them and uses
+# them as a person does (test/hub-computer). Only on this branch; publishes nothing, needs no secret, keeps nothing longer
 # than a day.
 on:
   push:
@@ -12,9 +12,10 @@ permissions:
   contents: read
 
 env:
-  SERVER: 7bb2ab5e6cf05e0d2f0750af0d21e4624a482a0c  # rdp-kit-server, the commit the wheel is made of
+  SERVER: 915862d582afb9577a495625cf0b80d36d0708dc  # rdp-kit-server, the commit the wheel is made of
   SIDE: 20261231.4  # the kit release whose hub runs on Linux
   APP: 20261231.4  # the released app, on Linux
+  APP_MAC: 20270101.1  # and on the Mac, the first with the hub
 
 jobs:
   windows-build:
@@ -120,5 +121,64 @@ jobs:
         if: always()
         with:
           name: windows-logs
+          path: out/computer
+          retention-days: 1
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: congzhangzh/rdp-kit-server
+          ref: ${{ env.SERVER }}
+          fetch-depth: 0
+          path: server
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/rdp-release-kit/sources
+          key: sources-${{ hashFiles('sources.lock') }}
+          restore-keys: sources-
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/rdp-release-kit/ccache/macos
+          key: ccache-macos-arm64-${{ github.sha }}
+          restore-keys: ccache-macos-arm64-
+      - name: Build tools
+        run: brew install bash meson nasm ccache
+      - name: The Mac host, by the kit's own script
+        env:
+          CCACHE_MAXSIZE: 1G
+          HOST: 1
+        run: ./build-macos.sh arm64
+      - name: The helper's own tests, and the wheel
+        run: |
+          test/hub-computer/build-tests.sh macos out/tests > out-tests.log 2>&1 || { tail -30 out-tests.log; exit 1; }
+          bad=0
+          for t in out/tests/build/TestHub*; do
+              [ -f "$t" ] && [ -x "$t" ] || continue
+              if "$t" > said.txt 2>&1; then echo "PASS  ${t##*/}"; else cat said.txt; echo "FAIL  ${t##*/}"; bad=1; fi
+          done
+          python3 test/hub-computer/wheel.py server dist/freerdp-host-*-macos-arm64.zip macosx_13_0_arm64 out/wheel
+          exit $bad
+      - name: This Mac in the hub, as a person puts it there
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        run: |
+          uv venv out/venv
+          uv pip install --python out/venv --no-index --find-links out/wheel rdp-kit-server
+          uv venv out/app
+          uv pip install --python out/app "rdp-kit-client==$APP_MAC"
+          # a picture is sent only when something moves on the screen
+          (while sleep 3; do open -a Calculator; sleep 3; osascript -e 'quit app "Calculator"'; done) > /dev/null 2>&1 &
+          address=$(ipconfig getifaddr en0)
+          uv run --no-project python -B test/hub-computer/mac.py "$PWD/out/venv/bin/rdp-kit-server" \
+              "$PWD/out/app/bin/rdp-kit-client" out/computer "$address" 3395
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-logs
           path: out/computer
           retention-days: 1

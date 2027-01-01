@@ -1,4 +1,5 @@
-"""The other side of test/hub-computer: a hub, and the app as a person uses it, on a Linux machine of their own.
+"""The other side of test/hub-computer: a hub, and the app as a person uses it, on a Linux machine of their own (or
+beside the computer, on a Mac: HUB_PROGRAM and APP_PROGRAM name the two programs).
 
     side.py <folder> <address of the hub> <port>
 
@@ -17,13 +18,14 @@ import time
 from terminal import APP, HELPER, Terminal, kill, processes
 
 DIR, ADDRESS, PORT = sys.argv[1:]
-HUB = f"{DIR}/bin/freerdp-session-hub"
+MAC = sys.platform == "darwin"
+HUB = os.environ.get("HUB_PROGRAM") or f"{DIR}/bin/freerdp-session-hub"
 HOME = f"{DIR}/home"
 STATS = f"{HOME}/s"
-ENV = {**os.environ, "HOME": HOME, "XDG_CONFIG_HOME": f"{HOME}/.config", "SDL_AUDIO_DRIVER": "dummy", "SDL_VIDEO_DRIVER": "x11",
-       "NO_COLOR": "1", "TERM": "dumb"}
+ENV = {**os.environ, "HOME": HOME, "XDG_CONFIG_HOME": f"{HOME}/.config", "SDL_AUDIO_DRIVER": "dummy", "SDL_VIDEO_DRIVER": "dummy" if MAC else "x11",
+       "NO_COLOR": "1", "TERM": "xterm" if MAC else "dumb"}
 ENV.pop("WAYLAND_DISPLAY", None)
-RUN = [f"{DIR}/venv/bin/rdp-kit-client", "hub"]
+RUN = [os.environ.get("APP_PROGRAM") or f"{DIR}/venv/bin/rdp-kit-client", "hub"]
 ASKED = r"\[y/N\]"
 server = session = None
 
@@ -114,7 +116,7 @@ def connect(who, user, password, key):
     global session
     disconnect()
     session = t = app("connect", *who.split(), f"/u:{user}", f"/p:{password}", "/cert:ignore", "/size:1280x720", "+clipboard",
-                      "/sdl-stats-ipc:" + STATS)
+                      "/sdl-stats-ipc:" + STATS, *(["/sec:tls"] if MAC else []))  # there the server has no login in this test
     asked = False
     if t.until(ASKED + r"|connected (directly|through)", 60) and re.search(ASKED, t.text):
         asked = True
@@ -183,7 +185,8 @@ def main():
                 answer = f"failed: {type(e).__name__}: {e}"
             print(json.dumps(answer), flush=True)
     finally:
-        way("open")
+        if not MAC:
+            way("open")
         disconnect()
         stop_hub()
 

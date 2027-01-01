@@ -12,7 +12,7 @@ import bundle_server  # noqa: E402
 out.mkdir(parents=True, exist_ok=True)
 subprocess.run(["uv", "build", "--quiet", "--wheel", "--out-dir", str(out / "plain"), str(package)], check=True)
 files = bundle_server.archive_files(archive.read_bytes(), archive.name)
-if "freerdp-session-hub.exe" not in files and "bin/freerdp-session-hub" not in files:
+if not any(f.endswith(("freerdp-session-hub", "freerdp-session-hub.exe")) for f in files):
     sys.exit(f"{archive.name}: no helper for the session hub in it")
 files["KIT_RELEASE"] = (b"test\n", 0o644)
 files["ARCHIVE"] = (f"{archive.name}\n".encode("utf-8"), 0o644)
