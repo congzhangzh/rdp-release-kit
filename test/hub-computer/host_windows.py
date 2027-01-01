@@ -74,7 +74,7 @@ def as_another(command):
     path = Path(r"C:\Users\Public\another.txt")
     path.unlink(missing_ok=True)
     (path.parent / "another.cmd").write_text(f"@echo off\n({command}) > {path} 2>&1\necho END >> {path}\n", "utf-8")
-    said = ps(f"$c = [pscredential]::new('another', (ConvertTo-SecureString '{PASSWORD}' -AsPlainText -Force)); "
+    said = ps(f"$c = [pscredential]::new(\"$env:COMPUTERNAME\\another\", (ConvertTo-SecureString '{PASSWORD}' -AsPlainText -Force)); "
               r"Start-Process -Credential $c -WorkingDirectory C:\ -FilePath C:\Windows\System32\cmd.exe -ArgumentList '/c C:\Users\Public\another.cmd'")
     text = lambda: path.read_text("utf-8", "replace") if path.exists() else ""
     until(lambda: "END" in text(), 20)
@@ -145,6 +145,8 @@ def main():
                 s.listen()
             code, said2 = tool("hub", "install", "--port", "3399")
             check(f"{word}: refused, in words, and nothing is made", code == 2 and "in use" in said2 and not service() and not OPT.exists(), short(said2))
+        if OPT.exists():  # what comes next needs a computer without one
+            sh(PYTHON, "-m", "rdp_kit_server", "_hub", "service", "uninstall", "--drop")
 
     section("install")
     was = known()
@@ -163,7 +165,8 @@ def main():
           not re.search(r"S-1-5-(80-[\d-]{20,}|32-545|11) .*(Full|Modify|Write)", who), who.replace("\n", "; "))
     who = sh("icacls.exe", str(DATA))[1]
     info(who.replace("\n", "; "))
-    ps(f"New-LocalUser another -Password {word}; Add-LocalGroupMember -SID S-1-5-32-545 -Member another")
+    info("another user: " + ps(f"New-LocalUser another -Password {word} | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member another; "
+                               "(Get-LocalUser another).Enabled"))
     seen = as_another(f'whoami & dir /b "{OPT}" & dir /b "{DATA}" & type "{DATA}\\line.key" & type "{DATA}\\devices"')
     check("another person here sees the folder, and gets neither into it nor at the key",
           "another" in seen and re.search(r"^data\s*$", seen, re.M) and "line.crt" not in seen and "PRIVATE" not in seen
@@ -246,7 +249,7 @@ def main():
 
     section("who goes, and who stays")
     code, said2 = tool("hub", "remove", "laptop")
-    check("remove: the app is out", code == 0 and side("app", "list")["code"] != 0, short(said2))
+    check("remove: the app is out", code == 0 and until(lambda: side("app", "list")["code"] != 0, 10), short(said2))
     (OUT / "hub.log").write_bytes((DATA / "log.txt").read_bytes())
     code, said2 = tool("hub", "uninstall")
     left = [p.name for p in OPT.iterdir()]

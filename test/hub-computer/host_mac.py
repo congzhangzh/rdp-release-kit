@@ -123,6 +123,8 @@ def main():
                 s.listen()
             code, said2 = tool("hub", "install", "--port", "3399")
             check(f"{word}: refused, in words, and nothing is made", code == 2 and "in use" in said2 and not OPT.exists() and not accounts(), short(said2))
+        if OPT.exists():  # what comes next needs a computer without one
+            sh("sudo", PYTHON, "-m", "rdp_kit_server", "_hub", "service", "uninstall", "--drop")
 
     section("install")
     was = known()
@@ -211,7 +213,7 @@ def main():
 
     section("who goes, and who stays")
     code, said2 = sh("sudo", TOOL, "hub", "remove", "laptop")
-    check("remove: the app is out", code == 0 and side("app", "list")["code"] != 0, short(said2))
+    check("remove: the app is out", code == 0 and until(lambda: side("app", "list")["code"] != 0, 10), short(said2))
     (OUT / "hub.log").write_text(log(), "utf-8")
     left = lambda: [str(p) for p in (PLIST,) if p.exists()] + accounts() + [x[2] for x in hubs()] + (["the firewall"] if allowed() else [])
     code, said2 = tool("hub", "uninstall")

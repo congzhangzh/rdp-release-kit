@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  SERVER: 95b7cb97c2b87486103b5d49513ea8e6a5d280d2  # rdp-kit-server, the commit the wheel is made of
+  SERVER: 7574b66e8893f44b37b9478baa35c2c0c5e3b3ea  # rdp-kit-server, the commit the wheel is made of
   SIDE: 20261231.4  # the kit release whose hub runs on Linux
   APP: 20261231.4  # the released app, on Linux
   APP_MAC: 78316119f5106446f4a080110c18517ac72397a2  # and on the Mac: rdp-kit-client, the first with the hub there
@@ -78,11 +78,14 @@ jobs:
       - name: The helper's own tests, the ones with sockets twenty times
         run: |
           $bad = 0
+          # a second address that an adapter has: the answer must leave from the one that was called
+          netsh interface ipv4 add address "Loopback Pseudo-Interface 1" 127.0.0.2/8
+          Start-Sleep 5
           foreach ($t in Get-ChildItem dl/tests/Test*.exe) {
               $times = if ($t.BaseName -in 'TestHubOs', 'TestHubDirect', 'TestHubStream') { 20 } else { 1 }
               $good = 0
               foreach ($n in 1..$times) {
-                  $said = & $t.FullName 2>&1 | Out-String
+                  $said = & $t.FullName 127.0.0.2 2>&1 | Out-String
                   if ($LASTEXITCODE -eq 0) { $good++ } else { $said }
               }
               "$(if ($good -eq $times) { 'PASS' } else { 'FAIL'; $bad++ })  $($t.BaseName): $good of $times"
