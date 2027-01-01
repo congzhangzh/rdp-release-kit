@@ -2315,11 +2315,11 @@ jobs:
       needs.linux-host-gpl.result == 'success' && needs.linux-host-test.result == 'success' &&
       needs.linux-camera.result == 'success' && needs.linux-camera-dkms.result == 'success' &&
       needs.hevc-session.result == 'success' && needs.hevc-10bit-tests.result == 'success' &&
-      needs.hevc-h2a-tests.result == 'success' && needs.mutter.result == 'success' && needs.wasm.result == 'success' &&
+      needs.hevc-h2a-tests.result == 'success' && needs.freerdp-unit-tests.result == 'success' && needs.mutter.result == 'success' && needs.wasm.result == 'success' &&
       needs.demo.result == 'success' &&
       (needs.xrdp.result == 'success' || needs.xrdp.result == 'failure') &&
       (needs.xrdp-debian-13.result == 'success' || needs.xrdp-debian-13.result == 'failure')
-    needs: [build, linux-host, linux-host-gpl, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, hevc-10bit-tests, hevc-h2a-tests, xrdp, xrdp-debian-13, mutter, wasm, demo]
+    needs: [build, linux-host, linux-host-gpl, linux-host-test, linux-camera, linux-camera-dkms, hevc-session, hevc-10bit-tests, hevc-h2a-tests, freerdp-unit-tests, xrdp, xrdp-debian-13, mutter, wasm, demo]
     runs-on: ubuntu-24.04
     # one at a time across commits: each counts N from the releases before it,
     # so two pushes close together get .1 and .2, not both .1 (the second
