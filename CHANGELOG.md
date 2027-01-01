@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20270101.7: a login works while a container of the same user runs a desktop.**
 - **The demos' recorder:** `build/ci-ffmpeg.sh` takes BtbN's build of 2026-12-31 (FFmpeg n8.1.4 + 54), the last one of its month, which BtbN
   keeps; the one of 2026-12-03 was deleted.
 - **Pins:** freerdp-web 20270101.6 (numbers can be found in the Japanese and Chinese manual).
@@ -148,6 +149,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20270101.4 for the apps and the three servers (20270101.3 + 7).
 - **Pins:** FreeRDP 20270101.5 for the apps and the three servers (20270101.4 + 0).
 - **Pins:** FreeRDP 20270101.6 for the apps and the three servers (20270101.5 + 0).
+- **Pins:** FreeRDP 20270101.7 for the apps and the three servers (20270101.6 + 1).
 
 ## 2026-12-24
 
