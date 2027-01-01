@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **20270101.3: Windows and Mac computers behind the session hub, openSUSE, and small repairs.**
 - **Pins:** RDP Kit Client 20270101.2, the connection window in the client downloads (the same window as 20270101.1).
 - **A release waits for FreeRDP's own unit tests** (`freerdp-unit-tests`): they were green at GitHub in the round of 20270101.2.
 - **Pins:** freerdp-web 20270101.2 (behind a gateway our server's port 3388 comes first, and xrdp's 3389 is the other choice).
@@ -121,6 +122,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20261231.4 for the apps and the three servers (20261231.3 + 11).
 - **Pins:** FreeRDP 20270101.1 for the apps and the three servers (20261231.4 + 7).
 - **Pins:** FreeRDP 20270101.2 for the apps and the three servers (20270101.1 + 0).
+- **Pins:** FreeRDP 20270101.3 for the apps and the three servers (20270101.2 + 11).
 
 ## 2026-12-24
 
