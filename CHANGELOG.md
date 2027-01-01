@@ -13,6 +13,11 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **A search for a number finds it in the Japanese and Chinese manual.** LaTeX took their text for Latin, and for Latin the font swaps its
+  digits for other shapes, which a PDF's text calls full-width: a search for 3388 found half of its places. `manual.sty` names the script and
+  the language now, and `build.sh` fails when a full-width digit stands in a PDF's text. The pages look the same.
+- **The manual's four booklets come with the release by themselves,** taken out of the release's own page, so they are in `SHA256SUMS` and
+  attested. In 20270101.5 they were added afterwards, and their checksums are in `SHA256SUMS.manual`.
 - **Pins:** freerdp-web 20270101.5 (the manual as one booklet for each language).
 - **20270101.5: the same FreeRDP; the manual as one booklet for each language, and a short front page.**
 - **The front page is short now,** in four languages: the manual, what it is, the clips, and the `uvx` commands. Everything else moved as it

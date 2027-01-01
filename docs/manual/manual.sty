@@ -11,7 +11,8 @@
 \color{ink}
 \input{version.tex}
 \newcommand{\latin}{\setmainfont{TeX Gyre Pagella}\setsansfont{TeX Gyre Heros}}
-\newcommand{\cjk}[1]{\setmainfont{Noto Sans CJK #1}[BoldFont={Noto Sans CJK #1 Bold}]\setsansfont{Noto Sans CJK #1}[BoldFont={Noto Sans CJK #1 Bold}]}
+% script and language are named: for "Latin", the default, the font swaps its digits for shapes that a PDF's text calls full-width, and a search for 3388 finds nothing
+\newcommand{\cjk}[2]{\setmainfont{Noto Sans CJK #1}[BoldFont={Noto Sans CJK #1 Bold},Script=CJK,Language=#2]\setsansfont{Noto Sans CJK #1}[BoldFont={Noto Sans CJK #1 Bold},Script=CJK,Language=#2]}
 \directlua{luaotfload.add_fallback("cjkmono",{"Noto Sans CJK SC:mode=node;"})luaotfload.add_fallback("cjkmonojp",{"Noto Sans CJK JP:mode=node;"})}
 \newcommand{\monofont}[1]{\setmonofont{DejaVu Sans Mono}[Scale=0.80,RawFeature={fallback=#1}]}\monofont{cjkmono}
 \providecommand{\NoAutoSpacing}{}
