@@ -170,7 +170,7 @@ jobs:
           uv venv out/venv
           uv pip install --python out/venv --no-index --find-links out/wheel rdp-kit-server
           uv venv out/app
-          uv pip install --python out/app "rdp-kit-client==$APP_MAC"
+          for _ in $(seq 20); do uv pip install --refresh --python out/app "rdp-kit-client==$APP_MAC" && break; sleep 30; done
           # a picture is sent only when something moves on the screen
           (while sleep 3; do open -a Calculator; sleep 3; osascript -e 'quit app "Calculator"'; done) > /dev/null 2>&1 &
           address=$(ipconfig getifaddr en0)
