@@ -90,8 +90,8 @@ export CC=/usr/bin/clang CXX=/usr/bin/clang++
 . "$KIT/build/quic.sh"
 # QUIC in the client and the host (build/quic.sh)
 quic_setup on
-# the session hub's program for where the app is (connect by ID), beside the client; needs ngtcp2
-[ -z "$QUIC" ] || [ -n "${HOST:-}" ] || QUIC_OPTS+=(-DWITH_SESSION_HUB=ON)
+# the session hub's program (connect by ID), beside the client and in the server's app; needs ngtcp2
+[ -z "$QUIC" ] || QUIC_OPTS+=(-DWITH_SESSION_HUB=ON)
 mkdir -p "$OUT"
 
 # lib.sh's on_error finds the newest log with GNU find's -printf
@@ -453,7 +453,8 @@ if [ -n "${HOST:-}" ]; then
     mkdir -p "$APP/Contents/MacOS" "$PKG/licenses"
     # the agent (the daemon mode's capture and input in a session) beside the server in
     # the app, so one bundle in /Applications holds both and its seal covers both
-    for tool in freerdp-shadow-cli freerdp-shadow-agent winpr-hash; do
+    # the session hub's helper too (rdp-kit-server hub join makes a LaunchDaemon of it)
+    for tool in freerdp-shadow-cli freerdp-shadow-agent winpr-hash ${QUIC:+freerdp-session-hub}; do
         f=$(find "$STAGE/opt/freerdp/bin" -name "$tool" | head -1)
         [ -n "$f" ] || { echo "HOST=1: no $tool in the build" >&2; exit 1; }
         dest=$APP/Contents/MacOS
@@ -483,6 +484,12 @@ if [ -n "${HOST:-}" ]; then
     mkdir -p "$APP/Contents/Resources"
     install -m 755 "$KIT/build/macos/uninstall-daemon.sh" "$APP/Contents/Resources/uninstall-daemon.sh"
     codesign --force --sign - --identifier "$HOST_ID.agent" "$APP/Contents/MacOS/freerdp-shadow-agent"
+    if [ -n "$QUIC" ]; then
+        codesign --force --sign - --identifier "$HOST_ID.session-hub" "$APP/Contents/MacOS/freerdp-session-hub"
+        "$KIT/build/check-macos.sh" "$APP/Contents/MacOS/freerdp-session-hub" "$MACOS_MIN"
+        grep -a -q -F "freerdp-session-hub join <folder>" "$APP/Contents/MacOS/freerdp-session-hub" ||
+            { echo "freerdp-session-hub: no join in it" >&2; exit 1; }
+    fi
     codesign --force --sign - --identifier "$HOST_ID" "$APP"
     codesign --verify --strict --deep "$APP"
     codesign --verify --strict "$APP/Contents/MacOS/freerdp-shadow-agent"
