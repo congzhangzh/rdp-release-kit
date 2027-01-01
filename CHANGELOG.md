@@ -13,6 +13,7 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** RDP Kit Client 20270101.2, the connection window in the client downloads (the same window as 20270101.1).
 - **A release waits for FreeRDP's own unit tests** (`freerdp-unit-tests`): they were green at GitHub in the round of 20270101.2.
 - **Pins:** freerdp-web 20270101.2 (behind a gateway our server's port 3388 comes first, and xrdp's 3389 is the other choice).
 - **20270101.2: the same FreeRDP; the app package, a manual, the systems table, all unit tests at GitHub.**
