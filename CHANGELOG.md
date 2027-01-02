@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20270102.3 (the manual's cover shows its release).
+- **20270102.3: the same FreeRDP; the manual's cover shows its release.**
 - **The manual's cover shows the release it comes with,** written like the release's tag, `v20270102.3`. Its number is set by hand in
   `docs/manual/version.tex`, and 20270102.1 and 20270102.2 went out without it: their covers still say 20270101.6.
 - **20270102.2: a login with another picture size holds; the iPhone app runs several computers at once.**
@@ -156,6 +158,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20270101.7 for the apps and the three servers (20270101.6 + 1).
 - **Pins:** FreeRDP 20270102.1 for the apps and the three servers (20270101.7 + 2).
 - **Pins:** FreeRDP 20270102.2 for the apps and the three servers (20270102.1 + 2).
+- **Pins:** FreeRDP 20270102.3 for the apps and the three servers (20270102.2 + 0).
 
 ## 2026-12-24
 
