@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **Pins:** freerdp-web 20270102.4 (a solution book, part 1: my home computer).
+- **20270102.4: the same FreeRDP; a solution book, part 1: my home computer.**
 - **Pins:** freerdp-web 20270102.3 (the manual's cover shows its release).
 - **The solution book:** one short booklet for each problem, built from `docs/manual/solution-*.tex` like the manual. The first part,
   *my home computer*, is in five languages; a release carries its five PDFs beside the manual's four, in `SHA256SUMS` and attested.
@@ -162,6 +164,7 @@ toolchain) gets an entry here in the same commit.
 - **Pins:** FreeRDP 20270102.1 for the apps and the three servers (20270101.7 + 2).
 - **Pins:** FreeRDP 20270102.2 for the apps and the three servers (20270102.1 + 2).
 - **Pins:** FreeRDP 20270102.3 for the apps and the three servers (20270102.2 + 0).
+- **Pins:** FreeRDP 20270102.4 for the apps and the three servers (20270102.3 + 0).
 
 ## 2026-12-24
 
