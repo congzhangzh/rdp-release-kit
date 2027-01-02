@@ -13,6 +13,8 @@ toolchain) gets an entry here in the same commit.
 
 ## Next
 
+- **The manual's cover shows the release it comes with,** written like the release's tag, `v20270102.3`. Its number is set by hand in
+  `docs/manual/version.tex`, and 20270102.1 and 20270102.2 went out without it: their covers still say 20270101.6.
 - **20270102.2: a login with another picture size holds; the iPhone app runs several computers at once.**
 - **20270102.1: KDE, sway and Soul say what became of the screens; the iPhone app has the round button, its panel and a keyboard button.**
 - **20270101.7: a login works while a container of the same user runs a desktop.**
