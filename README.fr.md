@@ -6,6 +6,8 @@
 
 📖 **[Le manuel](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.fr.pdf)** : un seul livret pour les utilisateurs et les administrateurs, avec la sécurité et les performances. Aussi en [English](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.en.pdf) · [中文](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.zh.pdf) · [日本語](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.ja.pdf).
 
+🧭 **[Solution 1 : l’ordinateur de la maison](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.fr.pdf)** : atteindre son propre ordinateur, chez soi, depuis un portable ou un téléphone, étape par étape. Aussi en [English](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.en.pdf) · [中文](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.zh.pdf) · [繁體中文](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.zh-Hant.pdf) · [日本語](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.ja.pdf)
+
 **Vos propres ordinateurs, à portée de main : une seule solution FreeRDP, du serveur au navigateur.** Gratuite, open source, et dont les éléments sont faits pour fonctionner ensemble :
 
 - **Le serveur shadow** tourne sur l'ordinateur que vous voulez joindre : Linux, Windows ou Mac. Il montre le bureau de cet ordinateur, avec le son.

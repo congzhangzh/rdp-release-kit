@@ -1,0 +1,95 @@
+\documentclass[10pt,oneside]{scrreprt}
+\usepackage{manual}\latin\usepackage[french,provide=*]{babel}
+\begin{document}
+\cover{FreeRDP All in One}{Solution 1~: l’ordinateur de la maison}{Atteindre son propre ordinateur, chez soi, depuis un portable ou un téléphone. Aucune entreprise au milieu, pas de VPN.}{Le problème · L’image · Les étapes · Les limites}{v\kitrelease}{Vous dehors, l’ordinateur à la maison~:\\un seul bureau.}
+\solution{Solution 1}{Mon ordinateur, de partout}{depuis un portable avec notre application, ou un téléphone avec son navigateur}
+\section{Le problème}
+Vous êtes dehors avec votre portable, ou seulement avec votre téléphone. Le fichier, le programme ou le long calcul dont vous avez besoin est sur l’ordinateur de la maison. Vous ne voulez ni louer un service, ni ouvrir un compte quelque part, ni apprendre ce qu’est un VPN.
+
+Ce livret montre un seul chemin, de zéro jusqu’à votre bureau sur le petit écran. La partie \ref{s:home} se fait une fois, à la maison. Ensuite, il suffit d’un geste.
+\begin{care}{Votre ordinateur à vous, pas celui du travail}
+Il s’agit d’un ordinateur qui vous appartient, dans votre propre réseau. La plupart des entreprises interdisent l’accès au bureau depuis l’extérieur. Là, demandez d’abord~; ce livret n’est pas un moyen de contourner une règle.
+\end{care}
+\textbf{Ce qu’il vous faut}
+\begin{itemize}
+\item Un ordinateur à la maison qui reste allumé~: Linux, Windows 10 ou 11, ou un Mac à puce Apple. Votre compte y a un long mot de passe.
+\item Un routeur (ou une box) dont vous pouvez changer les réglages, et une ligne internet joignable de l’extérieur (voir \ref{s:limits}).
+\item Le petit programme \code{uv} à la maison et sur le portable~: \url{https://docs.astral.sh/uv/}. Sur le téléphone, rien.
+\end{itemize}
+
+\clearpage
+\section{La solution en une image}
+\drawHome{Dehors}{Portable}{notre application}{Téléphone}{son navigateur}{Votre routeur}{seul le port 3395}{Ordinateur de la maison}{Votre hub|Notre serveur}
+\begin{itemize}
+\item \textbf{Notre serveur} montre votre bureau. Il n’écoute qu’à l’intérieur de l’ordinateur de la maison. Personne ne peut y frapper de l’extérieur.
+\item \textbf{Votre hub} est le portier, sur le même ordinateur. Il ne laisse entrer que les appareils à qui vous avez donné un code.
+\item \textbf{Le routeur} laisse passer un seul port, vers le hub.
+\item La session est chiffrée de votre appareil jusqu’au serveur. Le hub la transmet et ne peut pas la lire.
+\end{itemize}
+
+\section{À la maison, une seule fois}\label{s:home}
+Dans un terminal, sur l’ordinateur de la maison. \code{<home>} est l’adresse de votre maison sur internet. Un nom vaut mieux, car le numéro peut changer~: beaucoup de routeurs savent en créer un, sous le nom «~DNS dynamique~» (DynDNS).
+\begin{cmd}
+# 1. le serveur
+uvx rdp-kit-server@latest install
+# 2. le hub : il reste en marche, même après un redémarrage
+uvx rdp-kit-server hub install --address <home>
+# 3. un code pour cet ordinateur
+uvx rdp-kit-server hub invite computer
+# 4. il rejoint son propre hub
+uvx rdp-kit-server hub join 127.0.0.1 <code>
+\end{cmd}
+\begin{itemize}
+\item À la ligne 4, écrivez \code{127.0.0.1}, et non l’adresse affichée par la ligne 3~: depuis la maison, beaucoup de routeurs ne ramènent pas à leur propre adresse.
+\item La ligne 4 affiche une \textbf{clé}. Notez-la ou prenez-la en photo. Vous la comparerez une fois sur chaque appareil.
+\item \textbf{Le pare-feu de l’ordinateur.} Sous Windows et sur un Mac, ajoutez \code{--open-firewall} à la ligne 2. Sous Linux, si un pare-feu est actif, laissez entrer le port 3395, par exemple avec \code{sudo ufw allow 3395}.
+\item \textbf{Le routeur.} Cherchez «~redirection de port~». Dirigez le port 3395, TCP et UDP, vers l’ordinateur de la maison. N’ouvrez rien d’autre, surtout pas 3388 ni 3389.
+\item \textbf{La veille.} Désactivez-la. Un ordinateur endormi ne répond à personne.
+\item \textbf{Sous Linux, et personne n’ouvre de session après le démarrage~?} Mettez \code{install -{}-mode headless} à la ligne 1. Le serveur démarre alors votre bureau quand vous arrivez.
+\end{itemize}
+
+\section{Le portable}
+Chaque code sert une fois, pendant 10 minutes. Gardez donc les deux ordinateurs près de vous, le portable sur le partage de connexion du téléphone~: il vient alors vraiment de l’extérieur, et le réglage du routeur se vérifie aussitôt.
+\begin{cmd}
+# à la maison : une ligne pour le portable
+uvx rdp-kit-server hub invite app
+# sur le portable : notre application
+uvx rdp-kit-client@latest
+\end{cmd}
+\begin{enumerate}
+\item Dans l’application, appuyez sur \emph{Nouveau}, choisissez \emph{Rejoindre un hub…} et collez la ligne.
+\item L’ordinateur de la maison apparaît sous \emph{Votre hub}. Cliquez dessus, entrez votre nom d’utilisateur à la maison, appuyez sur \emph{Connecter}.
+\item L’application montre une clé. Est-ce celle que vous avez notée~? Alors \emph{Oui, se connecter}. Sinon, arrêtez-vous.
+\item Elle vous interroge sur le certificat du serveur, qui est une autre clé. Choisissez \emph{Always trust} (toujours faire confiance), puis donnez votre mot de passe.
+\end{enumerate}
+La fois suivante~: ouvrez, cliquez, connectez-vous.
+
+\section{Le téléphone}
+\begin{cmd}
+# à la maison : un lien pour un navigateur
+uvx rdp-kit-server hub invite web
+\end{cmd}
+\begin{enumerate}
+\item Envoyez le lien à votre téléphone, dans un message à vous-même. Il sert une fois, pendant 10 minutes~; d’ici là, quiconque l’a peut s’en servir.
+\item Coupez le Wi-Fi du téléphone, pour qu’il vienne de l’extérieur. Ouvrez le lien dans Chrome et appuyez sur \emph{Rejoindre}.
+\item Touchez votre ordinateur, comparez la clé, appuyez sur \emph{Oui, se connecter}.
+\item Entrez votre nom d’utilisateur et votre mot de passe, puis connectez-vous.
+\end{enumerate}
+Ensuite~: \url{https://congzhangzh.github.io/freerdp-web/}, dans le même navigateur.
+
+\section{Les limites, et que faire}\label{s:limits}
+\begin{tabularx}{\linewidth}{@{}P{43mm}L@{}}\toprule
+\textbf{Ce qui arrive} & \textbf{Que faire} \\\midrule
+Aucun appareil n’entre de l’extérieur & Le routeur montre-t-il une autre adresse internet qu’une page «~quelle est mon adresse IP~»~? Alors votre fournisseur partage une adresse entre plusieurs foyers, et aucun port ne peut être ouvert. Demandez une adresse à vous, ou mettez le hub sur un petit serveur loué~: les lignes 2 et 3 et tous les codes suivants là-bas, et son adresse à la ligne 4. Le routeur reste alors tel quel. \\
+Hier, tout marchait & L’adresse de la maison a changé, ou l’ordinateur dort. À la maison, \code{uvx rdp-kit-server hub status} et \code{uvx rdp-kit-server doctor} disent ce qui ne va pas. \\
+Portable ou téléphone perdu & À la maison~: \code{uvx rdp-kit-server hub list}, puis \code{hub remove <ID or name>}. Son accès prend fin aussitôt. \\
+Vous voulez tout enlever & \code{hub leave}, \code{hub uninstall} et \code{uninstall}, chacun après \code{uvx rdp-kit-server}. Puis refermez le port dans le routeur. \\\bottomrule
+\end{tabularx}
+\begin{care}{Ce qui est ouvert au monde}
+Le port 3395 est visible depuis internet. Un inconnu sans code ne va pas plus loin que le hub. Un appareil qui a rejoint le hub arrive jusqu’à l’ouverture de session, et là, votre mot de passe est la serrure. Prenez-le long, et ne donnez aucun code.
+\end{care}
+\begin{keep}{Ce que nous avons essayé, et ce qui manque}
+Le 2 janvier 2027, avec les programmes publiés, dans un petit réseau d’ordinateurs de test~: un ordinateur Linux à la fois serveur et hub, un routeur qui ne laissait passer que le port 3395, un portable Linux (par commande, sans la fenêtre de l’application), et la page web dans Chromium à la taille d’un téléphone. Le bureau est apparu dans les deux cas. \textbf{Pas encore essayés~:} un vrai téléphone, Safari sur iPhone, un vrai routeur domestique, et Windows ou un Mac comme ordinateur de la maison. Le hub est une version préliminaire. Dites-nous comment cela s’est passé~: \url{https://github.com/congzhangzh/rdp-release-kit/issues}.
+\end{keep}
+Pour en savoir plus, le manuel~: \url{https://congzhangzh.github.io/freerdp-web/manual.html}.
+\end{document}

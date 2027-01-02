@@ -1,0 +1,95 @@
+\documentclass[10pt,oneside]{scrreprt}
+\usepackage{manual}\cjk{JP}{Japanese}\monofont{cjkmonojp}\usepackage[japanese,provide=*]{babel}
+\begin{document}\cjklines
+\cover{FreeRDP All in One}{解決 1：自宅のコンピューター}{ノートパソコンやスマートフォンから、自宅の自分のコンピューターへ。間に会社は入らず、VPN も要りません。}{困りごと · 図 · 手順 · 限界}{v\kitrelease}{外にいるあなた、家にあるコンピューター：\\ひとつのデスクトップ。}
+\solution{解決 1}{どこからでも自宅のコンピューターを}{ノートパソコンはアプリで、スマートフォンはブラウザーで}
+\section{困りごと}
+外出先にいて、手元にはノートパソコンか、スマートフォンしかありません。必要なファイルやプログラム、時間のかかる処理は自宅のコンピューターにあります。サービスを借りたくはないし、どこかにアカウントを作ることも、VPN を勉強することもしたくありません。
+
+この小冊子は、何もないところから、小さな画面に自分のデスクトップが出るまでの道を一つだけ示します。第 \ref{s:home} 節は自宅で一度だけ行います。そのあとは、タップするだけです。
+\begin{care}{職場ではなく、自分のコンピューターのために}
+これは、あなたのもので、あなたのネットワークにあるコンピューターの話です。多くの会社は、外から職場につなぐことを禁じています。職場のものは、まず会社に聞いてください。この小冊子は決まりを避けるためのものではありません。
+\end{care}
+\textbf{必要なもの}
+\begin{itemize}
+\item いつも電源の入った自宅のコンピューター。Linux、Windows 10 か 11、または Apple シリコンの Mac。そこのアカウントには長いパスワードを。
+\item 設定を変えられるルーターと、外から届くインターネット回線（第 \ref{s:limits} 節を参照）。
+\item 自宅のコンピューターとノートパソコンに、小さなプログラム \code{uv}：\url{https://docs.astral.sh/uv/}。スマートフォンには何も要りません。
+\end{itemize}
+
+\clearpage
+\section{一枚の図で見る解決}
+\drawHome{外}{ノートパソコン}{私たちのアプリ}{スマートフォン}{ブラウザー}{ルーター}{ポート 3395 だけ}{自宅のコンピューター}{自分のハブ|私たちのサーバー}
+\begin{itemize}
+\item \textbf{私たちのサーバー}があなたのデスクトップを映します。自宅のコンピューターの中だけで待ち受けるので、外からは届きません。
+\item \textbf{自分のハブ}は門番で、同じコンピューターにいます。コードを渡した機器だけを通します。
+\item \textbf{ルーター}が通すのは、ハブへのポート一つだけです。
+\item 手元の機器からサーバーまで、セッションは暗号化されています。ハブは渡すだけで、中身は読めません。
+\end{itemize}
+
+\section{自宅で、一度だけ}\label{s:home}
+自宅のコンピューターのターミナルで入力します。\code{<home>} は、インターネットから見た自宅のアドレスです。数字は変わることがあるので、名前がいちばんです。多くのルーターで「ダイナミック DNS」（DDNS）として設定できます。
+\begin{cmd}
+# 1. サーバー
+uvx rdp-kit-server@latest install
+# 2. ハブ。再起動のあとも動き続ける
+uvx rdp-kit-server hub install --address <home>
+# 3. このコンピューター用のコード
+uvx rdp-kit-server hub invite computer
+# 4. 自分のハブに参加する
+uvx rdp-kit-server hub join 127.0.0.1 <code>
+\end{cmd}
+\begin{itemize}
+\item 4 行目には、3 行目が示すアドレスではなく \code{127.0.0.1} と書きます。家の中から自分の外側のアドレスに戻れないルーターが多いからです。
+\item 4 行目は\textbf{鍵}を表示します。書き留めるか、写真に撮ってください。機器ごとに一度だけ見比べます。
+\item \textbf{コンピューターのファイアウォール。}Windows と Mac では、2 行目に \code{--open-firewall} を付けます。Linux でファイアウォールが動いていれば、ポート 3395 を通します。例：\code{sudo ufw allow 3395}。
+\item \textbf{ルーター。}「ポート転送」や「ポート開放」という設定を探し、ポート 3395 の TCP と UDP を自宅のコンピューターに向けます。ほかは開けないでください。特に 3388 と 3389 は開けません。
+\item \textbf{スリープ。}オフにします。眠っているコンピューターは誰にも答えません。
+\item \textbf{Linux で、起動後に誰もログインしない場合は？}1 行目を \code{install -{}-mode headless} にします。つないだときに、サーバーがデスクトップを起動します。
+\end{itemize}
+
+\section{ノートパソコン}
+コードは 1 回だけ、10 分間使えます。2 台を手元に置き、ノートパソコンをスマートフォンのテザリングにつないでください。そうすれば本当に外から入ることになり、ルーターの設定が正しいかがすぐ分かります。
+\begin{cmd}
+# 自宅のコンピューターで。ノートパソコン用の 1 行
+uvx rdp-kit-server hub invite app
+# ノートパソコンで。私たちのアプリ
+uvx rdp-kit-client@latest
+\end{cmd}
+\begin{enumerate}
+\item アプリで「新規」を押し、「ハブに参加…」を選び、その行を貼り付けます。
+\item 「自分のハブ」の下に自宅のコンピューターが出ます。クリックして、自宅でのユーザー名を入れ、「接続」を押します。
+\item 鍵が表示されます。書き留めた鍵と同じですか。同じなら「はい、接続する」、違うなら、そこでやめてください。
+\item 次にサーバーの証明書について尋ねられます。これは別の鍵です。\emph{Always trust}（常に信頼）を選び、パスワードを入れます。
+\end{enumerate}
+次からは、アプリを開き、クリックして、接続するだけです。
+
+\section{スマートフォン}
+\begin{cmd}
+# 自宅のコンピューターで。ブラウザー 1 つ用のリンク
+uvx rdp-kit-server hub invite web
+\end{cmd}
+\begin{enumerate}
+\item 自分あてのメッセージなどで、リンクをスマートフォンに送ります。1 回だけ、10 分間使えます。使うまでは、手に入れた人なら誰でも使えてしまいます。
+\item スマートフォンの Wi-Fi を切り、外から入るようにします。Chrome でリンクを開き、「参加する」を押します。
+\item 自宅のコンピューターをタップし、鍵を見比べ、「はい、接続する」を押します。
+\item ユーザー名とパスワードを入れ、「接続」を押します。
+\end{enumerate}
+次からは、同じブラウザーで \url{https://congzhangzh.github.io/freerdp-web/} を開きます。ハブを覚えています。
+
+\section{限界と、そのときにすること}\label{s:limits}
+\begin{tabularx}{\linewidth}{@{}P{43mm}L@{}}\toprule
+\textbf{起きること} & \textbf{すること} \\\midrule
+外からどの機器も入れない & ルーターに表示される外側のアドレスが、「自分の IP」を調べるページのものと違いますか。その場合、回線会社が一つのアドレスを多くの家で分け合っていて、ポートを開けられません。自分専用のアドレスを頼むか、ハブを小さなレンタルサーバーに置きます。2 行目と 3 行目、その後のコードもそこで行い、4 行目にはそのアドレスを書きます。このときルーターはそのままです。 \\
+昨日は動いた & 自宅のアドレスが変わったか、コンピューターが眠っています。自宅で \code{uvx rdp-kit-server hub status} と \code{uvx rdp-kit-server doctor} が原因を教えます。 \\
+ノートパソコンやスマートフォンをなくした & 自宅で \code{uvx rdp-kit-server hub list}、続けて \code{hub remove <ID or name>}。その機器はすぐに入れなくなります。 \\
+すべて取り除きたい & \code{hub leave}、\code{hub uninstall}、\code{uninstall} を、それぞれ \code{uvx rdp-kit-server} のあとに付けて順に実行します。最後にルーターのポートを閉じます。 \\\bottomrule
+\end{tabularx}
+\begin{care}{外に開いているもの}
+ポート 3395 はインターネットから見えます。コードのない他人はハブまでしか進めません。参加した機器はログインまで届き、そこではパスワードが錠です。長いパスワードにして、コードは人に渡さないでください。
+\end{care}
+\begin{keep}{試したことと、まだ試していないこと}
+2027 年 1 月 2 日、公開済みのプログラムを使い、テスト用コンピューターの小さなネットワークで試しました。サーバーとハブを兼ねる Linux の自宅コンピューター 1 台、ポート 3395 だけを通すルーター、Linux のノートパソコン（アプリのウィンドウではなくコマンドで接続）、スマートフォンの大きさの Chromium で開いたウェブページです。どちらでもデスクトップが出ました。\textbf{まだ試していないもの：}本物のスマートフォン、iPhone の Safari、本物の家庭用ルーター、Windows や Mac を自宅側にすること。ハブはプレビュー版です。使ってみた様子を教えてください：\url{https://github.com/congzhangzh/rdp-release-kit/issues}。
+\end{keep}
+それぞれの部分の詳しい説明と、守られ方は、マニュアルにあります：\url{https://congzhangzh.github.io/freerdp-web/manual.html}。
+\end{document}

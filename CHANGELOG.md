@@ -14,6 +14,9 @@ toolchain) gets an entry here in the same commit.
 ## Next
 
 - **Pins:** freerdp-web 20270102.3 (the manual's cover shows its release).
+- **The solution book:** one short booklet for each problem, built from `docs/manual/solution-*.tex` like the manual. The first part,
+  *my home computer*, is in five languages; a release carries its five PDFs beside the manual's four, in `SHA256SUMS` and attested.
+  The Traditional Chinese text is made from the Simplified one (`docs/manual/zh-Hant.sh`).
 - **20270102.3: the same FreeRDP; the manual's cover shows its release.**
 - **The manual's cover shows the release it comes with,** written like the release's tag, `v20270102.3`. Its number is set by hand in
   `docs/manual/version.tex`, and 20270102.1 and 20270102.2 went out without it: their covers still say 20270101.6.

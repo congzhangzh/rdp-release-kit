@@ -6,6 +6,8 @@
 
 📖 **[マニュアル](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.ja.pdf)**: ユーザーと管理者のための一冊の小冊子。セキュリティと性能も扱います。ほかの言語: [English](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.en.pdf) · [中文](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.zh.pdf) · [français](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.fr.pdf)。
 
+🧭 **[解決 1：自宅のコンピューター](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.ja.pdf)**: ノートパソコンやスマートフォンから自宅の自分のコンピューターへ、一歩ずつ。ほかの言語: [English](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.en.pdf) · [中文](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.zh.pdf) · [繁體中文](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.zh-Hant.pdf) · [français](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.fr.pdf)。
+
 **自分のコンピューターを、いつでも手元に: サーバーからブラウザーまで、1つのFreeRDPソリューション。** 無料でオープンソース、すべてが組み合わせて使えるように作られています:
 
 - **シャドウサーバー**は、接続したいコンピューター(Linux、Windows、Mac)で動きます。そのコンピューター自身のデスクトップを、音声付きで共有します。

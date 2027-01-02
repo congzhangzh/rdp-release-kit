@@ -1,0 +1,95 @@
+\documentclass[10pt,oneside]{scrreprt}
+\usepackage{manual}\cjk{TC}{Chinese Traditional}\usepackage[chinese-traditional,provide=*]{babel}
+\begin{document}\cjklines
+\cover{FreeRDP All in One}{方案 1：我家裡的電腦}{用筆電或手機連到自己家裡的電腦。中間沒有別的公司，也不需要 VPN。}{問題 · 圖解 · 步驟 · 限制}{v\kitrelease}{你在外面，電腦在家裡：\\同一個桌面。}
+\solution{方案 1}{在哪裡都能用家裡的電腦}{筆電用我們的應用程式，手機用瀏覽器}
+\section{問題}
+你在外面，帶著筆電，或者只有手機。要用的檔案、程式，或者一個要跑很久的任務，都在家裡的電腦上。你不想租用服務，不想到處註冊帳號，也不想先學什麼是 VPN。
+
+這本小冊子只講一種做法，從零開始，直到在小螢幕上看到自己的桌面。第 \ref{s:home} 節只需在家裡做一次，以後點一下就行。
+\begin{care}{是你自己的電腦，不是公司的}
+這裡說的是屬於你自己、放在你自己網路裡的電腦。大多數公司禁止從外面連到辦公室。公司的電腦請先問公司；這本小冊子不教人繞過規定。
+\end{care}
+\textbf{你需要}
+\begin{itemize}
+\item 家裡一台一直開著的電腦：Linux、Windows 10 或 11，或者 Apple 晶片的 Mac。你在上面的帳戶要有一個長密碼。
+\item 一台你可以更改設定的路由器，以及一條能從外面連到的網路線路（見第 \ref{s:limits} 節）。
+\item 家裡的電腦和筆電上要有小程式 \code{uv}：\url{https://docs.astral.sh/uv/}。手機什麼都不用裝。
+\end{itemize}
+
+\clearpage
+\section{一張圖看懂方案}
+\drawHome{外面}{筆電}{我們的應用程式}{手機}{瀏覽器}{你的路由器}{只開放連接埠 3395}{家裡的電腦}{你的 hub|我們的伺服器}
+\begin{itemize}
+\item \textbf{我們的伺服器}顯示你的桌面。它只在家裡的電腦內部監聽，外面的人敲不到它的門。
+\item \textbf{你的 hub} 是看門人，就在同一台電腦上。它只放行你給過邀請碼的裝置。
+\item \textbf{路由器}只放行一個連接埠，通向 hub。
+\item 從你的裝置到伺服器，連線全程加密。hub 只負責轉發，讀不到內容。
+\end{itemize}
+
+\section{在家裡，只做一次}\label{s:home}
+在家裡電腦的終端機裡輸入。\code{<home>} 是你家在網際網路上的位址。最好用一個名字，因為數字位址會變：很多路由器可以設定這樣的名字，叫「動態 DNS」（DDNS）。
+\begin{cmd}
+# 1. 伺服器
+uvx rdp-kit-server@latest install
+# 2. hub：一直執行，重新啟動之後也是
+uvx rdp-kit-server hub install --address <home>
+# 3. 給這台電腦的邀請碼
+uvx rdp-kit-server hub invite computer
+# 4. 它加入自己的 hub
+uvx rdp-kit-server hub join 127.0.0.1 <code>
+\end{cmd}
+\begin{itemize}
+\item 第 4 行請寫 \code{127.0.0.1}，不要用第 3 行顯示的位址：很多路由器不能從家裡連到自己的外網位址。
+\item 第 4 行會顯示一把\textbf{金鑰}。把它抄下來或拍張照，以後在每台裝置上要比對一次。
+\item \textbf{電腦的防火牆。}在 Windows 和 Mac 上，給第 2 行加上 \code{--open-firewall}。在 Linux 上，如果開著防火牆，請放行連接埠 3395，例如 \code{sudo ufw allow 3395}。
+\item \textbf{路由器。}找到「連接埠轉發」（有的叫「虛擬伺服器」）。把連接埠 3395 的 TCP 和 UDP 都轉到家裡的電腦。別的都不要開，尤其不要開 3388 和 3389。
+\item \textbf{睡眠。}請關掉。睡著的電腦誰也不理。
+\item \textbf{是 Linux，而且開機後沒有人登入？}第 1 行請用 \code{install -{}-mode headless}。你連線時，伺服器會為你啟動桌面。
+\end{itemize}
+
+\section{筆電}
+每個邀請碼只能用一次，10 分鐘內有效。所以請把兩台電腦放在手邊，並讓筆電連上手機的熱點：這樣它就真的是從外面進來的，你馬上能看出路由器設定得對不對。
+\begin{cmd}
+# 在家裡的電腦上：給筆電的一行
+uvx rdp-kit-server hub invite app
+# 在筆電上：我們的應用程式
+uvx rdp-kit-client@latest
+\end{cmd}
+\begin{enumerate}
+\item 在應用程式裡按「新建」，選「加入 hub…」，貼上那一行。
+\item 家裡的電腦列在「你的 hub」下面。點它，輸入你在家裡電腦上的使用者名稱，按「連線」。
+\item 應用程式會顯示一把金鑰。和你抄下的一樣嗎？一樣就按「是，連線」，不一樣就停下。
+\item 接著它會詢問伺服器的證書，那是另一把金鑰。選 \emph{Always trust}（始終信任），然後輸入密碼。
+\end{enumerate}
+下一次：開啟應用程式，點一下，連線。
+
+\section{手機}
+\begin{cmd}
+# 在家裡的電腦上：給一個瀏覽器的連結
+uvx rdp-kit-server hub invite web
+\end{cmd}
+\begin{enumerate}
+\item 把連結發到手機上，比如發訊息給自己。它只能用一次，10 分鐘內有效。在你用掉之前，誰拿到它都能用。
+\item 關掉手機的 Wi-Fi，讓它從外面進來。用 Chrome 開啟連結，按「加入」。
+\item 點家裡的電腦，比對金鑰，按「是，連線」。
+\item 輸入使用者名稱和密碼，按「連線」。
+\end{enumerate}
+下一次：用同一個瀏覽器開啟 \url{https://congzhangzh.github.io/freerdp-web/}，它記得你的 hub。
+
+\section{限制，以及怎麼辦}\label{s:limits}
+\begin{tabularx}{\linewidth}{@{}P{43mm}L@{}}\toprule
+\textbf{遇到什麼} & \textbf{怎麼辦} \\\midrule
+從外面一台裝置也連不進來 & 路由器上顯示的外網位址，和「我的 IP」網頁上看到的不一樣嗎？那說明電信業者讓很多家庭共用一個位址，這樣就無法開放連接埠。可以向電信業者申請一個自己的公網位址，或者把 hub 放到一台租來的小伺服器上：第 2、3 行和以後所有的邀請碼都在那裡做，第 4 行寫它的位址。這時路由器什麼都不用改。 \\
+昨天還好好的 & 家裡的位址變了，或者電腦睡著了。在家裡，\code{uvx rdp-kit-server hub status} 和 \code{uvx rdp-kit-server doctor} 會告訴你哪裡不對。 \\
+筆電或手機丟了 & 在家裡：先 \code{uvx rdp-kit-server hub list}，再 \code{hub remove <ID or name>}。它立刻就不能再連。 \\
+想全部去掉 & 依次執行 \code{hub leave}、\code{hub uninstall} 和 \code{uninstall}，前面都加上 \code{uvx rdp-kit-server}。然後在路由器裡關掉這個連接埠。 \\\bottomrule
+\end{tabularx}
+\begin{care}{對外面開放了什麼}
+網際網路上看得到連接埠 3395。沒有邀請碼的陌生人到 hub 為止。加入過的裝置可以到達你的登入介面，在那裡，密碼就是鎖。所以密碼要長，邀請碼不要給別人。
+\end{care}
+\begin{keep}{我們試過什麼，沒試過什麼}
+2027 年 1 月 2 日，用已釋出的程式，在一個由測試電腦組成的小網路裡試過：一台 Linux 家用電腦同時做伺服器和 hub，一台只放行連接埠 3395 的路由器，一台 Linux 筆電（用命令連線，沒有用應用程式的視窗），以及手機螢幕大小的 Chromium 裡的網頁。桌面都出來了。\textbf{還沒試過：}真正的手機、iPhone 的 Safari、真正的家用路由器，以及用 Windows 或 Mac 做這台家裡的電腦。hub 是預覽版。請告訴我們你用得怎麼樣：\url{https://github.com/congzhangzh/rdp-release-kit/issues}。
+\end{keep}
+每個部分的更多內容，以及怎樣受到保護，請看手冊：\url{https://congzhangzh.github.io/freerdp-web/manual.html}。
+\end{document}

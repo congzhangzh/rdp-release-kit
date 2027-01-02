@@ -2552,10 +2552,11 @@ jobs:
               ! -name SHA256SUMS | while read -r f; do
             cp "$f" "upload/$(basename "$f" | tr '~+' '..')"
           done
-          # the manual, one booklet for each language: the very files of the page in this release,
+          # the manual (4 languages) and the solution book (5): the very files of the page in this release,
           # so they are in SHA256SUMS and attested like every other file
-          unzip -j -o -q upload/freerdp-web-*.zip '*manual/freerdp-all-in-one-manual.*.pdf' -d upload
+          unzip -j -o -q upload/freerdp-web-*.zip '*manual/freerdp-all-in-one-*.pdf' -d upload
           [ "$(find upload -name 'freerdp-all-in-one-manual.*.pdf' | wc -l)" = 4 ] || { echo "::error::the manual's four booklets are not in the page"; exit 1; }
+          [ "$(find upload -name 'freerdp-all-in-one-solution-home.*.pdf' | wc -l)" = 5 ] || { echo "::error::the solution book's five booklets are not in the page"; exit 1; }
           (cd upload && sha256sum -- * > ../SHA256SUMS) && mv SHA256SUMS upload/
           ls upload
           # the demos' recorder (a GPL FFmpeg) is a CI tool: never in what is released, and no GPL

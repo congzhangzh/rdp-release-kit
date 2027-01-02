@@ -98,3 +98,22 @@
   \node[note,above=2mm of h,text=warn]{#5};
   \draw[tube](a.east)--(s.west);\draw[way](a.east)--node[note,below=5pt]{#6}(s.west);
 \end{tikzpicture}\end{adjustbox}\end{center}}
+% a part of the solution book: 1 its number's words, 2 title, 3 opening line; then plain sections 1, 2, 3
+\newcommand{\solution}[3]{\clearpage\setcounter{section}{0}\renewcommand{\thesection}{\arabic{section}}\markboth{#2}{#2}\thispagestyle{plain.scrheadings}%
+  \begin{tikzpicture}[remember picture,overlay]\fill[deep](current page.north west)rectangle([yshift=-46mm]current page.north east);
+    \node[anchor=north west,text=white!70!deep,font=\sffamily\small,inner sep=0] at ([xshift=14mm,yshift=-12mm]current page.north west){#1};
+    \node[anchor=north west,text=white,font=\sffamily\bfseries\fontsize{20}{24}\selectfont,inner sep=0] at ([xshift=14mm,yshift=-18.5mm]current page.north west){#2};
+    \node[anchor=north west,text=white,font=\sffamily\small,inner sep=0,text width=118mm,align=flush left] at ([xshift=14mm,yshift=-31.5mm]current page.north west){#3};
+  \end{tikzpicture}\vspace*{27mm}\par}
+% 1 outside, 2 laptop, 3 the app, 4 phone, 5 the browser, 6 your router, 7 only port 3395, 8 home computer, 9 your hub and, on a second line, our server
+\newcommand{\drawHome}[9]{\begin{center}\begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+  \node[prog,minimum width=25mm](l){#2\\\footnotesize #3};\node[prog,minimum width=25mm,below=7mm of l](p){#4\\\footnotesize #5};
+  \coordinate(m) at ($(l.east)!.5!(p.east)$);
+  \node[prog,draw=warn,minimum height=16mm] at ($(m)+(29mm,0)$)(r){#6\\\footnotesize #7};
+  \HomeInside{#9}
+  \begin{scope}[on background layer]\node[pc,fit=(l)(p),label={[lab]above:#1}]{};\node[pc,fit=(h)(s),label={[lab]above:#8}]{};\end{scope}
+  \draw[tube](l.east)--(r);\draw[tube](p.east)--(r);\draw[tube](r.east)--(h.west);
+  \draw[way](l.east)--(r);\draw[way](p.east)--(r);\draw[way](r.east)--(h.west);\draw[way](h)--(s);
+\end{tikzpicture}\end{adjustbox}\end{center}}
+\newcommand{\HomeInside}[1]{\HomeTwo#1\relax}
+\def\HomeTwo#1|#2\relax{\node[prog,minimum width=25mm] at ($(r.east)+(31mm,8mm)$)(h){#1};\node[prog,minimum width=25mm,below=7mm of h](s){#2};}

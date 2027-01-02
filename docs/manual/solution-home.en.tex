@@ -1,0 +1,95 @@
+\documentclass[10pt,oneside]{scrreprt}
+\usepackage{manual}\latin\usepackage[english]{babel}
+\begin{document}
+\cover{FreeRDP All in One}{Solution 1: my home computer}{Reach your own computer at home from your laptop or your phone. No company in between, no VPN.}{The problem · The picture · The steps · The limits}{v\kitrelease}{You out here, home over there:\\one desktop.}
+\solution{Solution 1}{My home computer, from anywhere}{from a laptop with our app, or from a phone with its browser}
+\section{The problem}
+You are out with your laptop, or only with your phone. The file, the program or the long job you need is on the computer at home. You don't want to rent a service, open an account somewhere or learn what a VPN is.
+
+This booklet shows one way, from nothing to your own desktop on the small screen. You do part \ref{s:home} once, at home. After that it is a tap.
+\begin{care}{Your own computer, not the one at work}
+This is for a computer that belongs to you, in your own network. Most companies forbid reaching the office from outside. There, ask first; this booklet is no way around a rule.
+\end{care}
+\textbf{What you need}
+\begin{itemize}
+\item A computer at home that stays on: Linux, Windows 10 or 11, or a Mac with Apple silicon. Your account on it has a long password.
+\item A router whose settings you may change, and an internet line that can be reached from outside (see \ref{s:limits}).
+\item The small program \code{uv} at home and on the laptop: \url{https://docs.astral.sh/uv/}. The phone needs nothing.
+\end{itemize}
+
+\clearpage
+\section{The solution in one picture}
+\drawHome{Outside}{Laptop}{our app}{Phone}{its browser}{Your router}{only port 3395}{Home computer}{Your hub|Our server}
+\begin{itemize}
+\item \textbf{Our server} shows your desktop. It listens only inside the home computer. Nobody outside can knock on it.
+\item \textbf{Your hub} is the doorkeeper, on the same computer. It lets in only the devices that you gave a code.
+\item \textbf{The router} lets one single port through, to the hub.
+\item The session is encrypted from your device to the server. The hub passes it on and can't read it.
+\end{itemize}
+
+\section{At home, once}\label{s:home}
+In a terminal on the home computer. \code{<home>} is your home's address on the internet. A name is best, because the number can change: many routers can set one up, under “dynamic DNS”.
+\begin{cmd}
+# 1. the server
+uvx rdp-kit-server@latest install
+# 2. the hub: it stays on, after a restart too
+uvx rdp-kit-server hub install --address <home>
+# 3. a code for this computer
+uvx rdp-kit-server hub invite computer
+# 4. it joins its own hub
+uvx rdp-kit-server hub join 127.0.0.1 <code>
+\end{cmd}
+\begin{itemize}
+\item In line 4 write \code{127.0.0.1}, not the address that line 3 shows: many routers don't lead your own address back in.
+\item Line 4 shows a \textbf{key}. Write it down or take a photo. You compare it once on each device.
+\item \textbf{The computer's firewall.} On Windows and on a Mac, add \code{--open-firewall} to line 2. On Linux, if a firewall is on, let port 3395 in, for example with \code{sudo ufw allow 3395}.
+\item \textbf{The router.} Look for “port forwarding”. Lead port 3395, TCP and UDP, to the home computer. Open nothing else, above all not 3388 or 3389.
+\item \textbf{Sleep.} Turn it off. A sleeping computer answers nobody.
+\item \textbf{Linux, and nobody logs in after a start?} Use \code{install -{}-mode headless} in line 1. The server then starts your desktop when you come.
+\end{itemize}
+
+\section{The laptop}
+Each code works once, within 10 minutes. So have both computers beside you, and the laptop on your phone's hotspot: then it really comes from outside, and you see at once whether the router is right.
+\begin{cmd}
+# at home: a line for the laptop
+uvx rdp-kit-server hub invite app
+# on the laptop: our app
+uvx rdp-kit-client@latest
+\end{cmd}
+\begin{enumerate}
+\item In the app press \emph{New}, choose \emph{Join a hub…} and paste the line.
+\item Your home computer stands under \emph{Your hub}. Click it, enter your user name at home, press \emph{Connect}.
+\item The app shows a key. Is it the one you wrote down? Then \emph{Yes, connect}. If not, stop.
+\item It asks about the server's certificate, which is another key. Choose \emph{Always trust}, then give your password.
+\end{enumerate}
+Next time: open the app, click, connect.
+
+\section{The phone}
+\begin{cmd}
+# at home: a link for one browser
+uvx rdp-kit-server hub invite web
+\end{cmd}
+\begin{enumerate}
+\item Send the link to your phone, in a message to yourself. It works once, within 10 minutes. Until then, whoever has it could use it.
+\item Turn the phone's Wi-Fi off, so that it comes from outside. Open the link in Chrome and press \emph{Join}.
+\item Tap your home computer, compare the key, press \emph{Yes, connect}.
+\item Enter your user name and password, press \emph{Connect}.
+\end{enumerate}
+Next time: open \url{https://congzhangzh.github.io/freerdp-web/} in the same browser. It knows your hub.
+
+\section{The limits, and what to do}\label{s:limits}
+\begin{tabularx}{\linewidth}{@{}P{43mm}L@{}}\toprule
+\textbf{What happens} & \textbf{What to do} \\\midrule
+No device gets in from outside & Does the router show another internet address than a “what is my IP” page? Then your provider shares one address among many homes, and no port can be opened. Ask for an address of your own, or put the hub on a small rented server: lines 2 and 3 and all later codes there, and in line 4 its address. The router then stays as it is. \\
+It worked yesterday & The home address has changed, or the computer sleeps. At home, \code{uvx rdp-kit-server hub status} and \code{uvx rdp-kit-server doctor} say what is wrong. \\
+A laptop or phone is lost & At home: \code{uvx rdp-kit-server hub list}, then \code{hub remove <ID or name>}. That ends its access at once. \\
+You want it all gone & \code{hub leave}, \code{hub uninstall} and \code{uninstall}, each after \code{uvx rdp-kit-server}. Then take the port out of the router. \\\bottomrule
+\end{tabularx}
+\begin{care}{What is open to the world}
+Port 3395 can be seen from the internet. A stranger without a code gets no further than the hub. A device with a code gets as far as your login, and there your password is the lock. So make it long, and give no code away.
+\end{care}
+\begin{keep}{What we tried, and what not}
+On 2 January 2027, with the released programs, in a small network of test computers: one Linux home computer as server and hub, a router that let in only port 3395, a Linux laptop (by command, not in the app's window), and the web page in Chromium at a phone's size. The desktop came up both ways. \textbf{Not tried yet:} a real phone, the iPhone's Safari, a real home router, and Windows or a Mac as this home computer. The hub is a preview. Tell us how it went: \url{https://github.com/congzhangzh/rdp-release-kit/issues}.
+\end{keep}
+More about each part, and how it is protected, is in the manual: \url{https://congzhangzh.github.io/freerdp-web/manual.html}.
+\end{document}

@@ -6,6 +6,8 @@
 
 📖 **[手册](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.zh.pdf)**：一本小册子，写给用户和管理员，也讲安全和性能。其他语言：[English](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.en.pdf) · [日本語](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.ja.pdf) · [français](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-manual.fr.pdf)。
 
+🧭 **[方案 1：我家里的电脑](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.zh.pdf)**：用笔记本或手机连接自己家里的电脑，一步一步来。其他语言：[繁體中文](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.zh-Hant.pdf) · [English](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.en.pdf) · [日本語](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.ja.pdf) · [français](https://github.com/congzhangzh/freerdp-web/blob/main/web/manual/freerdp-all-in-one-solution-home.fr.pdf)。
+
 **自己的电脑，触手可及：一套完整的 FreeRDP 方案，从服务器到浏览器**。免费、开源，各部分配合使用：
 
 - **Shadow server** 运行在你想连接的电脑上：Linux、Windows 或 Mac。它共享那台电脑自己的桌面，带声音。
