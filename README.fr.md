@@ -51,6 +51,7 @@ Tel qu'il est installé, le serveur n'écoute que sur son propre ordinateur, et 
 
 ## Autre chose ?
 
+- **Quels systèmes, quels bureaux :** [ce qui fonctionne, et où](docs/install.fr.md#what-runs-where), GNU/Hurd compris.
 - **Un ordinateur sans Internet, ou les fichiers eux-mêmes :** [la dernière version](https://github.com/congzhangzh/rdp-release-kit/releases/latest), et [Installer à la main](docs/install.fr.md).
 - **Tous les détails des serveurs :** [serveur shadow](docs/install.fr.md#serveur-shadow--partager-lécran-de-cet-ordinateur), [gestionnaire de sessions](docs/install.md#the-session-manager-runs-as-root) (en anglais), [sans root](docs/install.md#the-user-unit-your-own-desktop-no-root) (en anglais).
 - **xrdp,** une autre solution sous Linux, avec son propre écran de connexion : [les paquets xrdp](docs/install.md#xrdp-packages) (en anglais).

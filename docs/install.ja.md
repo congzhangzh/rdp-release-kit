@@ -4,6 +4,39 @@
 
 **ほとんどの人には、このページは必要ありません。**`uvx rdp-kit-server@latest install` と `uvx rdp-kit-client@latest` が合ったファイルを取得して設定し、[マニュアル](https://congzhangzh.github.io/freerdp-web/manual.html)が説明します。このページは、インターネットにつながらないコンピューター、ファイルそのものが必要な方、何が設定されるのかを正確に知りたい方のためのものです。
 
+<a id="what-runs-where"></a>
+## どこで何が動くか
+
+| システム | 接続される側(サーバー) | サーバーが見せるデスクトップ | 接続する側(アプリ) | 状態 |
+|---|---|---|---|---|
+| **Linux**(x86_64とARM64、glibc 2.34以降) | ✅ `uvx rdp-kit-server` | Wayland: GNOME 45以降、KDE Plasma(KWin 6.8以降)、sway 1.12以降、私たちの[Soul](https://congzhangzh.github.io/freerdp-web/soul.html)。X11: どのデスクトップでも | ✅ `uvx rdp-kit-client` | 毎回のリリースに入ります。x86_64はすべてのテストに合格する必要があります |
+| **Windows** 10、11、Server(x86_64とARM64) | ✅ `uvx rdp-kit-server` | そのコンピューターの画面。ログイン画面も | ✅ `uvx rdp-kit-client` | 毎回のリリースに入ります。Server 2025とARM版Windows 11でテスト済み |
+| **Mac**(Appleシリコン) | ✅ macOS 13以降 | そのコンピューターの画面。ログインウインドウも | ✅ macOS 12以降 | ビルド用のMacが空いているときに公開します。なければ直前のファイルが残ります |
+| **GNU/Hurd**(Debian、amd64) | ✅ シャドウサーバー([下の手順](#on-the-hurd))。セッションマネージャーはまだです | [Soul](https://congzhangzh.github.io/freerdp-web/soul.html)。1人のユーザーに1つのデスクトップ | 未確認 | 実験中。ソースからビルドします。公開ファイルには入っていません |
+| **iPhone、iPad** | – | – | 🧪 私たちのFreeRDPからご自分でビルドします | App Storeにはありません |
+| **ブラウザー** | – | – | ✅ [Webページ](https://congzhangzh.github.io/freerdp-web/)。インストール不要 | Chromeでテスト済み。[ほかのブラウザーに足りないもの](https://github.com/congzhangzh/freerdp-web/blob/main/docs/browsers.md)(英語) |
+
+<a id="on-the-hurd"></a>
+**Hurdでの手順。** サーバーとSoulはHurdで動きます。最初に一度、ソースからビルドします。
+
+1. Hurdのマシンを起動します: [4つの方法](https://github.com/congzhangzh/soul-os/blob/main/hurd/start/README.md)。どれもコマンド1つです。
+2. その中でWayland、wlroots、GTK、Soul Desktopをビルドします: [一覧](https://github.com/congzhangzh/soul-os/blob/main/hurd/README.md)。
+3. 私たちのサーバーをビルドします: Hurdで試した版、私たちのFreeRDP `release-20270101.6`に2つの`freerdp-…`[パッチ](https://github.com/congzhangzh/soul-os/tree/main/hurd/patches)を当て、[`rdp/build.sh`](https://github.com/congzhangzh/soul-os/blob/main/hurd/rdp/build.sh)を実行します。
+4. パスワード付きのユーザー(ここでは`soul`)を作り、`rdp/soul-rdp start`でそのユーザーのデスクトップとサーバーを起動します。
+5. アプリまたは任意のRDPクライアントで、そのユーザーとしてポート3388に接続します。
+
+```
+# on a Linux computer with KVM and Docker or Podman: a Hurd machine
+git clone https://github.com/congzhangzh/soul-os && cd soul-os/hurd/start && ./run.sh debootstrap
+ssh -i out/key -p 2226 root@127.0.0.1
+# in the Hurd, when everything is built (step 2 and 3), as root, for the user "soul"
+rdp/soul-rdp start
+# on the Linux computer, and leave it open: port 3388 of the Hurd; then connect to 127.0.0.1:3388
+ssh -i out/key -p 2226 -N -L 3388:127.0.0.1:3388 root@127.0.0.1
+```
+
+使えるもの: パスワードでのログイン、デスクトップ、文字入力、AV1またはRemoteFXの映像、PipeWireが動いていれば音声。今の制限: セッションマネージャーはまだ動かないので、前もって決めた1人のユーザーに1つのデスクトップです。H.264とAV2、ファイルとUSBはまだありません。映像は1280x720で、画面に合わせて拡大・縮小します。失ってもよいマシンで使ってください。高い負荷でカーネルが一度止まり、ディスクが一度応答しなくなったことがあります。(リンク先は英語です。)
+
 ## ダウンロード
 
 手作業でダウンロードする必要はありません。上の2つのコマンドが、合ったファイルを取得します。

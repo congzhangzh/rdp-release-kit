@@ -4,6 +4,39 @@
 
 **Most people don't need this page.** `uvx rdp-kit-server@latest install` and `uvx rdp-kit-client@latest` bring the right files and set them up; [the manual](https://congzhangzh.github.io/freerdp-web/manual.html) explains them. This page is for a computer without internet, for the files themselves, for the xrdp packages, and for whoever wants to know exactly what is set up.
 
+<a id="what-runs-where"></a>
+## What runs where
+
+| System | Connect to it (server) | Desktops the server shows | Connect from it (app) | State |
+|---|---|---|---|---|
+| **Linux**, x86_64 and ARM64, glibc 2.34 or newer | ✅ `uvx rdp-kit-server` | Wayland: GNOME 45, KDE Plasma (KWin 6.8), sway 1.12 or newer, and our own [Soul](https://congzhangzh.github.io/freerdp-web/soul.html). X11: any desktop | ✅ `uvx rdp-kit-client` | in every release; x86_64 must pass every test |
+| **Windows** 10, 11 and Server, x86_64 and ARM64 | ✅ `uvx rdp-kit-server` | the computer's own, the login screen too | ✅ `uvx rdp-kit-client` | in every release; tested on Server 2025 and Windows 11 on ARM |
+| **Mac**, Apple silicon | ✅ macOS 13 or newer | the computer's own, the login window too | ✅ macOS 12 or newer | released when a Mac builder is free; else the newest files stay |
+| **GNU/Hurd**, Debian, amd64 | ✅ the shadow server, in the steps [below](#on-the-hurd); session manager: not yet | [Soul](https://congzhangzh.github.io/freerdp-web/soul.html), one user and one desktop | not tried | experimental: built from source, not in the release's files |
+| **iPhone, iPad** | – | – | 🧪 you build the app yourself from our FreeRDP | not in the App Store |
+| **A browser** | – | – | ✅ [the web page](https://congzhangzh.github.io/freerdp-web/), nothing to install | tested with Chrome; [what other browsers lack](https://github.com/congzhangzh/freerdp-web/blob/main/docs/browsers.md) |
+
+<a id="on-the-hurd"></a>
+**On the Hurd, step by step.** The server and Soul work there; you build them from source once.
+
+1. Start a Hurd machine: [four ways](https://github.com/congzhangzh/soul-os/blob/main/hurd/start/README.md), one command each.
+2. In it, build Wayland, wlroots, GTK and Soul Desktop: [the list](https://github.com/congzhangzh/soul-os/blob/main/hurd/README.md).
+3. Build our server: our FreeRDP `release-20270101.6`, the one tried there, with the two `freerdp-…` [patches](https://github.com/congzhangzh/soul-os/tree/main/hurd/patches), then [`rdp/build.sh`](https://github.com/congzhangzh/soul-os/blob/main/hurd/rdp/build.sh).
+4. Make a user with a password, called `soul` here, and start that user's desktop and the server with `rdp/soul-rdp start`.
+5. Connect to port 3388 with the app or any RDP client, as that user.
+
+```
+# on a Linux computer with KVM and Docker or Podman: a Hurd machine
+git clone https://github.com/congzhangzh/soul-os && cd soul-os/hurd/start && ./run.sh debootstrap
+ssh -i out/key -p 2226 root@127.0.0.1
+# in the Hurd, when everything is built (step 2 and 3), as root, for the user "soul"
+rdp/soul-rdp start
+# on the Linux computer, and leave it open: port 3388 of the Hurd; then connect to 127.0.0.1:3388
+ssh -i out/key -p 2226 -N -L 3388:127.0.0.1:3388 root@127.0.0.1
+```
+
+You get: the login with your password, the desktop, typing, a picture in AV1 or RemoteFX, and sound when PipeWire runs. Limits today: one user and one desktop, chosen beforehand, because the session manager does not run there yet; no H.264 or AV2, no files or USB; the picture is 1280x720, scaled to your screen. Use a machine that you can lose: its kernel has stopped once under heavy load, and a disk has hung once.
+
 ## Download
 
 You don't have to download anything by hand: the two commands above bring the right files.

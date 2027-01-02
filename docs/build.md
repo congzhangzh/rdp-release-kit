@@ -22,6 +22,7 @@ are made for.
 | Where | Not supported | Why |
 |---|---|---|
 | Linux, older releases | RHEL/CentOS 8, Debian 11, Ubuntu 20.04 and older | Their glibc is older than 2.34. The client is built on AlmaLinux 9 against glibc 2.34's symbols (so it runs on everything newer), and an older loader refuses it: `version GLIBC_2.34 not found`. |
+| GNU/Hurd | no ready files in the release; it works when you build it | The shadow server and Soul run there, built from source with two small patches: [the steps](install.md#on-the-hurd). The session manager has not been built for it yet. Its own libraries differ from Linux's, so the Linux files don't start on it. |
 | Linux, musl | Alpine and other musl-based distributions | No glibc at all; the client is a glibc program. |
 | Linux, minimal systems | a server or container image without sound libraries | The client links PulseAudio's `libpulse.so.0` (PipeWire provides it too): install `libpulse0` / `pulseaudio-libs`. Every desktop has it. |
 | Linux, no display | RDP Kit Client's window | Tk draws through X11 (on a Wayland desktop through XWayland), so it needs a desktop session. The client itself still runs from a terminal with `/v:`. |

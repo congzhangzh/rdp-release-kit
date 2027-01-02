@@ -51,6 +51,7 @@ As installed, the server listens only on its own computer, and you come in throu
 
 ## Something else?
 
+- **Which systems, which desktops:** [what runs where](docs/install.md#what-runs-where), the GNU/Hurd too.
 - **A computer without internet, or the files themselves:** [the latest release](https://github.com/congzhangzh/rdp-release-kit/releases/latest), and [Installing by hand](docs/install.md).
 - <a id="the-session-manager-runs-as-root"></a><a id="the-user-unit-your-own-desktop-no-root"></a>**Every detail of the servers:** [shadow server](docs/install.md#shadow-server-share-this-computers-own-screen), [session manager](docs/install.md#the-session-manager-runs-as-root), [without root](docs/install.md#the-user-unit-your-own-desktop-no-root).
 - <a id="xrdp-packages"></a>**xrdp,** another way on Linux, with its own login screen: [xrdp packages](docs/install.md#xrdp-packages).

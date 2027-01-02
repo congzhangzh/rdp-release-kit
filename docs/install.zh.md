@@ -4,6 +4,39 @@
 
 **大多数人不需要这一页。**`uvx rdp-kit-server@latest install` 和 `uvx rdp-kit-client@latest` 会取来合适的文件并设置好，[手册](https://congzhangzh.github.io/freerdp-web/manual.html)里有说明。这一页写给没有网络的电脑、需要文件本身的人，以及想确切知道装了什么的人。
 
+<a id="what-runs-where"></a>
+## 哪里能运行什么
+
+| 系统 | 连接到它（服务器） | 服务器能显示的桌面 | 从它连接出去（应用） | 状态 |
+|---|---|---|---|---|
+| **Linux**，x86_64 和 ARM64，glibc 2.34 或更新 | ✅ `uvx rdp-kit-server` | Wayland：GNOME 45、KDE Plasma（KWin 6.8）、sway 1.12 或更新，以及我们自己的 [Soul](https://congzhangzh.github.io/freerdp-web/soul.html)。X11：任何桌面 | ✅ `uvx rdp-kit-client` | 每次发布都有；x86_64 必须通过全部测试 |
+| **Windows** 10、11 和 Server，x86_64 和 ARM64 | ✅ `uvx rdp-kit-server` | 电脑自己的桌面，包括登录界面 | ✅ `uvx rdp-kit-client` | 每次发布都有；在 Server 2025 和 ARM 版 Windows 11 上测试过 |
+| **Mac**，Apple 芯片 | ✅ macOS 13 或更新 | 电脑自己的桌面，包括登录窗口 | ✅ macOS 12 或更新 | 有空闲的 Mac 构建机时发布；否则保留最近一次的文件 |
+| **GNU/Hurd**，Debian，amd64 | ✅ shadow server，按[下面的步骤](#on-the-hurd)；会话管理器：还没有 | [Soul](https://congzhangzh.github.io/freerdp-web/soul.html)，一个用户、一个桌面 | 没试过 | 实验阶段：从源码编译，不在发布的文件里 |
+| **iPhone、iPad** | – | – | 🧪 用我们的 FreeRDP 自己编译应用 | 不在 App Store 里 |
+| **浏览器** | – | – | ✅ [网页](https://congzhangzh.github.io/freerdp-web/)，不用安装 | 用 Chrome 测试过；[其他浏览器缺什么](https://github.com/congzhangzh/freerdp-web/blob/main/docs/browsers.md)（英文） |
+
+<a id="on-the-hurd"></a>
+**在 Hurd 上，一步一步来。** 服务器和 Soul 在 Hurd 上能用，只需从源码编译一次。
+
+1. 启动一台 Hurd 机器：[四种方法](https://github.com/congzhangzh/soul-os/blob/main/hurd/start/README.md)，每种只要一条命令。
+2. 在里面编译 Wayland、wlroots、GTK 和 Soul Desktop：[清单](https://github.com/congzhangzh/soul-os/blob/main/hurd/README.md)。
+3. 编译我们的服务器：给我们的 FreeRDP `release-20270101.6`（在那里试过的版本）打上两个 `freerdp-…` [补丁](https://github.com/congzhangzh/soul-os/tree/main/hurd/patches)，再运行 [`rdp/build.sh`](https://github.com/congzhangzh/soul-os/blob/main/hurd/rdp/build.sh)。
+4. 建一个有密码的用户（这里叫 `soul`），用 `rdp/soul-rdp start` 启动该用户的桌面和服务器。
+5. 用我们的应用或任何 RDP 客户端，以该用户连接 3388 端口。
+
+```
+# on a Linux computer with KVM and Docker or Podman: a Hurd machine
+git clone https://github.com/congzhangzh/soul-os && cd soul-os/hurd/start && ./run.sh debootstrap
+ssh -i out/key -p 2226 root@127.0.0.1
+# in the Hurd, when everything is built (step 2 and 3), as root, for the user "soul"
+rdp/soul-rdp start
+# on the Linux computer, and leave it open: port 3388 of the Hurd; then connect to 127.0.0.1:3388
+ssh -i out/key -p 2226 -N -L 3388:127.0.0.1:3388 root@127.0.0.1
+```
+
+你能得到：用密码登录、桌面、键盘输入、AV1 或 RemoteFX 画面，以及 PipeWire 运行时的声音。目前的限制：会话管理器在那里还不能运行，所以只有事先选定的一个用户、一个桌面；没有 H.264 和 AV2，没有文件和 USB；画面是 1280x720，按你的屏幕缩放。请用一台丢了也没关系的机器：它的内核在高负载下停过一次，磁盘也卡住过一次。（链接的页面是英文。）
+
 ## 下载
 
 不需要手动下载任何东西：上面的两条命令会取来合适的文件。

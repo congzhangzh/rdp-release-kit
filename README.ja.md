@@ -51,6 +51,7 @@ uvx rdp-kit-client@latest
 
 ## ほかのことをしたいとき
 
+- **対応するシステムとデスクトップ:** [どこで何が動くか](docs/install.ja.md#what-runs-where)(GNU/Hurdも)。
 - **インターネットにつながらないコンピューター、またはファイルそのもの:** [最新リリース](https://github.com/congzhangzh/rdp-release-kit/releases/latest)と[手作業でのインストール](docs/install.ja.md)。
 - **サーバーのすべての詳細:** [シャドウサーバー](docs/install.ja.md#シャドウサーバー-このコンピューターの画面そのものを共有する)、[セッションマネージャー](docs/install.md#the-session-manager-runs-as-root)(英語)、[rootなし](docs/install.md#the-user-unit-your-own-desktop-no-root)(英語)。
 - **xrdp**(Linux向けのもう1つの方法。独自のログイン画面があります): [xrdpパッケージ](docs/install.md#xrdp-packages)(英語)。

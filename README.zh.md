@@ -51,6 +51,7 @@ uvx rdp-kit-client@latest
 
 ## 需要别的？
 
+- **支持哪些系统和桌面：**[哪里能运行什么](docs/install.zh.md#what-runs-where)，也包括 GNU/Hurd。
 - **没有网络的电脑，或者需要文件本身**：[最新发布版](https://github.com/congzhangzh/rdp-release-kit/releases/latest)，以及[手动安装](docs/install.zh.md)。
 - **服务器的全部细节**：[Shadow server](docs/install.zh.md#shadow-server共享这台电脑自己的屏幕)、[会话管理器](docs/install.md#the-session-manager-runs-as-root)（英文）、[不用 root](docs/install.md#the-user-unit-your-own-desktop-no-root)（英文）。
 - **xrdp**，Linux 上的另一种方式，有自己的登录界面：[xrdp 软件包](docs/install.md#xrdp-packages)（英文）。

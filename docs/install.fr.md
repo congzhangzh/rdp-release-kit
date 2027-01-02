@@ -4,6 +4,39 @@
 
 **La plupart des gens n'ont pas besoin de cette page.** `uvx rdp-kit-server@latest install` et `uvx rdp-kit-client@latest` apportent les bons fichiers et règlent tout ; [le manuel](https://congzhangzh.github.io/freerdp-web/manual.html) les explique. Cette page sert à un ordinateur sans Internet, à qui veut les fichiers eux-mêmes, et à qui veut savoir exactement ce qui est installé.
 
+<a id="what-runs-where"></a>
+## Ce qui fonctionne, et où
+
+| Système | S'y connecter (serveur) | Bureaux montrés par le serveur | Se connecter depuis lui (application) | État |
+|---|---|---|---|---|
+| **Linux**, x86_64 et ARM64, glibc 2.34 ou plus récente | ✅ `uvx rdp-kit-server` | Wayland : GNOME 45, KDE Plasma (KWin 6.8), sway 1.12 ou plus récents, et notre propre [Soul](https://congzhangzh.github.io/freerdp-web/soul.html). X11 : tous les bureaux | ✅ `uvx rdp-kit-client` | dans chaque version ; x86_64 doit réussir tous les tests |
+| **Windows** 10, 11 et Server, x86_64 et ARM64 | ✅ `uvx rdp-kit-server` | celui de l'ordinateur, l'écran de connexion aussi | ✅ `uvx rdp-kit-client` | dans chaque version ; testé sur Server 2025 et Windows 11 sur ARM |
+| **Mac**, puce Apple | ✅ macOS 13 ou plus récent | celui de l'ordinateur, la fenêtre de connexion aussi | ✅ macOS 12 ou plus récent | publié quand une machine Mac est libre ; sinon les derniers fichiers restent |
+| **GNU/Hurd**, Debian, amd64 | ✅ le serveur shadow, par les étapes [ci-dessous](#on-the-hurd) ; gestionnaire de sessions : pas encore | [Soul](https://congzhangzh.github.io/freerdp-web/soul.html), un utilisateur et un bureau | pas essayé | expérimental : à compiler depuis les sources, pas dans les fichiers publiés |
+| **iPhone, iPad** | – | – | 🧪 application à compiler vous-même depuis notre FreeRDP | pas dans l'App Store |
+| **Un navigateur** | – | – | ✅ [la page web](https://congzhangzh.github.io/freerdp-web/), rien à installer | testé avec Chrome ; [ce qui manque aux autres](https://github.com/congzhangzh/freerdp-web/blob/main/docs/browsers.md) (en anglais) |
+
+<a id="on-the-hurd"></a>
+**Sur le Hurd, étape par étape.** Le serveur et Soul y fonctionnent ; on les compile une fois depuis les sources.
+
+1. Démarrez une machine Hurd : [quatre façons](https://github.com/congzhangzh/soul-os/blob/main/hurd/start/README.md), une commande chacune.
+2. Compilez-y Wayland, wlroots, GTK et Soul Desktop : [la liste](https://github.com/congzhangzh/soul-os/blob/main/hurd/README.md).
+3. Compilez notre serveur : notre FreeRDP `release-20270101.6`, celui essayé là-bas, avec les deux [correctifs](https://github.com/congzhangzh/soul-os/tree/main/hurd/patches) `freerdp-…`, puis [`rdp/build.sh`](https://github.com/congzhangzh/soul-os/blob/main/hurd/rdp/build.sh).
+4. Créez un utilisateur avec un mot de passe, ici `soul`, et démarrez son bureau et le serveur avec `rdp/soul-rdp start`.
+5. Connectez-vous au port 3388 avec l'application ou n'importe quel client RDP, sous ce nom.
+
+```
+# on a Linux computer with KVM and Docker or Podman: a Hurd machine
+git clone https://github.com/congzhangzh/soul-os && cd soul-os/hurd/start && ./run.sh debootstrap
+ssh -i out/key -p 2226 root@127.0.0.1
+# in the Hurd, when everything is built (step 2 and 3), as root, for the user "soul"
+rdp/soul-rdp start
+# on the Linux computer, and leave it open: port 3388 of the Hurd; then connect to 127.0.0.1:3388
+ssh -i out/key -p 2226 -N -L 3388:127.0.0.1:3388 root@127.0.0.1
+```
+
+Vous obtenez : la connexion avec votre mot de passe, le bureau, la saisie, l'image en AV1 ou RemoteFX, et le son quand PipeWire tourne. Limites actuelles : un seul utilisateur et un seul bureau, choisis d'avance, car le gestionnaire de sessions n'y fonctionne pas encore ; ni H.264 ni AV2, ni fichiers ni USB ; l'image fait 1280x720 et est mise à l'échelle de votre écran. Prenez une machine que vous pouvez perdre : son noyau s'est déjà arrêté une fois sous forte charge, et un disque s'est bloqué une fois. (Pages liées en anglais.)
+
 ## Téléchargement
 
 Vous n'avez rien à télécharger à la main : les deux commandes ci-dessus apportent les bons fichiers.
